@@ -23,6 +23,7 @@ import os
 import tempfile
 from contextlib import nullcontext
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 import numpy as np
@@ -60,6 +61,14 @@ def _sigmoid(x: float) -> float:
     return float(1.0 / (1.0 + np.exp(-x)))
 
 
+def _is_cuda_failure(exc: BaseException) -> bool:
+    return (
+        is_device_error(exc)
+        or isinstance(exc, torch.cuda.OutOfMemoryError)
+        or "cuda" in f"{type(exc).__name__}: {exc}".lower()
+    )
+
+
 def _to_np_float(x: Any) -> np.ndarray | None:
     """转 numpy, 先 float() —— PVS tracker 跑 bf16 autocast, 输出是 bfloat16,
     numpy 不支持该 dtype, 直接 np.asarray 会 TypeError。"""
@@ -74,6 +83,16 @@ def _to_np_float(x: Any) -> np.ndarray | None:
     return np.asarray(x)
 
 
+class SessionState(str, Enum):
+    """Explicit lifecycle state for a SAM3 PVS tracking session."""
+
+    OPEN_PENDING_PREFLIGHT = "open_pending_preflight"
+    OPEN_READY = "open_ready"
+    CLOSING = "closing"
+    CLOSED = "closed"
+    FAILED = "failed"
+
+
 @dataclass
 class SAM3PVSSession:
     lo: int
@@ -82,7 +101,11 @@ class SAM3PVSSession:
     tmp_dir: str
     state: Any
     local_count: int
-    started: bool = False
+    status: SessionState = SessionState.OPEN_PENDING_PREFLIGHT
+
+    @property
+    def started(self) -> bool:
+        return self.status is SessionState.OPEN_READY
 
 
 class SAM3PVSVideoTracker:
@@ -125,11 +148,18 @@ class SAM3PVSVideoTracker:
                 )
         except Exception as exc:  # noqa: BLE001
             if is_device_error(exc):
+                self.cleanup_uncertain = True
                 free_gpu_memory()
-                raise DeviceUnavailableError(
+                err = DeviceUnavailableError(
                     "SAM3 PVS video model requires a healthy CUDA device; "
                     "CPU fallback is not supported"
-                ) from exc
+                )
+                setattr(err, "cleanup_uncertain", True)
+                raise err from exc
+            if _is_cuda_failure(exc):
+                self.cleanup_uncertain = True
+                free_gpu_memory()
+                setattr(exc, "cleanup_uncertain", True)
             raise
         predictor = model.tracker
         # 嫁接 detector 的 backbone 给 tracker(官方 notebook 配方: 二者共享视觉 backbone,
@@ -241,8 +271,18 @@ class SAM3PVSVideoTracker:
                 )
                 for seed in seeds:
                     self._add_seed(state, local_seed, seed, lo, local_count)
-            return SAM3PVSSession(lo, hi, direction, tmp_dir, state, local_count)
-        except BaseException:
+            return SAM3PVSSession(
+                lo,
+                hi,
+                direction,
+                tmp_dir,
+                state,
+                local_count,
+                status=SessionState.OPEN_PENDING_PREFLIGHT,
+            )
+        except BaseException as exc:
+            if (state is None and self.device != "cpu") or _is_cuda_failure(exc):
+                self.cleanup_uncertain = True
             if isinstance(state, dict):
                 state.clear()
             if tmp_dir is not None:
@@ -278,55 +318,74 @@ class SAM3PVSVideoTracker:
         *,
         output_geometry: str = "bbox",
     ) -> list[dict[str, Any]]:
+        if session.status not in (
+            SessionState.OPEN_PENDING_PREFLIGHT,
+            SessionState.OPEN_READY,
+        ):
+            raise RuntimeError(
+                f"cannot continue SAM3 PVS session in state {session.status.value}"
+            )
         lo, hi = min(from_frame, to_frame), max(from_frame, to_frame)
         if lo < session.lo or hi > session.hi:
             raise ValueError("tracker window is outside context span")
         local_start = (hi if session.direction == "backward" else lo) - session.lo
+        needs_preflight = session.status is SessionState.OPEN_PENDING_PREFLIGHT
         results: list[dict[str, Any]] = []
-        for out in self._predictor.propagate_in_video(
-            session.state,
-            start_frame_idx=local_start,
-            max_frame_num_to_track=hi - lo,
-            reverse=session.direction == "backward",
-            tqdm_disable=True,
-            # 该 sam3 tracker 的 propagate 默认不跑 preflight, 需显式开启把逐对象
-            # 临时 seed(temp_output_dict_per_obj)consolidate 进 cond_frame_outputs,
-            # 否则报 "No points are provided"。
-            propagate_preflight=not session.started,
-        ):
-            frame_idx, obj_ids, _low, video_masks, obj_scores = out
-            local_idx = int(frame_idx)
-            src_idx = local_idx + session.lo
-            if not lo <= src_idx <= hi:
-                continue
-            masks = _to_np_float(video_masks)  # [num_obj,1,H,W] logits (bf16→f32)
-            scores = _to_np_float(obj_scores)
-            ids = _to_numpy(obj_ids)
-            id_list = ids.tolist() if ids is not None else list(obj_ids)
-            for i, oid in enumerate(id_list):
-                mask = masks[i, 0] > 0 if masks.ndim == 4 else masks[i] > 0
-                geometry, outside = SAM3MultiplexVideoTracker._mask_geometry(
-                    mask, output_geometry
-                )
-                if outside:
-                    confidence = 0.0
-                elif scores is not None and i < len(scores):
-                    confidence = _sigmoid(float(np.asarray(scores[i]).reshape(-1)[0]))
-                else:
-                    confidence = 1.0
-                results.append(
-                    {
-                        "frame_index": src_idx,
-                        "instance_id": str(int(oid)),
-                        "geometry": geometry,
-                        "confidence": confidence,
-                        "outside": outside,
-                    }
-                )
-        session.started = True
+        try:
+            for out in self._predictor.propagate_in_video(
+                session.state,
+                start_frame_idx=local_start,
+                max_frame_num_to_track=hi - lo,
+                reverse=session.direction == "backward",
+                tqdm_disable=True,
+                # 该 sam3 tracker 的 propagate 默认不跑 preflight, 需显式开启把逐对象
+                # 临时 seed(temp_output_dict_per_obj)consolidate 进 cond_frame_outputs,
+                # 否则报 "No points are provided"。
+                propagate_preflight=needs_preflight,
+            ):
+                frame_idx, obj_ids, _low, video_masks, obj_scores = out
+                local_idx = int(frame_idx)
+                src_idx = local_idx + session.lo
+                if not lo <= src_idx <= hi:
+                    continue
+                masks = _to_np_float(video_masks)  # [num_obj,1,H,W] logits (bf16→f32)
+                scores = _to_np_float(obj_scores)
+                ids = _to_numpy(obj_ids)
+                id_list = ids.tolist() if ids is not None else list(obj_ids)
+                for i, oid in enumerate(id_list):
+                    mask = masks[i, 0] > 0 if masks.ndim == 4 else masks[i] > 0
+                    geometry, outside = SAM3MultiplexVideoTracker._mask_geometry(
+                        mask, output_geometry
+                    )
+                    if outside:
+                        confidence = 0.0
+                    elif scores is not None and i < len(scores):
+                        confidence = _sigmoid(
+                            float(np.asarray(scores[i]).reshape(-1)[0])
+                        )
+                    else:
+                        confidence = 1.0
+                    results.append(
+                        {
+                            "frame_index": src_idx,
+                            "instance_id": str(int(oid)),
+                            "geometry": geometry,
+                            "confidence": confidence,
+                            "outside": outside,
+                        }
+                    )
+        except BaseException as exc:
+            session.status = SessionState.FAILED
+            if _is_cuda_failure(exc):
+                self.cleanup_uncertain = True
+            raise
+        session.status = SessionState.OPEN_READY
         return results
 
     def close_session(self, session: SAM3PVSSession) -> None:
+        if session.status in (SessionState.CLOSING, SessionState.CLOSED):
+            return
+        session.status = SessionState.CLOSING
         try:
             if isinstance(session.state, dict):
                 session.state.clear()
@@ -334,8 +393,11 @@ class SAM3PVSVideoTracker:
             SAM3MultiplexVideoTracker._cleanup_tmp(session.tmp_dir)
             free_gpu_memory()
             self.active_sessions = max(0, self.active_sessions - 1)
+            session.status = SessionState.CLOSED
         except BaseException:
             self.cleanup_uncertain = True
+            session.state = None
+            session.status = SessionState.FAILED
             raise
 
     # ---------- 内部工具 ----------

@@ -34,7 +34,8 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
 from typing import Any
 
@@ -152,6 +153,8 @@ class SAM3Predictor:
         self.device = require_gpu_device(configured_device())
         self.embedding_cache = embedding_cache
         self.score_threshold = score_threshold
+        self.cleanup_uncertain = False
+        self._lock = threading.Lock()
 
         self._model = self._load_model()
         self._mask_input_size = tuple(
@@ -159,6 +162,13 @@ class SAM3Predictor:
             for value in self._model.inst_interactive_predictor.model.sam_prompt_encoder.mask_input_size
         )
         self._processor = self._build_processor()
+
+    def _predictor_lock(self) -> threading.Lock:
+        lock = getattr(self, "_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._lock = lock
+        return lock
 
     # ---------- 模型加载 ----------
 
@@ -198,10 +208,13 @@ class SAM3Predictor:
                 return model.to(device=self.device)
         except Exception as exc:  # noqa: BLE001
             if is_device_error(exc):
+                self.cleanup_uncertain = True
                 free_gpu_memory()
-                raise DeviceUnavailableError(
+                err = DeviceUnavailableError(
                     "SAM3 image model requires a healthy CUDA device; CPU fallback is not supported"
-                ) from exc
+                )
+                setattr(err, "cleanup_uncertain", True)
+                raise err from exc
             raise
 
     def _build_processor(self):
@@ -217,16 +230,23 @@ class SAM3Predictor:
         except Exception as exc:  # noqa: BLE001
             if is_device_error(exc):
                 self._model = None
+                self.cleanup_uncertain = True
                 free_gpu_memory()
-                raise DeviceUnavailableError(
+                err = DeviceUnavailableError(
                     "SAM3 image processor requires a healthy CUDA device; CPU fallback is not supported"
-                ) from exc
+                )
+                setattr(err, "cleanup_uncertain", True)
+                raise err from exc
             raise
 
     # ---------- 缓存辅助 ----------
 
     def _prime_state(
-        self, image: Image.Image | None, cache_key: str | None
+        self,
+        image: Image.Image | None,
+        cache_key: str | None,
+        *,
+        image_loader: Callable[[], Image.Image] | None = None,
     ) -> tuple[dict, int, int, bool]:
         """获取一个干净 state dict (含 backbone_out + 原图尺寸). 命中 cache 跳过 set_image."""
         if cache_key and self.embedding_cache is not None:
@@ -242,6 +262,8 @@ class SAM3Predictor:
                 }
                 return state, entry.wh[0], entry.wh[1], True
 
+        if image is None and image_loader is not None:
+            image = image_loader()
         if image is None:
             raise ValueError("image is required when cache miss")
         # set_image 内部会 normalize + resize + backbone.forward_image, 写入 state.
@@ -274,6 +296,7 @@ class SAM3Predictor:
         image: Image.Image | None,
         text: str,
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         output: str = "mask",
         cache_key: str | None = None,
         simplify_tolerance: float | None = None,
@@ -284,20 +307,27 @@ class SAM3Predictor:
         - "mask": 默认; mask → polygon, 返回 polygonlabels
         - "both": 同 instance 配对返回 [rect, poly]
         """
-        self._apply_score_threshold(score_threshold)
-        # SAM3.1 multiplex ckpt 部分权重 (vision_backbone.convs.3.*) 缺失, 默认 init 为 fp32,
-        # 其余权重以 bf16 加载 → 不包 autocast 会 dtype 冲突. vendor 也是这样用 (见 examples/).
         device_type = self.device.split(":", 1)[0]
         device_context = torch.cuda.device(self.device) if device_type == "cuda" else nullcontext()
-        with device_context, torch.autocast(
-            device_type, dtype=torch.bfloat16, enabled=(device_type == "cuda")
-        ):
-            state, w, h, hit = self._prime_state(image, cache_key)
-            self._processor.reset_all_prompts(state)
-            state = self._processor.set_text_prompt(text.strip(), state)
-            boxes, masks, scores = self._extract_outputs(state)
-        # cleanup: reset 让 backbone_out 回到干净态, 下次缓存命中可用.
-        self._processor.reset_all_prompts(state)
+        with self._predictor_lock():
+            self._apply_score_threshold(score_threshold)
+            state: dict | None = None
+            try:
+                # SAM3.1 multiplex ckpt 部分权重 (vision_backbone.convs.3.*) 缺失, 默认 init 为 fp32,
+                # 其余权重以 bf16 加载 → 不包 autocast 会 dtype 冲突. vendor 也是这样用 (见 examples/).
+                with device_context, torch.autocast(
+                    device_type, dtype=torch.bfloat16, enabled=(device_type == "cuda")
+                ):
+                    state, w, h, hit = self._prime_state(
+                        image, cache_key, image_loader=image_loader
+                    )
+                    self._processor.reset_all_prompts(state)
+                    state = self._processor.set_text_prompt(text.strip(), state)
+                    boxes, masks, scores = self._extract_outputs(state)
+            finally:
+                # cleanup: reset 让 backbone_out 回到干净态, 异常后也不污染共享缓存.
+                if state is not None:
+                    self._processor.reset_all_prompts(state)
 
         if masks is None or len(masks) == 0:
             logger.info("SAM 3 returned 0 instances for text prompt")
@@ -320,6 +350,7 @@ class SAM3Predictor:
         image: Image.Image | None,
         bbox: list[float],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         output: str = "mask",
         cache_key: str | None = None,
         simplify_tolerance: float | None = None,
@@ -334,6 +365,7 @@ class SAM3Predictor:
         return self.predict_exemplars(
             image,
             [{"bbox": bbox, "label": True}],
+            image_loader=image_loader,
             output=output,
             cache_key=cache_key,
             simplify_tolerance=simplify_tolerance,
@@ -345,6 +377,7 @@ class SAM3Predictor:
         image: Image.Image | None,
         exemplar_bbox: list[float],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         output: str = "mask",
         cache_key: str | None = None,
         simplify_tolerance: float | None = None,
@@ -354,6 +387,7 @@ class SAM3Predictor:
         return self.predict_exemplars(
             image,
             [{"bbox": exemplar_bbox, "label": True}],
+            image_loader=image_loader,
             output=output,
             cache_key=cache_key,
             simplify_tolerance=simplify_tolerance,
@@ -365,6 +399,7 @@ class SAM3Predictor:
         image: Image.Image | None,
         exemplars: list[dict[str, Any]],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         text: str | None = None,
         output: str = "mask",
         cache_key: str | None = None,
@@ -383,33 +418,40 @@ class SAM3Predictor:
 
         无 label 的几何 prompt 用 "object" 占位; workbench 按当前 active label 重写.
         """
-        self._apply_score_threshold(score_threshold)
         trimmed_text = (text or "").strip()
         device_type = self.device.split(":", 1)[0]
         device_context = torch.cuda.device(self.device) if device_type == "cuda" else nullcontext()
-        with device_context, torch.autocast(
-            device_type, dtype=torch.bfloat16, enabled=(device_type == "cuda")
-        ):
-            state, w, h, hit = self._prime_state(image, cache_key)
-            self._processor.reset_all_prompts(state)
+        with self._predictor_lock():
+            self._apply_score_threshold(score_threshold)
+            state: dict | None = None
+            try:
+                with device_context, torch.autocast(
+                    device_type, dtype=torch.bfloat16, enabled=(device_type == "cuda")
+                ):
+                    state, w, h, hit = self._prime_state(
+                        image, cache_key, image_loader=image_loader
+                    )
+                    self._processor.reset_all_prompts(state)
 
-            if trimmed_text:
-                state = self._processor.set_text_prompt(trimmed_text, state)
+                    if trimmed_text:
+                        state = self._processor.set_text_prompt(trimmed_text, state)
 
-            for ex in exemplars:
-                x1, y1, x2, y2 = ex["bbox"]
-                cx = (x1 + x2) / 2.0
-                cy = (y1 + y2) / 2.0
-                bw = x2 - x1
-                bh = y2 - y1
-                label = bool(ex.get("label", True))
-                # 协议归一化 xyxy → 归一化 cxcywh; True 正框 / False 负框 (vendor add_geometric_prompt).
-                state = self._processor.add_geometric_prompt(
-                    [cx, cy, bw, bh], label, state
-                )
+                    for ex in exemplars:
+                        x1, y1, x2, y2 = ex["bbox"]
+                        cx = (x1 + x2) / 2.0
+                        cy = (y1 + y2) / 2.0
+                        bw = x2 - x1
+                        bh = y2 - y1
+                        label = bool(ex.get("label", True))
+                        # 协议归一化 xyxy → 归一化 cxcywh; True 正框 / False 负框 (vendor add_geometric_prompt).
+                        state = self._processor.add_geometric_prompt(
+                            [cx, cy, bw, bh], label, state
+                        )
 
-            boxes, masks, scores = self._extract_outputs(state)
-        self._processor.reset_all_prompts(state)
+                    boxes, masks, scores = self._extract_outputs(state)
+            finally:
+                if state is not None:
+                    self._processor.reset_all_prompts(state)
 
         if masks is None or len(masks) == 0:
             logger.info(
@@ -437,6 +479,7 @@ class SAM3Predictor:
         self,
         image: Image.Image | None,
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         points: list[list[float]] | None = None,
         labels: list[int] | None = None,
         box: list[float] | None = None,
@@ -467,47 +510,50 @@ class SAM3Predictor:
         """
         device_type = self.device.split(":", 1)[0]
         device_context = torch.cuda.device(self.device) if device_type == "cuda" else nullcontext()
-        with device_context, torch.autocast(
-            device_type, dtype=torch.bfloat16, enabled=(device_type == "cuda")
-        ):
-            state, w, h, hit = self._prime_state(image, cache_key)
+        with self._predictor_lock():
+            with device_context, torch.autocast(
+                device_type, dtype=torch.bfloat16, enabled=(device_type == "cuda")
+            ):
+                state, w, h, hit = self._prime_state(
+                    image, cache_key, image_loader=image_loader
+                )
 
-            kwargs: dict[str, Any] = {"multimask_output": multimask_output}
-            if scribbles is not None:
-                if points or box is not None:
-                    raise PromptAdapterError(
-                        "points, box, and scribbles are mutually exclusive"
+                kwargs: dict[str, Any] = {"multimask_output": multimask_output}
+                if scribbles is not None:
+                    if points or box is not None:
+                        raise PromptAdapterError(
+                            "points, box, and scribbles are mutually exclusive"
+                        )
+                    points, labels = scribbles_to_point_prompts(
+                        scribbles,
+                        image_size=(w, h),
+                        max_rasterized_pixels=MAX_SCRIBBLE_RASTERIZED_PIXELS,
                     )
-                points, labels = scribbles_to_point_prompts(
-                    scribbles,
-                    image_size=(w, h),
-                    max_rasterized_pixels=MAX_SCRIBBLE_RASTERIZED_PIXELS,
+                if points:
+                    kwargs["point_coords"] = np.array(
+                        [[p[0] * w, p[1] * h] for p in points], dtype=np.float32
+                    )
+                    kwargs["point_labels"] = np.array(
+                        labels or [1] * len(points), dtype=np.int32
+                    )
+                if box is not None:
+                    x1, y1, x2, y2 = box
+                    kwargs["box"] = np.array(
+                        [x1 * w, y1 * h, x2 * w, y2 * h], dtype=np.float32
+                    )
+                dense_prompt = _resolve_mask_input(
+                    mask_input,
+                    mask_prompt,
+                    width=w,
+                    height=h,
+                    low_res_size=self._mask_input_size,
                 )
-            if points:
-                kwargs["point_coords"] = np.array(
-                    [[p[0] * w, p[1] * h] for p in points], dtype=np.float32
-                )
-                kwargs["point_labels"] = np.array(
-                    labels or [1] * len(points), dtype=np.int32
-                )
-            if box is not None:
-                x1, y1, x2, y2 = box
-                kwargs["box"] = np.array(
-                    [x1 * w, y1 * h, x2 * w, y2 * h], dtype=np.float32
-                )
-            dense_prompt = _resolve_mask_input(
-                mask_input,
-                mask_prompt,
-                width=w,
-                height=h,
-                low_res_size=self._mask_input_size,
-            )
-            if dense_prompt is not None:
-                kwargs["mask_input"] = dense_prompt
+                if dense_prompt is not None:
+                    kwargs["mask_input"] = dense_prompt
 
-            # predict_inst 复用 state["backbone_out"]["sam2_backbone_out"], 不重跑 backbone.
-            # 返回 (masks CxHxW, iou C, low_res Cx256x256); masks 已 threshold 成 0/1 float.
-            masks, ious, low_res = self._model.predict_inst(state, **kwargs)
+                # predict_inst 复用 state["backbone_out"]["sam2_backbone_out"], 不重跑 backbone.
+                # 返回 (masks CxHxW, iou C, low_res Cx256x256); masks 已 threshold 成 0/1 float.
+                masks, ious, low_res = self._model.predict_inst(state, **kwargs)
 
         results = self._build_interactive_results(
             masks,

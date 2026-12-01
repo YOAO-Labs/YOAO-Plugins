@@ -1694,17 +1694,15 @@ def _run_prompt_sync(
         multimask = mask_context.multimask_output
         # 上一轮 low-res logits 回灌 (多点精修阶段; 首点 multimask 候选阶段前端不回传).
         mask_input = mask_context.mask_input
-        # miss: 拉图 + 让 predictor 内部 set_image + put; hit: 不拉图, 走 restore_sam.
-        image = (
-            None
-            if cache.peek(cache_key)
-            else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             results, hit, mask_input_next = p.predict_point(
-                image,
+                None,
                 points,
                 labels,
+                image_loader=image_loader,
                 multimask_output=multimask,
                 mask_input=mask_input,
                 mask_prompt=mask_prompt,
@@ -1730,15 +1728,14 @@ def _run_prompt_sync(
         # 单框单 mask (旧 type=bbox 改名; bbox 已退出交互 prompt 命名空间).
         bbox = list(mask_context.bbox)
         multimask = mask_context.multimask_output
-        image = (
-            None
-            if cache.peek(cache_key)
-            else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             results, hit, mask_input_next = p.predict_bbox(
-                image,
+                None,
                 bbox,
+                image_loader=image_loader,
                 multimask_output=multimask,
                 mask_input=mask_context.mask_input,
                 mask_prompt=mask_prompt,
@@ -1764,18 +1761,14 @@ def _run_prompt_sync(
                 },
             )
         output_geometry, prompt_revision = _coerce_interactive_output(ctx)
-        image = (
-            None
-            if cache.peek(cache_key)
-            else fetch_image(
-                file_path,
-                timeout=IMAGE_DOWNLOAD_TIMEOUT,
-            )
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             results, hit, mask_input_next = p.predict_mask(
-                image,
+                None,
                 mask_prompt,
+                image_loader=image_loader,
                 mask_input=mask_context.mask_input,
                 cache_key=cache_key,
                 simplify_tolerance=simplify_tol,
@@ -1799,19 +1792,15 @@ def _run_prompt_sync(
                     "message": "scribbles are required",
                 },
             )
-        image = (
-            None
-            if cache.peek(cache_key)
-            else fetch_image(
-                file_path,
-                timeout=IMAGE_DOWNLOAD_TIMEOUT,
-            )
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             results, hit, mask_input_next = p.predict_point(
-                image,
+                None,
                 [],
                 [],
+                image_loader=image_loader,
                 scribbles=[
                     stroke.model_dump(mode="json") for stroke in mask_context.scribbles
                 ],
@@ -1962,13 +1951,15 @@ def _run_box_seg_sync(
             raise HTTPException(
                 status_code=422, detail="context.simplify_tolerance must be >= 0"
             )
-    image = (
-        None
-        if cache.peek(cache_key)
-        else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+    image_loader = functools.partial(
+        fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
     )
     results, hit = p.predict_boxes(
-        image, prompts, cache_key=cache_key, simplify_tolerance=simplify_tol
+        None,
+        prompts,
+        image_loader=image_loader,
+        cache_key=cache_key,
+        simplify_tolerance=simplify_tol,
     )
     return results, hit, sv, dv, pool_cache_hit, model_load_ms, None
 
@@ -2266,7 +2257,10 @@ async def _run_video_tracker(
 
             seeds = _seeds_from_ctx(ctx) if control.action == "start" else []
             if control.action == "start":
-                local_path = _video_local_path(file_path)
+                local_path = await _run_executor_to_completion(
+                    functools.partial(_video_local_path, file_path),
+                    operation,
+                )
                 cleanup = local_path != file_path
                 try:
                     token = await video_sessions.start(
@@ -2287,9 +2281,29 @@ async def _run_video_tracker(
                             functools.partial(lease.tracker.close_session, state), None
                         ),
                     )
+                except VideoBuildTimeout as exc:
+                    if operation is not None:
+                        _track_operation_future(operation, exc.builder)
+                    raise ModelUnavailableError(sv, str(exc)) from exc
+                except VideoPoolBusyError as exc:
+                    raise ModelUnavailableError(sv, str(exc)) from exc
+                except FileNotFoundError as exc:
+                    raise ModelUnavailableError(
+                        sv,
+                        f"video checkpoint not provisioned: {exc}",
+                    ) from exc
+                except asyncio.CancelledError:
+                    if operation is not None:
+                        _track_operation_future(
+                            operation, video_pool.builder_for_now(sv)
+                        )
+                    raise
                 finally:
                     if cleanup:
-                        os.unlink(local_path)
+                        try:
+                            os.unlink(local_path)
+                        except OSError:
+                            pass
             else:
                 token = control.token or ""
             result = await video_sessions.call(

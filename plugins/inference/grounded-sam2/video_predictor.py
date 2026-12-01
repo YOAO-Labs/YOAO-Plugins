@@ -36,6 +36,7 @@ import logging
 import os
 import tempfile
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 
@@ -77,6 +78,24 @@ DEFAULT_MAX_CONTEXT_FRAMES = int(
 _OBJ_ID = 1
 
 
+def _is_cuda_failure(exc: BaseException) -> bool:
+    return (
+        is_device_error(exc)
+        or isinstance(exc, torch.cuda.OutOfMemoryError)
+        or "cuda" in f"{type(exc).__name__}: {exc}".lower()
+    )
+
+
+class SessionState(str, Enum):
+    """Explicit lifecycle state for a video tracking session."""
+
+    OPEN_PENDING_PREFLIGHT = "open_pending_preflight"
+    OPEN_READY = "open_ready"
+    CLOSING = "closing"
+    CLOSED = "closed"
+    FAILED = "failed"
+
+
 @dataclass
 class SAM2VideoSession:
     lo: int
@@ -87,6 +106,7 @@ class SAM2VideoSession:
     frame_w: int
     frame_h: int
     local_count: int
+    status: SessionState = SessionState.OPEN_READY
 
 
 class SAM2VideoTracker:
@@ -245,13 +265,25 @@ class SAM2VideoTracker:
                     state, local_seed, seed, lo, local_count, frame_w, frame_h
                 )
             return SAM2VideoSession(
-                lo, hi, direction, tmp_dir, state, frame_w, frame_h, local_count
+                lo,
+                hi,
+                direction,
+                tmp_dir,
+                state,
+                frame_w,
+                frame_h,
+                local_count,
+                status=SessionState.OPEN_READY,
             )
-        except BaseException:
-            if state is None and self.device != "cpu":
+        except BaseException as exc:
+            if (state is None and self.device != "cpu") or _is_cuda_failure(exc):
                 self.cleanup_uncertain = True
             if state is not None:
-                self._predictor.reset_state(state)
+                try:
+                    self._predictor.reset_state(state)
+                except Exception:  # noqa: BLE001
+                    logger.exception("reset_state failed during start_session rollback")
+                    self.cleanup_uncertain = True
             self._cleanup_tmp(tmp_dir)
             free_gpu_memory()
             self.active_sessions = max(0, self.active_sessions - 1)
@@ -265,54 +297,64 @@ class SAM2VideoTracker:
         *,
         output_geometry: str = "bbox",
     ) -> list[dict[str, Any]]:
+        if session.status is not SessionState.OPEN_READY:
+            raise RuntimeError(
+                f"cannot continue SAM2 video session in state {session.status.value}"
+            )
         lo, hi = min(from_frame, to_frame), max(from_frame, to_frame)
         if lo < session.lo or hi > session.hi:
             raise ValueError("tracker window is outside context span")
         local_start = (hi if session.direction == "backward" else lo) - session.lo
         results: list[dict[str, Any]] = []
-        for local_idx, obj_ids, video_res_masks in self._predictor.propagate_in_video(
-            session.state,
-            start_frame_idx=local_start,
-            max_frame_num_to_track=hi - lo,
-            reverse=session.direction == "backward",
-        ):
-            src_idx = int(local_idx) + session.lo
-            if not lo <= src_idx <= hi:
-                continue
-            masks = self._masks_to_bool(video_res_masks)
-            for i, oid in enumerate(self._obj_ids_to_list(obj_ids)):
-                mask = masks[i] if i < masks.shape[0] else masks[0]
-                if output_geometry == "mask":
-                    outside = not bool(mask.any())
-                    geometry = {
-                        "type": "mask",
-                        "rle": encode_coco_rle(
-                            mask.reshape(-1), session.frame_w, session.frame_h
-                        ),
-                    }
-                elif output_geometry == "polygon":
-                    geometry, outside = self._mask_to_polygon_geometry(
-                        mask, session.frame_w, session.frame_h
+        try:
+            for local_idx, obj_ids, video_res_masks in self._predictor.propagate_in_video(
+                session.state,
+                start_frame_idx=local_start,
+                max_frame_num_to_track=hi - lo,
+                reverse=session.direction == "backward",
+            ):
+                src_idx = int(local_idx) + session.lo
+                if not lo <= src_idx <= hi:
+                    continue
+                masks = self._masks_to_bool(video_res_masks)
+                for i, oid in enumerate(self._obj_ids_to_list(obj_ids)):
+                    mask = masks[i] if i < masks.shape[0] else masks[0]
+                    if output_geometry == "mask":
+                        outside = not bool(mask.any())
+                        geometry = {
+                            "type": "mask",
+                            "rle": encode_coco_rle(
+                                mask.reshape(-1), session.frame_w, session.frame_h
+                            ),
+                        }
+                    elif output_geometry == "polygon":
+                        geometry, outside = self._mask_to_polygon_geometry(
+                            mask, session.frame_w, session.frame_h
+                        )
+                    else:
+                        bbox_norm, outside = self._mask_to_bbox_norm(
+                            mask, session.frame_w, session.frame_h
+                        )
+                        geometry = {"type": "bbox", **bbox_norm}
+                    score = self._object_score(session.state, int(oid), int(local_idx))
+                    results.append(
+                        {
+                            "frame_index": src_idx,
+                            "instance_id": str(int(oid)),
+                            "geometry": geometry,
+                            "confidence": 0.0
+                            if outside
+                            else score
+                            if score is not None
+                            else 1.0,
+                            "outside": outside,
+                        }
                     )
-                else:
-                    bbox_norm, outside = self._mask_to_bbox_norm(
-                        mask, session.frame_w, session.frame_h
-                    )
-                    geometry = {"type": "bbox", **bbox_norm}
-                score = self._object_score(session.state, int(oid), int(local_idx))
-                results.append(
-                    {
-                        "frame_index": src_idx,
-                        "instance_id": str(int(oid)),
-                        "geometry": geometry,
-                        "confidence": 0.0
-                        if outside
-                        else score
-                        if score is not None
-                        else 1.0,
-                        "outside": outside,
-                    }
-                )
+        except BaseException as exc:
+            session.status = SessionState.FAILED
+            if _is_cuda_failure(exc):
+                self.cleanup_uncertain = True
+            raise
         results.sort(
             key=lambda row: (row["frame_index"], row["instance_id"]),
             reverse=session.direction == "backward",
@@ -320,15 +362,22 @@ class SAM2VideoTracker:
         return results
 
     def close_session(self, session: SAM2VideoSession) -> None:
+        if session.status in (SessionState.CLOSING, SessionState.CLOSED):
+            return
+        session.status = SessionState.CLOSING
         try:
-            self._predictor.reset_state(session.state)
-        except Exception:  # noqa: BLE001
-            logger.exception("reset_state failed; dropping inference_state")
-            self.cleanup_uncertain = True
-        session.state = None
-        self._cleanup_tmp(session.tmp_dir)
-        free_gpu_memory()
-        self.active_sessions = max(0, self.active_sessions - 1)
+            if session.state is not None:
+                try:
+                    self._predictor.reset_state(session.state)
+                except Exception:  # noqa: BLE001
+                    logger.exception("reset_state failed; dropping inference_state")
+                    self.cleanup_uncertain = True
+        finally:
+            session.state = None
+            self._cleanup_tmp(session.tmp_dir)
+            free_gpu_memory()
+            self.active_sessions = max(0, self.active_sessions - 1)
+            session.status = SessionState.CLOSED
 
     # ---------- 内部工具 ----------
 
