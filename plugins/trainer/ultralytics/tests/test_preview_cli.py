@@ -231,9 +231,9 @@ def test_enforce_limits_requires_empty_cuda_visible_devices_and_applies_rlimits(
     monkeypatch.setattr(resource, "getrlimit", lambda name: (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
     monkeypatch.setattr(resource, "setrlimit", lambda name, val: applied.append((name, val)))
     monkeypatch.setattr(signal, "alarm", lambda sec: alarms.append(sec))
-    monkeypatch.setattr("os.sched_getaffinity", lambda pid: {0, 1})
+    monkeypatch.setattr("os.sched_getaffinity", lambda pid: {0, 1}, raising=False)
     pinned: list[set[int]] = []
-    monkeypatch.setattr("os.sched_setaffinity", lambda pid, cpus: pinned.append(set(cpus)))
+    monkeypatch.setattr("os.sched_setaffinity", lambda pid, cpus: pinned.append(set(cpus)), raising=False)
 
     enforce_limits(apply_rlimits=True)
     assert (resource.RLIMIT_AS, (PREVIEW_LIMITS["address_bytes"], PREVIEW_LIMITS["address_bytes"])) in applied
@@ -389,3 +389,58 @@ def test_cli_main_preview_blocks_initialized_cuda(
     assert report.cuda_initialized is True
     assert report.failure_code == "runtime_mismatch"
     assert report.policy_digest == PREVIEW_POLICY_DIGEST
+
+
+def test_preview_alarm_disarmed_trace_rollback_and_oversized_zero_leftovers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from yoao_trainer_ultralytics.preview import NativeTrace, enforced_limits, run_preview
+
+    # 1. enforced_limits always disarms signal.alarm(0) even on exception
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    alarms: list[int] = []
+    monkeypatch.setattr(resource, "getrlimit", lambda name: (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+    monkeypatch.setattr(resource, "setrlimit", lambda name, val: None)
+    monkeypatch.setattr(signal, "alarm", lambda sec: alarms.append(sec))
+    monkeypatch.setattr("os.sched_getaffinity", lambda pid: {0}, raising=False)
+    monkeypatch.setattr("os.sched_setaffinity", lambda pid, cpus: None, raising=False)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        with enforced_limits(apply_rlimits=True):
+            raise RuntimeError("boom")
+    assert alarms == [PREVIEW_LIMITS["child_seconds"], 0]
+
+    # 2. NativeTrace.observe rolls back earlier patches when a later patch fails
+    _install_fake_preview_runtime(monkeypatch, cuda_initialized=False)
+    from ultralytics.utils.instance import Instances
+    from ultralytics.data.augment import CutMix
+
+    orig_clip = Instances.clip
+    orig_zero = Instances.remove_zero_area_boxes
+    monkeypatch.delattr(CutMix, "apply_instances")
+    trace = NativeTrace()
+    with pytest.raises(AttributeError):
+        with trace.observe():
+            pass
+    assert Instances.clip is orig_clip
+    assert Instances.remove_zero_area_boxes is orig_zero
+
+    # 3. Oversized PNG leaves zero published or tmp PNG files on disk
+    _install_fake_preview_runtime(monkeypatch, cuda_initialized=False)
+    monkeypatch.setenv("TRAINING_MODELS_DIR", str(tmp_path / "empty_models"))
+    spec, _ = _make_preview_spec(tmp_path / "in_png", count=1, epoch=1)
+    out_png = tmp_path / "out_png"
+    monkeypatch.setattr("yoao_trainer_ultralytics.preview.PREVIEW_MAX_OUTPUT_BYTES", 1)
+    with pytest.raises(InputMismatchError, match="PNG exceeds byte bound"):
+        run_preview(spec, tmp_path / "in_png", out_png, apply_rlimits=False)
+    assert list(out_png.glob("*.png")) == []
+    assert list(out_png.glob(".tmp-*")) == []
+
+    # 4. Oversized report.json leaves zero published or tmp report files on disk
+    monkeypatch.setattr("yoao_trainer_ultralytics.preview.PREVIEW_MAX_OUTPUT_BYTES", 10 * 1024 * 1024)
+    monkeypatch.setitem(PREVIEW_LIMITS, "report_bytes", 10)
+    out_rep = tmp_path / "out_rep"
+    with pytest.raises(InputMismatchError, match="report exceeds byte bound"):
+        run_preview(spec, tmp_path / "in_png", out_rep, apply_rlimits=False)
+    assert not (out_rep / "report.json").exists()
+    assert list(out_rep.glob(".tmp-*")) == []

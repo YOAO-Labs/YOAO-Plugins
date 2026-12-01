@@ -404,3 +404,42 @@ def test_checkpoint_callbacks_keep_best_pt_clean_and_strip_metric_aliases(
     assert not (second / "checkpoint-0001.pt").exists()
     assert (second / "checkpoint-0002.pt").is_file()
     assert all(call["weights_only"] is True for call in calls)
+
+
+def test_on_train_epoch_end_reads_best_once_and_parses_metrics_before_commit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _install_fake_torch_and_libreyolo(monkeypatch)
+    resolved = resolve_train_parameters({"epochs": 3, "batch": 1, "imgsz": 128})
+    effective = resolved["effective_values"]
+
+    out = tmp_path / "attempt_order"
+    (out / "framework/weights").mkdir(parents=True)
+    ctx = AttemptContext(
+        classes=["car", "person"],
+        architecture_id="libreyolo9t",
+        config_digest=CONFIG_DIGEST,
+        total_epochs=3,
+        effective_values=effective,
+        data_yaml=str(out / "libreyolo-data.yaml"),
+    )
+    emitter = EventEmitter(out / "events.jsonl")
+    cb = CheckpointCallbacks(ctx, out, emitter=emitter)
+
+    blob = _make_blob(epoch=0, best_epoch=1)
+    (out / "framework/weights/last.pt").write_bytes(pickle.dumps(blob))
+    (out / "framework/weights/best.pt").write_bytes(pickle.dumps(blob))
+
+    # Invalid train_loss fails BEFORE commit_via_writer commits any checkpoint slot
+    with pytest.raises(ValueError):
+        cb.on_train_epoch_end(
+            SimpleNamespace(
+                epoch=1,
+                save_dir=str(out / "framework"),
+                val_metrics={"metrics/mAP50": 0.5},
+                train_loss="not-a-float",
+            )
+        )
+    assert cb.latest_new_checkpoint is None
+    assert not (out / "checkpoint.json").exists()
+    assert not (out / "checkpoint-0001.pt").exists()

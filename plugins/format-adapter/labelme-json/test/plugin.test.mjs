@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { createServer } from "../src/server.mjs";
+import { createServer, ServerState } from "../src/server.mjs";
 import { PROTOCOL_VERSION, SETUP_DOCUMENT } from "../src/converter.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -160,5 +160,63 @@ test("health, auth, setup, import/parse, and export/render round-trip", async ()
     assert.equal(badRes.status, 422);
   } finally {
     await srv.close();
+  }
+});
+
+test("404 unread body sets Connection: close, Content-Length pre-check rejects >16 MiB with 413, timeouts are set, and gracefulShutdown is idempotent", async () => {
+  const token = "secret-labelme-token";
+  const server = createServer({ host: "127.0.0.1", port: 0, token });
+  assert.ok(server.headersTimeout > 0);
+  assert.ok(server.requestTimeout > 0);
+  assert.ok(server.keepAliveTimeout > 0);
+  assert.equal(server.getLifecycleState(), ServerState.RUNNING);
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // 404 with unread request body must include Connection: close
+    const notFoundPost = await fetch(`${baseUrl}/does-not-exist`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ignored: true }),
+    });
+    assert.equal(notFoundPost.status, 404);
+    assert.equal(notFoundPost.headers.get("connection"), "close");
+
+    // Pre-read Content-Length > 16 MiB rejected immediately with 413 + Connection: close
+    const net = await import("node:net");
+    const rawResponse = await new Promise((resolve, reject) => {
+      const socket = net.createConnection({ host: "127.0.0.1", port }, () => {
+        socket.write(
+          `POST /import/parse HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${token}\r\nContent-Type: application/json\r\nContent-Length: ${20 * 1024 * 1024}\r\n\r\n`,
+        );
+      });
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk.toString("utf8");
+      });
+      socket.on("end", () => resolve(data));
+      socket.on("error", reject);
+    });
+    assert.match(rawResponse, /^HTTP\/1\.1 413 /);
+    assert.match(rawResponse, /Connection: close/i);
+
+    // Double gracefulShutdown transitions RUNNING -> DRAINING -> STOPPED idempotently
+    const p1 = server.gracefulShutdown();
+    const p2 = server.gracefulShutdown();
+    assert.strictEqual(p1, p2);
+    assert.equal(server.getLifecycleState(), ServerState.DRAINING);
+    await p1;
+    assert.equal(server.getLifecycleState(), ServerState.STOPPED);
+    await server.gracefulShutdown();
+  } finally {
+    if (server.getLifecycleState() !== ServerState.STOPPED) {
+      await server.gracefulShutdown();
+    }
   }
 });

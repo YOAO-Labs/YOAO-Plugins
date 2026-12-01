@@ -491,3 +491,117 @@ def test_train_cli_emits_structured_failure_receipt_and_exits_nonzero(
     assert receipt.failure_message
     if scenario == "resume_warning":
         assert "restoration failed" in receipt.failure_message
+
+
+def test_resume_zero_epoch_rejects_false_success_frees_gpu_before_eval_and_validation_consistency(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import hashlib
+    from yoao_trainer_libreyolo.validation import resolve_train_parameters, validate_config
+
+    ds_dir, manifest, classes = _build_dataset(tmp_path)
+    state = _install_mock_runtime(monkeypatch, tmp_path, ds_dir, eval_backend="pycocotools")
+
+    # Track empty_cache calls relative to LibreYOLO loads
+    empty_cache_events: list[str] = []
+    torch_mod = sys.modules["torch"]
+    torch_mod.cuda.is_available = lambda: True
+    torch_mod.cuda.empty_cache = lambda: (
+        empty_cache_events.append("empty_cache"),
+        state["calls"].append(("empty_cache",)),
+    )
+
+    # 1. Normal run frees GPU cache BEFORE instantiating evaluation LibreYOLO
+    spec_ok = _make_train_spec(tmp_path, ds_dir, manifest, classes)
+    out_ok = tmp_path / "out_ok"
+    assert main(["train", "--spec", str(spec_ok), "--output", str(out_ok)]) == 0
+    call_kinds = [c[0] for c in state["calls"]]
+    first_load = call_kinds.index("load")
+    second_load = call_kinds.index("load", first_load + 1)
+    empty_idx = call_kinds.index("empty_cache")
+    assert first_load < empty_idx < second_load
+
+    # 2. Resume 0-epoch early return must fail instead of returning historical best.pt as succeeded
+    best_blob = {
+        "model": {"weight": [1.0]},
+        "task": "detect",
+        "model_family": "yolo9",
+        "libreyolo_version": "1.6.0",
+        "size": "t",
+        "names": classes,
+        "epoch": 0,
+        "best_epoch": 1,
+        "optimizer": {"state": {}, "param_groups": [{}]},
+        "rng_state": {"torch": b"rng"},
+    }
+    best_bytes = pickle.dumps(best_blob)
+    resume_blob = {
+        **best_blob,
+        "aap_resume": {
+            "schema": 1,
+            "config_digest": "a" * 64,
+            "best_weights": best_bytes,
+            "best_sha256": hashlib.sha256(best_bytes).hexdigest(),
+        },
+    }
+    resume_file = tmp_path / "resume.pt"
+    resume_file.write_bytes(pickle.dumps(resume_blob))
+
+    orig_cls = sys.modules["libreyolo"].LibreYOLO
+
+    class ZeroEpochLibreYOLO(orig_cls):
+        def train(self, **kw: Any) -> None:
+            self._trainer_class()()
+            save_dir = Path(kw["project"]) / kw["name"]
+            (save_dir / "weights").mkdir(parents=True, exist_ok=True)
+            config = {
+                k: v
+                for k, v in kw.items()
+                if k not in {"callbacks", "loggers", "cuda_graph", "compile"}
+            }
+            config.update(resume=True, num_classes=2, size="t", data_dir=None)
+            kw["callbacks"].on_train_start(
+                SimpleNamespace(save_dir=str(save_dir), start_epoch=2, task="detect", config=config)
+            )
+            # Early return with 0 new epochs!
+
+    monkeypatch.setattr(sys.modules["libreyolo"], "LibreYOLO", ZeroEpochLibreYOLO)
+    schema = parameter_schema()
+    resume_spec = TrainSpecV1(
+        protocol_version=TRAINER_PROTOCOL_VERSION,
+        run_id=str(uuid.uuid4()),
+        attempt_id=str(uuid.uuid4()),
+        framework_id="libreyolo",
+        task="detect",
+        architecture_id="libreyolo9t",
+        dataset_contract="ultralytics-yolo-1",
+        dataset_dir=str(ds_dir),
+        dataset_snapshot_digest=manifest["content_digest"],
+        config_digest="a" * 64,
+        classes_digest=canonical_json_digest(classes),
+        schema_id=schema["schema_id"],
+        schema_digest=schema["schema_digest"],
+        parameters={"epochs": 3, "batch": 1, "imgsz": 128},
+        resume_checkpoint_path=str(resume_file),
+    )
+    resume_spec_path = tmp_path / "resume-zero.json"
+    resume_spec_path.write_text(resume_spec.model_dump_json(), encoding="utf-8")
+    out_zero = tmp_path / "out_zero"
+    assert main(["train", "--spec", str(resume_spec_path), "--output", str(out_zero)]) == 1
+    zero_rec = TrainReceiptV1.model_validate_json((out_zero / "result.json").read_text(encoding="utf-8"))
+    assert zero_rec.status == "failed"
+
+    # 3. validate-config and resolve_train_parameters agree on equal-to-default inactive parameter
+    res = validate_config(
+        {
+            "task": "detect",
+            "architecture_id": "libreyolo9t",
+            "dataset_contract": "ultralytics-yolo-1",
+            "parameters": {"optimizer": "adamw", "momentum": 0.9},
+        }
+    )
+    assert res.valid is False
+    from yoao_plugin_sdk.trainer import NativeConfigurationMismatch
+
+    with pytest.raises(NativeConfigurationMismatch, match="momentum"):
+        resolve_train_parameters({"optimizer": "adamw", "momentum": 0.9})

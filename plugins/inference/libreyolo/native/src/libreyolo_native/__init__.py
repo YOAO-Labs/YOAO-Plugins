@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 import gc
 from importlib.metadata import version
 
 import numpy as np
 from training_contract.model_return import LIBRE_FORMAT, LIBRE_RUNTIME
+
+
+class ModelState(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
 
 
 def ordered_names(names, count):
@@ -190,30 +196,53 @@ class LibreDetectionModel:
             expected_names = expected["classes"]
         else:
             expected_names = validate_pretrained_metadata(blob, pretrained_size)
-        self._native = LibreYOLO(str(path), device=str(self._device), task="detect")
-        self._native.model.float()
-        project = (
-            self._native.model.head.dfl.project if pretrained_size is not None else None
-        )
-        verify_loaded_tensors(
-            blob["model"],
-            self._native.model.state_dict(),
-            pretrained_dfl_project=project,
-        )
-        names = ordered_names(self._native.names, len(expected_names))
-        if names != expected_names:
-            raise ValueError("Loaded native classes differ from checkpoint identity")
-        self.names = dict(enumerate(names))
-        self._imgsz = blob["imgsz"]
-        self.task = "detect"
-        self._verify_device()
+        self._native = None
+        self._hook_handle = None
+        self._state = ModelState.CLOSED
         self.execution_facts = None
         self._forward_seen = False
-        self._native.model.register_forward_pre_hook(self._check_forward_input)
+        try:
+            self._native = LibreYOLO(
+                str(path), device=str(self._device), task="detect"
+            )
+            self._native.model.float()
+            project = (
+                self._native.model.head.dfl.project
+                if pretrained_size is not None
+                else None
+            )
+            verify_loaded_tensors(
+                blob["model"],
+                self._native.model.state_dict(),
+                pretrained_dfl_project=project,
+            )
+            names = ordered_names(self._native.names, len(expected_names))
+            if names != expected_names:
+                raise ValueError("Loaded native classes differ from checkpoint identity")
+            self.names = dict(enumerate(names))
+            self._imgsz = blob["imgsz"]
+            self.task = "detect"
+            self._verify_device()
+            self._hook_handle = self._native.model.register_forward_pre_hook(
+                self._check_forward_input
+            )
+            self._state = ModelState.OPEN
+        except BaseException:
+            self.close()
+            raise
+
+    @property
+    def state(self) -> ModelState:
+        return getattr(self, "_state", ModelState.OPEN if self._native is not None else ModelState.CLOSED)
+
+    def _require_open(self) -> None:
+        if self.state is ModelState.CLOSED or self._native is None:
+            raise RuntimeError("LibreDetectionModel is closed")
 
     def _check_forward_input(self, _module, inputs):
         import torch
 
+        self._require_open()
         if not inputs or not isinstance(inputs[0], torch.Tensor):
             raise ValueError("Native forward did not receive an image tensor")
         tensor = inputs[0]
@@ -227,6 +256,8 @@ class LibreDetectionModel:
     def _verify_device(self):
         import torch
 
+        if self._native is None:
+            raise RuntimeError("LibreDetectionModel is closed")
         for tensor in list(self._native.model.parameters()) + list(
             self._native.model.buffers()
         ):
@@ -241,9 +272,11 @@ class LibreDetectionModel:
 
     @property
     def device(self):
+        self._require_open()
         return self._native.device
 
     def to(self, device):
+        self._require_open()
         if str(device) != str(self._device):
             raise ValueError("Native inference cannot change its qualified device")
         self._verify_device()
@@ -252,6 +285,7 @@ class LibreDetectionModel:
     def predict(self, image, *, conf, iou, max_det, classes, device, verbose=False):
         import torch
 
+        self._require_open()
         if torch.device(device) != self._device:
             raise ValueError("Native prediction device differs from qualification")
         self._verify_device()
@@ -298,13 +332,26 @@ class LibreDetectionModel:
     def close(self):
         import torch
 
-        if self._device.type == "cuda":
-            torch.cuda.synchronize(self._device)
+        was_open = self._native is not None or getattr(self, "_state", None) is ModelState.OPEN
+        self._state = ModelState.CLOSED
+        self.execution_facts = None
+        hook = getattr(self, "_hook_handle", None)
+        self._hook_handle = None
+        if hook is not None and hasattr(hook, "remove"):
+            try:
+                hook.remove()
+            except Exception:
+                pass
+        device = getattr(self, "_device", None)
+        is_cuda = device is not None and device.type == "cuda"
+        if is_cuda and was_open and torch.cuda.is_available():
+            torch.cuda.synchronize(device)
         self._native = None
-        if self._device.type == "cuda":
+        if is_cuda and was_open:
             # Native modules and forward hooks can retain tensor reference cycles.
             gc.collect()
-            torch.cuda.empty_cache()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
 
 def validate_result(result, dimensions, names, classes, max_det):

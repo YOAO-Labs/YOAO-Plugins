@@ -73,3 +73,54 @@ async def test_installed_native_receipt_rejects_corrupted_qualification(tmp_path
     (tmp_path / str(body.model_version_id) / "receipt.json").write_text(json.dumps(installed))
     with pytest.raises(HTTPException):
         store.receipt(str(body.model_version_id))
+
+
+def test_provider_isolates_execution_status_across_multiple_model_instances():
+    from types import SimpleNamespace
+    import numpy as np
+    from PIL import Image
+    from yoao_libreyolo_plugin.provider import Model, Provider
+
+    provider = Provider()
+
+    def make_native(facts):
+        closed = []
+        raw = SimpleNamespace(
+            boxes=SimpleNamespace(
+                xyxy=np.asarray([[1.0, 2.0, 10.0, 12.0]]),
+                conf=np.asarray([0.9]),
+                cls=np.asarray([0]),
+            )
+        )
+        return SimpleNamespace(
+            names={0: "car"},
+            _device="cpu",
+            execution_facts=facts,
+            predict=lambda *args, **kwargs: [raw],
+            close=lambda: closed.append(True),
+            closed=closed,
+        )
+
+    native_a = make_native({"precision": "fp32", "model": "A", "tf32": False})
+    native_b = make_native({"precision": "fp32", "model": "B", "tf32": False})
+    model_a = Model(native_a, provider)
+    model_b = Model(native_b, provider)
+
+    img = Image.new("RGB", (32, 32))
+    model_a.predict(img, {})
+    assert provider.execution_facts()["model"] == "A"
+    model_b.predict(img, {})
+    assert provider.execution_facts()["model"] == "B"
+
+    # Closing old model A must NOT clear live model B's execution facts
+    model_a.close()
+    assert native_a.closed == [True]
+    assert provider.execution_facts()["model"] == "B"
+
+    # Closing model B clears the remaining facts
+    model_b.close()
+    assert provider.execution_facts() == {}
+
+    # Closed model refuses further predict calls
+    with pytest.raises(RuntimeError, match="closed"):
+        model_b.predict(img, {})

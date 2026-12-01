@@ -427,6 +427,12 @@ def build_instance_rle_trainer_class() -> type:
                     "RLE first revision requires single-device workers=0"
                 )
             dataset = self.build_dataset(dataset_path, mode, batch_size)
+            if len(dataset) == 0:
+                raise InputMismatchError(
+                    f"RLE dataset split {mode!r} has no samples"
+                )
+            if batch_size <= 0:
+                raise InputMismatchError("RLE batch_size must be positive")
             evidence = dataset.preflight()
             atomic_write_json(self.save_dir / f"rle-{mode}-preflight.json", evidence)
             atomic_write_json(self.save_dir.parent / f"rle-{mode}-preflight.json", evidence)

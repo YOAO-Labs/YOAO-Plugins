@@ -70,6 +70,19 @@ def serve(args, provider_factory=Provider):
     provider = provider_factory()
 
     def runtime_info():
+        facts = {
+            key: value
+            for key, value in provider.execution_facts().items()
+            if key != "tf32"
+        }
+        live_tf32 = (
+            bool(
+                torch.backends.cuda.matmul.allow_tf32
+                or torch.backends.cudnn.allow_tf32
+            )
+            if gpu_facts
+            else None
+        )
         return {
             **actual_versions,
             "cuda_build": torch.version.cuda,
@@ -80,12 +93,8 @@ def serve(args, provider_factory=Provider):
             "amp": None,
             "driver_version": gpu_facts[0] if gpu_facts else None,
             "total_memory_mb": gpu_facts[1] if gpu_facts else None,
-            "tf32": bool(
-                torch.backends.cuda.matmul.allow_tf32 or torch.backends.cudnn.allow_tf32
-            )
-            if gpu_facts
-            else None,
-            **provider.execution_facts(),
+            **facts,
+            "tf32": live_tf32,
         }
 
     if (

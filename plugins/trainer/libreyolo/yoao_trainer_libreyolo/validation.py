@@ -344,7 +344,9 @@ def resolve_train_parameters(
         for field in schema["fields"]
         for alias in field["aliases"]
     }
-    editable_overrides: dict[str, Any] = {}
+    editable_keys = {
+        key for key, field in fields.items() if field["status"] == "editable"
+    }
     supplied_editable: dict[str, Any] = {}
     for supplied, value in spec_parameters.items():
         if not isinstance(supplied, str):
@@ -371,8 +373,16 @@ def resolve_train_parameters(
         except ValueError as exc:
             raise NativeConfigurationMismatch(f"{key}: {exc}") from exc
         supplied_editable[key] = value
-        if normalized(value) != normalized(field["default"]):
-            editable_overrides[key] = value
+
+    is_premerged_effective = editable_keys.issubset(supplied_editable.keys())
+    if is_premerged_effective:
+        editable_overrides = {
+            key: value
+            for key, value in supplied_editable.items()
+            if normalized(value) != normalized(fields[key]["default"])
+        }
+    else:
+        editable_overrides = dict(supplied_editable)
 
     effective = {
         field["key"]: field["default"]
