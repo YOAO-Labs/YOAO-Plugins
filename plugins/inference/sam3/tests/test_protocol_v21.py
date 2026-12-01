@@ -68,9 +68,19 @@ def test_warmup_invalid_model_variant_returns_standard_422(main_module, monkeypa
     request = types.SimpleNamespace(
         state=types.SimpleNamespace(gpu_workload=MagicMock())
     )
-    monkeypatch.setattr(main_module, "_image_pool", object())
-    monkeypatch.setattr(main_module, "_multiplex_pool", object())
-    monkeypatch.setattr(main_module, "_pvs_pool", object())
+    monkeypatch.setattr(
+        main_module.app.state,
+        "runtime",
+        main_module.AppRuntime(
+            state=main_module.AppState.READY,
+            device_policy=main_module.DevicePolicy(configured_device="cuda:0"),
+            image_pool=object(),
+            multiplex_pool=object(),
+            pvs_pool=object(),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
     with pytest.raises(Exception) as exc:
         _run(
             main_module.warmup(

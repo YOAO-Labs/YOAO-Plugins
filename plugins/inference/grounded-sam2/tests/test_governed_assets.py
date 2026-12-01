@@ -36,9 +36,12 @@ def test_qualification_report_rejects_changed_asset_bytes(tmp_path, monkeypatch)
     report = json.dumps({"artifacts": [{"kind": "weight", **asset}]}).encode()
     report_path = tmp_path / "report.json"
     report_path.write_bytes(report)
-    monkeypatch.setenv("AAP_PLUGIN_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("AAP_PLUGIN_QUALIFICATION_FILE", str(report_path))
-    monkeypatch.setenv("AAP_PLUGIN_QUALIFICATION_SHA256", hashlib.sha256(report).hexdigest())
+    monkeypatch.setenv("YOAO_PLUGIN_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("YOAO_PLUGIN_QUALIFICATION_FILE", str(report_path))
+    monkeypatch.setenv("YOAO_PLUGIN_QUALIFICATION_SHA256", hashlib.sha256(report).hexdigest())
+    monkeypatch.delenv("AAP_PLUGIN_DATA_DIR", raising=False)
+    monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_FILE", raising=False)
+    monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_SHA256", raising=False)
     assert main._qualification_weights() == [{"sha256": digest, "size_bytes": len(data)}]
     weight.write_bytes(b"changed test asset")
     with pytest.raises(ValueError, match="differs"):

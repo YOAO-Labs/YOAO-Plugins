@@ -49,8 +49,8 @@ def _factories():
 
 
 def _domain(*, free_gpu_memory=None, evictable_verified: bool = True):
-    from gpu_lifecycle import OnnxToolsGpuLifecycle
-    from handle_pool import HandlePool
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
+    from handle_pool import HANDLE_ORDER, HandlePool
 
     private_key = Ed25519PrivateKey.generate()
     pool = HandlePool(
@@ -59,10 +59,13 @@ def _domain(*, free_gpu_memory=None, evictable_verified: bool = True):
         strict_cleanup=free_gpu_memory or (lambda: None),
         build_timeout=1.0,
     )
-    lifecycle = OnnxToolsGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={"current": private_key.public_key()},
         evictable_verified=evictable_verified,
+        pool_ids=HANDLE_ORDER,
+        expected_registry_id="backend-1",
+        expected_gpu_resource_id="node-a/GPU-1",
         boot_id="boot-1",
     )
     return lifecycle, pool, private_key
@@ -118,8 +121,8 @@ async def _enforce(lifecycle, private_key, *, epoch: str = "1"):
 
 @pytest.mark.asyncio
 async def test_cpu_terminal_drain_covers_all_handles_and_preserves_borrower() -> None:
-    from gpu_lifecycle import OnnxToolsGpuLifecycle
-    from handle_pool import HandlePool
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
+    from handle_pool import HANDLE_ORDER, HandlePool
 
     pool = HandlePool(
         _factories(),
@@ -127,10 +130,11 @@ async def test_cpu_terminal_drain_covers_all_handles_and_preserves_borrower() ->
             [["CPUExecutionProvider"]] * (2 if name == "pipeline" else 1)
         ),
     )
-    lifecycle = OnnxToolsGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={},
         boot_id="boot-cpu",
+        pool_ids=HANDLE_ORDER,
         expected_registry_id="backend-1",
         terminal_cpu_enabled=True,
     )
@@ -167,16 +171,17 @@ async def test_cpu_terminal_drain_covers_all_handles_and_preserves_borrower() ->
 
 @pytest.mark.asyncio
 async def test_signed_terminal_drain_keeps_existing_drain_owner_and_pool_ids() -> None:
-    from gpu_lifecycle import OnnxToolsGpuLifecycle
-    from handle_pool import HandlePool
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
+    from handle_pool import HANDLE_ORDER, HandlePool
 
     key = Ed25519PrivateKey.generate()
     pool = HandlePool(_factories(), _inspect)
-    lifecycle = OnnxToolsGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={"current": key.public_key()},
         evictable_verified=True,
         boot_id="boot-1",
+        pool_ids=HANDLE_ORDER,
         expected_registry_id="backend-1",
         expected_gpu_resource_id="node-a/GPU-1",
     )
@@ -818,8 +823,8 @@ async def test_cancelled_close_still_releases_active_operation() -> None:
 
 @pytest.mark.asyncio
 async def test_cancelled_legacy_unload_owner_recovers_without_keyring() -> None:
-    from gpu_lifecycle import OnnxToolsGpuLifecycle
-    from handle_pool import HandlePool
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
+    from handle_pool import HANDLE_ORDER, HandlePool
 
     cleanup_started = threading.Event()
     allow_cleanup = threading.Event()
@@ -834,10 +839,11 @@ async def test_cancelled_legacy_unload_owner_recovers_without_keyring() -> None:
         strict_cleanup=cleanup,
         build_timeout=1.0,
     )
-    lifecycle = OnnxToolsGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={},
         evictable_verified=True,
+        pool_ids=HANDLE_ORDER,
         boot_id="boot-legacy",
     )
     operation = await lifecycle.begin_workload(

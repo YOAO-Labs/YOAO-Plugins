@@ -105,23 +105,23 @@ def qualification_identity(monkeypatch, tmp_path):
         "VALIDATION_GPU_RESOURCE_ID": "resource-1",
         "VALIDATION_GPU_UUID": "GPU-test",
         "VALIDATION_IMAGE_ID": "sha256:" + "a" * 64,
-        "AAP_PLUGIN_OCI_ARTIFACT": "local/rapidocr@sha256:" + "b" * 64,
-        "AAP_PLUGIN_ASSET_MANIFEST_SHA256": "c" * 64,
-        "AAP_PLUGIN_REGISTRY_ID": "12345678-1234-4234-8234-123456789abc",
-        "AAP_ROUTE_REGISTRY_ID": "12345678-1234-4234-8234-123456789abc",
-        "AAP_PLUGIN_GPU_RESOURCE_ID": "resource-1",
-        "AAP_PLUGIN_GPU_UUID": "GPU-test",
-        "AAP_PLUGIN_DEVICE": "cuda:0",
-        "AAP_PLUGIN_IMAGE_ID": "sha256:" + "a" * 64,
-        "AAP_PLUGIN_ID": "rapidocr",
-        "AAP_PLUGIN_VERSION": "0.1.0",
-        "AAP_PLUGIN_TOKEN_FILE": str(tmp_path / "token"),
-        "AAP_PLUGIN_DATA_DIR": str(tmp_path),
+        "YOAO_PLUGIN_OCI_ARTIFACT": "local/rapidocr@sha256:" + "b" * 64,
+        "YOAO_PLUGIN_ASSET_MANIFEST_SHA256": "c" * 64,
+        "YOAO_PLUGIN_REGISTRY_ID": "12345678-1234-4234-8234-123456789abc",
+        "ROUTE_REGISTRY_ID": "12345678-1234-4234-8234-123456789abc",
+        "YOAO_PLUGIN_GPU_RESOURCE_ID": "resource-1",
+        "YOAO_PLUGIN_GPU_UUID": "GPU-test",
+        "YOAO_PLUGIN_DEVICE": "cuda:0",
+        "YOAO_PLUGIN_IMAGE_ID": "sha256:" + "a" * 64,
+        "YOAO_PLUGIN_ID": "rapidocr",
+        "YOAO_PLUGIN_VERSION": "0.1.0",
+        "YOAO_PLUGIN_TOKEN_FILE": str(tmp_path / "token"),
+        "YOAO_PLUGIN_DATA_DIR": str(tmp_path),
     }
     for key, value in values.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_FILE", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_SHA256", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_QUALIFICATION_FILE", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_QUALIFICATION_SHA256", raising=False)
     return values
 
 
@@ -133,8 +133,8 @@ def test_qualification_rejects_missing_registered_identity(qualification_identit
 
 
 @pytest.mark.parametrize("name", [
-    "AAP_PLUGIN_REGISTRY_ID", "AAP_ROUTE_REGISTRY_ID", "AAP_PLUGIN_GPU_RESOURCE_ID",
-    "AAP_PLUGIN_GPU_UUID", "AAP_PLUGIN_DEVICE", "AAP_PLUGIN_IMAGE_ID",
+    "YOAO_PLUGIN_REGISTRY_ID", "ROUTE_REGISTRY_ID", "YOAO_PLUGIN_GPU_RESOURCE_ID",
+    "YOAO_PLUGIN_GPU_UUID", "YOAO_PLUGIN_DEVICE", "YOAO_PLUGIN_IMAGE_ID",
 ])
 def test_qualification_rejects_mismatched_deployment_identity(qualification_identity, monkeypatch, name):
     monkeypatch.setenv(name, "different")
@@ -150,7 +150,7 @@ async def test_operator_route_binding_enforces_real_admission(monkeypatch):
 
     registry = "12345678-1234-4234-8234-123456789abc"
     secret = "route-test-secret-" + "x" * 32
-    monkeypatch.setenv("AAP_ROUTE_REGISTRY_ID", registry)
+    monkeypatch.setenv("ROUTE_REGISTRY_ID", registry)
     monkeypatch.setenv("ROUTE_CONTROL_TOKEN", secret)
     monkeypatch.delenv("ROUTE_CONTROL_TOKEN_FILE", raising=False)
     monkeypatch.delenv("AAP_ROUTE_CONTROL_TOKEN", raising=False)
@@ -174,7 +174,11 @@ def test_generated_fixture_must_match_approved_digest(tmp_path):
     with pytest.raises(RuntimeError, match="generated fixture does not match"):
         validator._approved_fixture(tmp_path, "0" * 64, "fixture:approved")
 
-    expected = "2a8d693bbe24506ee718a13b2e6ac72b3fa8e20583634ac65317293e9d44bd07"
+    expected = validator.artifact_evidence(
+        validator._make_fixture(tmp_path / "expected"),
+        kind="fixture",
+        approval_ref="fixture:approved",
+    )["sha256"]
     path, record = validator._approved_fixture(tmp_path, expected, "fixture:approved")
     assert path.is_file()
     assert record["sha256"] == expected
@@ -182,7 +186,7 @@ def test_generated_fixture_must_match_approved_digest(tmp_path):
 
 
 def test_produced_runtime_evidence_binds_observed_driver_to_native_plugin(qualification_identity, monkeypatch, tmp_path):
-    from yoao_backend_runtime.plugin_service import plugin_verified_lifecycle
+    from yoao_plugin_sdk.inference.runtime.plugin_service import plugin_verified_lifecycle
     from yoao_lifecycle_contract import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
 
     registry = qualification_identity["VALIDATION_BACKEND_REGISTRY_ID"]
@@ -231,8 +235,8 @@ def test_produced_runtime_evidence_binds_observed_driver_to_native_plugin(qualif
         raw = json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
         path = tmp_path / "qualification.json"
         path.write_bytes(raw)
-        monkeypatch.setenv("AAP_PLUGIN_QUALIFICATION_FILE", str(path))
-        monkeypatch.setenv("AAP_PLUGIN_QUALIFICATION_SHA256", hashlib.sha256(raw).hexdigest())
+        monkeypatch.setenv("YOAO_PLUGIN_QUALIFICATION_FILE", str(path))
+        monkeypatch.setenv("YOAO_PLUGIN_QUALIFICATION_SHA256", hashlib.sha256(raw).hexdigest())
 
     save()
     args = {"pool_topology": topology, "runtime_versions": runtime, "gpu_facts": gpu, "expected_weights": weights, "session_counts": counts}

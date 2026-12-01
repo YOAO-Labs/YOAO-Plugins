@@ -1,3 +1,3 @@
-# Candidate runtime wheel, verified against the SDK artifact manifest.
-yoao-backend-runtime==0.1.0 \
-    --hash=sha256:96b10ea815c56eec1fe5fa747101226a283ea06781ca6649f92ac54c72d439f2
+# Candidate SDK wheel, verified against the SDK artifact manifest.
+yoao-plugin-sdk==0.1.0 \
+    --hash=sha256:dc358e5af3d5bec7c77f144af8e30b31557337a3e26e1ac421ee3a237b7fb551

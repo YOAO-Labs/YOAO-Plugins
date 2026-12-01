@@ -55,7 +55,7 @@ def _img() -> Image.Image:
 
 
 def _mask_prompt(width: int, height: int) -> dict:
-    from mask_utils import encode_coco_rle
+    from yoao_plugin_sdk.inference.mask_utils import encode_coco_rle
 
     pixels = [int(x < width // 2) for _y in range(height) for x in range(width)]
     rle = encode_coco_rle(pixels, width, height)
@@ -219,7 +219,7 @@ def test_interactive_box_native_mask_output(predictor):
 
 def test_point_native_mask_preserves_non_square_pixels(predictor):
     from yoao_protocol_v2 import CocoRlePayload, native_mask_candidate_id
-    from mask_utils import decode_coco_rle
+    from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 
     mask = np.array([[1, 0, 1], [0, 1, 0]], dtype=np.uint8)
     predictor._sam_predictor.predict = MagicMock(

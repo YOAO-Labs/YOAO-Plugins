@@ -22,8 +22,10 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from prometheus_client import Counter, Gauge, Histogram
+from yoao_plugin_sdk.inference.runtime import NvmlPerfHudCollector
 
 logger = logging.getLogger(__name__)
 
@@ -146,50 +148,29 @@ def update_cache_size(size: int) -> None:
     EMBEDDING_CACHE_SIZE.set(size)
 
 
-_pynvml_initialized = False
-_pynvml_handle = None
-_psutil = None
+_collector: NvmlPerfHudCollector | None = None
 
 
 def init_perfhud_collectors() -> None:
     """lifespan startup 调用一次. 失败不阻塞 (无 GPU 环境降级)."""
-    global _pynvml_initialized, _pynvml_handle, _psutil
-    try:
-        import pynvml  # type: ignore
-
-        pynvml.nvmlInit()
-        _pynvml_handle = pynvml.nvmlDeviceGetHandleByIndex(0)
-        _pynvml_initialized = True
-        logger.info("pynvml initialized for GPU 0")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("pynvml init failed (无 GPU 或 driver 不可用): %s", exc)
-        _pynvml_initialized = False
-    try:
-        import psutil  # type: ignore
-
-        _psutil = psutil
-        psutil.cpu_percent(interval=None)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("psutil 不可用: %s", exc)
-        _psutil = None
+    global _collector
+    if _collector is not None:
+        _collector.close()
+    _collector = NvmlPerfHudCollector(include_system=True)
+    _collector.sample_snapshot()
 
 
 def shutdown_perfhud_collectors() -> None:
-    global _pynvml_initialized, _pynvml_handle
-    if _pynvml_initialized:
-        try:
-            import pynvml  # type: ignore
-
-            pynvml.nvmlShutdown()
-        except Exception:  # noqa: BLE001
-            pass
-        _pynvml_initialized = False
-        _pynvml_handle = None
+    global _collector
+    if _collector is not None:
+        _collector.close()
+        _collector = None
 
 
-def sample_perfhud() -> dict:
+def sample_perfhud() -> dict[str, Any]:
     """同步采样一次 GPU + 容器指标, 写入 Gauge 并返回 dict 供 /health 使用."""
-    out: dict = {
+    out: dict[str, Any] = {
+        "gpu_device_name": None,
         "gpu_utilization_percent": None,
         "gpu_temperature_celsius": None,
         "gpu_power_watts": None,
@@ -198,36 +179,29 @@ def sample_perfhud() -> dict:
         "container_cpu_percent": None,
         "container_memory_percent": None,
     }
-    if _pynvml_initialized and _pynvml_handle is not None:
-        try:
-            import pynvml  # type: ignore
-
-            util = pynvml.nvmlDeviceGetUtilizationRates(_pynvml_handle).gpu
-            temp = pynvml.nvmlDeviceGetTemperature(
-                _pynvml_handle, pynvml.NVML_TEMPERATURE_GPU
-            )
-            power = pynvml.nvmlDeviceGetPowerUsage(_pynvml_handle) / 1000.0
-            mem = pynvml.nvmlDeviceGetMemoryInfo(_pynvml_handle)
-            out["gpu_utilization_percent"] = int(util)
-            out["gpu_temperature_celsius"] = int(temp)
-            out["gpu_power_watts"] = round(float(power), 1)
-            out["gpu_memory_used_mb"] = int(mem.used / 1024**2)
-            out["gpu_memory_total_mb"] = int(mem.total / 1024**2)
-            GPU_UTILIZATION.set(out["gpu_utilization_percent"])
-            GPU_TEMPERATURE.set(out["gpu_temperature_celsius"])
-            GPU_POWER.set(out["gpu_power_watts"])
-            GPU_MEMORY_USED.set(out["gpu_memory_used_mb"])
-            GPU_MEMORY_TOTAL.set(out["gpu_memory_total_mb"])
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("pynvml sample failed: %s", exc)
-    if _psutil is not None:
-        try:
-            cpu = _psutil.cpu_percent(interval=None)
-            mem = _psutil.virtual_memory().percent
-            out["container_cpu_percent"] = round(float(cpu), 1)
-            out["container_memory_percent"] = round(float(mem), 1)
-            CONTAINER_CPU.set(out["container_cpu_percent"])
-            CONTAINER_MEM.set(out["container_memory_percent"])
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("psutil sample failed: %s", exc)
+    if _collector is None:
+        return out
+    snap = _collector.sample_snapshot()
+    out["gpu_device_name"] = snap.gpu_device_name
+    if snap.gpu_util_pct is not None:
+        out["gpu_utilization_percent"] = int(snap.gpu_util_pct)
+        GPU_UTILIZATION.set(out["gpu_utilization_percent"])
+    if snap.gpu_temp_c is not None:
+        out["gpu_temperature_celsius"] = int(snap.gpu_temp_c)
+        GPU_TEMPERATURE.set(out["gpu_temperature_celsius"])
+    if snap.gpu_power_w is not None:
+        out["gpu_power_watts"] = round(float(snap.gpu_power_w), 1)
+        GPU_POWER.set(out["gpu_power_watts"])
+    if snap.gpu_mem_used_mb is not None:
+        out["gpu_memory_used_mb"] = int(snap.gpu_mem_used_mb)
+        GPU_MEMORY_USED.set(out["gpu_memory_used_mb"])
+    if snap.gpu_mem_total_mb is not None:
+        out["gpu_memory_total_mb"] = int(snap.gpu_mem_total_mb)
+        GPU_MEMORY_TOTAL.set(out["gpu_memory_total_mb"])
+    if snap.cpu_percent is not None:
+        out["container_cpu_percent"] = round(float(snap.cpu_percent), 1)
+        CONTAINER_CPU.set(out["container_cpu_percent"])
+    if snap.ram_percent is not None:
+        out["container_memory_percent"] = round(float(snap.ram_percent), 1)
+        CONTAINER_MEM.set(out["container_memory_percent"])
     return out

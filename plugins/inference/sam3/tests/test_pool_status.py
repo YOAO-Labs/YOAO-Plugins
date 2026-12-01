@@ -6,7 +6,7 @@ import asyncio
 from types import SimpleNamespace
 
 import main
-from yoao_backend_runtime import BuildArtifact, ManagedLruPool
+from yoao_plugin_sdk.inference.runtime import BuildArtifact, ManagedLruPool
 
 
 def _run(coro):

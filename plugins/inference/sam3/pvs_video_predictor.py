@@ -28,14 +28,14 @@ from typing import Any
 import numpy as np
 import torch
 
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     DeviceUnavailableError,
     free_gpu_memory,
     is_device_error,
     require_gpu_device,
 )
 from yoao_protocol_v2 import MaskPromptPayload
-from mask_utils import decode_coco_rle
+from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 from sam3_plugin.runtime_config import checkpoint_dir, configured_device
 
 # 复用 multiplex 封装里的通用几何/IO 静态工具(抽窗解码、mask→几何、临时目录清理),

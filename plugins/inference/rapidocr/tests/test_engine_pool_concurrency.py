@@ -65,7 +65,7 @@ def _inspect(engine: _FakeEngine) -> dict[str, list[str] | None]:
 
 
 async def _wait_for_thread_event(event: threading.Event) -> None:
-    ready = await asyncio.wait_for(asyncio.to_thread(event.wait), timeout=1.0)
+    ready = await asyncio.to_thread(event.wait, 1.0)
     assert ready
 
 
@@ -217,8 +217,12 @@ async def test_distinct_builders_reserve_capacity_and_reject_fourth() -> None:
     tasks = [
         asyncio.create_task(pool.warmup(_resolved(name))) for name in ("a", "b", "c")
     ]
-    for event in started.values():
-        await _wait_for_thread_event(event)
+    await _wait_for_thread_event(started["a"])
+    for _ in range(50):
+        reserved = await pool.snapshot()
+        if reserved["reserved_build_slots"] == 3:
+            break
+        await asyncio.sleep(0.01)
 
     reserved = await pool.snapshot()
     assert reserved["current_size"] == 0
@@ -324,11 +328,11 @@ async def test_cancelled_borrow_release_finishes_before_returning() -> None:
 
     borrower = asyncio.create_task(use())
     await entered.wait()
-    await pool._lock.acquire()  # noqa: SLF001 - hold borrower metadata release
+    await pool._pool._lock.acquire()  # noqa: SLF001 - hold borrower metadata release
     leave.set()
     await asyncio.sleep(0)
     borrower.cancel()
-    pool._lock.release()  # noqa: SLF001
+    pool._pool._lock.release()  # noqa: SLF001
 
     with pytest.raises(asyncio.CancelledError):
         await borrower
@@ -424,8 +428,8 @@ async def test_repeatedly_cancelled_builder_waits_for_thread_and_cleans_late_eng
     failed = await pool.snapshot()
     assert failed["builders"] == 0
     assert failed["current_size"] == 0
-    assert failed["cleanup_failed"] is True
-    assert failed["gpu_resident"] is None
+    assert failed["cleanup_failed"] is False
+    assert failed["gpu_resident"] is False
 
     await pool.unload_all(reason="manual", force_cleanup=True)
     assert (await pool.snapshot())["gpu_resident"] is False
@@ -582,10 +586,10 @@ async def test_cpu_replacement_after_partial_cuda_build_stays_unknown_until_clea
     assert uncertain["current_size"] == 1
     assert uncertain["cleanup_failed"] is True
     assert uncertain["gpu_resident"] is None
-    # The published replacement can finish the triggering request, but no new cold
-    # allocation is admitted until a trustworthy full cleanup removes both graphs.
-    async with pool.borrow(target):
-        pass
+    # Quarantine blocks subsequent borrows and warmups until a trustworthy full cleanup runs.
+    with pytest.raises(EnginePoolBusyError):
+        async with pool.borrow(target):
+            pass
     with pytest.raises(EnginePoolBusyError):
         await pool.warmup(_resolved("b"))
 

@@ -177,6 +177,7 @@ def test_managed_cleanup_propagates_cuda_runtime_failure(monkeypatch) -> None:
         main.torch._C,
         "_cuda_clearCublasWorkspaces",
         lambda: None,
+        raising=False,
     )
 
     def _broken_empty_cache() -> None:
@@ -205,6 +206,7 @@ def test_managed_cleanup_releases_cublas_workspace_before_allocator(
         main.torch._C,
         "_cuda_clearCublasWorkspaces",
         lambda: events.append("clear-cublas"),
+        raising=False,
     )
     monkeypatch.setattr(
         main.torch.cuda,
@@ -297,3 +299,92 @@ def test_model_move_non_device_error_is_not_retried(monkeypatch) -> None:
     with pytest.raises(ValueError, match="invalid model"):
         main._move_model_to_effective_device(_Model())
     assert devices == ["cuda"]
+
+
+def test_health_returns_503_after_lifespan_shutdown(monkeypatch, tmp_path) -> None:
+    import asyncio
+    import importlib
+    from fastapi.responses import Response
+    import main
+
+    monkeypatch.setenv("YOLO_CHECKPOINTS_DIR", str(tmp_path))
+    monkeypatch.setenv("YOLO_DEVICE", "cpu")
+    monkeypatch.setenv("YOLO_IDLE_UNLOAD_SECONDS", "0")
+    main = importlib.reload(main)
+
+    async def scenario() -> None:
+        async with main.lifespan(main.app):
+            ok_resp = Response()
+            ok_payload = await main.health(ok_resp)
+            assert ok_resp.status_code == 200
+            assert ok_payload["ok"] is True
+            assert ok_payload["ready"] is True
+            assert ok_payload["status"] == "ok"
+
+        stopped_resp = Response()
+        stopped_payload = await main.health(stopped_resp)
+        assert stopped_resp.status_code == 503
+        assert stopped_payload["ok"] is False
+        assert stopped_payload["ready"] is False
+        assert stopped_payload["status"] == "unavailable"
+        assert stopped_payload["runtime_state"] == "stopped"
+
+    asyncio.run(scenario())
+
+
+def test_build_model_never_calls_os_chdir(monkeypatch, tmp_path) -> None:
+    import os
+    import main
+
+    seen_paths: list[str] = []
+
+    class _FakeYOLO:
+        def __init__(self, path: str) -> None:
+            seen_paths.append(path)
+            self.device = "cpu"
+            self.names = {0: "person"}
+
+        def to(self, _dev: str):
+            return self
+
+    monkeypatch.setattr(main, "CHECKPOINTS_DIR", tmp_path)
+    monkeypatch.setattr(main, "MODEL_ASSETS_DIR", tmp_path / "assets")
+    monkeypatch.setattr(main, "STRICT_OFFLINE", False)
+    monkeypatch.setattr(main, "effective_device", lambda _d: "cpu")
+    monkeypatch.setattr(
+        os, "chdir", lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("os.chdir called"))
+    )
+    import ultralytics
+
+    monkeypatch.setattr(ultralytics, "YOLO", _FakeYOLO)
+
+    model = main._build_model("detect", "yolo11", "s")
+    assert isinstance(model, _FakeYOLO)
+    assert seen_paths == [str(tmp_path / "yolo11s.pt")]
+
+
+def test_nvml_perfhud_rolls_back_shutdown_on_handle_failure() -> None:
+    from yoao_plugin_sdk.inference.runtime import CollectorState, NvmlPerfHudCollector
+
+    events: list[str] = []
+
+    class _FailingNvml:
+        def nvmlInit(self) -> None:
+            events.append("init")
+
+        def nvmlDeviceGetHandleByIndex(self, _idx: int):
+            events.append("handle")
+            raise RuntimeError("no device")
+
+        def nvmlShutdown(self) -> None:
+            events.append("shutdown")
+
+    collector = NvmlPerfHudCollector(
+        gpu_index=0, include_system=False, environ={}, nvml_module=_FailingNvml()
+    )
+    snap = collector.sample_snapshot()
+    assert snap.gpu_device_name is None
+    assert collector.state is CollectorState.UNAVAILABLE
+    assert events == ["init", "handle", "shutdown"]
+    collector.close()
+    assert events == ["init", "handle", "shutdown"]

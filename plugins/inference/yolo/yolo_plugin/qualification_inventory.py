@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from yoao_backend_runtime import artifact_evidence
+from yoao_plugin_sdk.inference.runtime import artifact_evidence
 
 INVENTORY_NAME = "qualification-weights.json"
 

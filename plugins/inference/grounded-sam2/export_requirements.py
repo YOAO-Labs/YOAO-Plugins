@@ -6,8 +6,8 @@ import tomllib
 root = Path(__file__).parent
 lock = tomllib.loads((root / "uv.lock").read_text())
 excluded = {
-    "yoao-grounded-sam2-plugin", "yoao-backend-runtime", "yoao-lifecycle-contract",
-    "yoao-protocol-v2", "yoao-task-contract", "yoao-mask-utils", "torch",
+    "yoao-grounded-sam2-plugin", "yoao-plugin-sdk", "yoao-lifecycle-contract",
+    "yoao-protocol-v2", "yoao-task-contract", "torch",
     "torchvision", "triton", "intel-openmp", "mkl", "tbb",
 }
 lines = ["# Generated from uv.lock; Torch/CUDA are supplied by the pinned base image."]
@@ -23,7 +23,7 @@ for package in lock["package"]:
     lines.append(f"{name}=={package['version']}{marker} " + " ".join(f"--hash={value}" for value in hashes))
 (root / "requirements.lock").write_text("\n".join(lines) + "\n")
 
-first_party = {"yoao-backend-runtime", "yoao-mask-utils"}
+first_party = {"yoao-plugin-sdk"}
 selected = {package["name"]: package for package in lock["package"] if package["name"] in first_party}
 if selected.keys() != first_party:
     raise ValueError("Missing first-party packages in uv.lock")

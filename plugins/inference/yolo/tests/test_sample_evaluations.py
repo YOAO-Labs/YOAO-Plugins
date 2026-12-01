@@ -518,7 +518,16 @@ async def test_lost_response_is_recovered_from_receipt_without_another_native_ca
     calls = []
 
     monkeypatch.setattr(
-        main, "_model_pool", SimpleNamespace(builder_for_now=lambda *_: None)
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cpu", strict_cuda=False),
+            model_pool=SimpleNamespace(builder_for_now=lambda *_: None),
+            predictor=object(),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
     )
 
     async def native(batch, *, operation):
@@ -585,8 +594,18 @@ async def test_transport_cancellation_keeps_native_lock_until_exit_then_seal_blo
             return []
 
     pool = ModelPool(1, lambda *_: Model(), lambda: None, build_timeout=2)
-    monkeypatch.setattr(main, "_model_pool", pool)
-    monkeypatch.setattr(main, "_predictor", YoloPredictor(pool))
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cpu", strict_cuda=False),
+            model_pool=pool,
+            predictor=YoloPredictor(pool),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
     monkeypatch.setattr(main, "_evaluation_requests", store)
     monkeypatch.setattr(main, "effective_device", lambda _: "cpu")
     monkeypatch.setattr(
@@ -642,8 +661,18 @@ async def test_cold_native_loader_keeps_request_lock_after_borrower_leaves(
         return SimpleNamespace(device="cpu")
 
     pool = ModelPool(1, load, lambda: None, build_timeout=0.02)
-    monkeypatch.setattr(main, "_model_pool", pool)
-    monkeypatch.setattr(main, "_predictor", YoloPredictor(pool))
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cpu", strict_cuda=False),
+            model_pool=pool,
+            predictor=YoloPredictor(pool),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
     monkeypatch.setattr(main, "_evaluation_requests", store)
     monkeypatch.setattr(main, "effective_device", lambda _: "cpu")
     monkeypatch.setattr(
@@ -743,8 +772,18 @@ async def test_old_weights_require_explicit_runtime_pin_and_emit_actual_version(
     }
     monkeypatch.setattr(main._managed_models, "receipt", lambda _: receipt)
     predictor = SimpleNamespace(predict_one=AsyncMock(return_value=([], False, 0, 1)))
-    monkeypatch.setattr(main, "_predictor", predictor)
-    monkeypatch.setattr(main, "_model_pool", object())
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cpu", strict_cuda=False),
+            model_pool=object(),
+            predictor=predictor,
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
     with pytest.raises(HTTPException) as error:
         await main._run_predict(req)
     assert error.value.status_code == 409

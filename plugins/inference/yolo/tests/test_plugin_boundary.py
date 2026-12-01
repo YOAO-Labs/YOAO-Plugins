@@ -14,17 +14,28 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
     registry = "12345678-1234-4234-8234-123456789abc"
     env = os.environ.copy()
     env.update(
-        AAP_PLUGIN_TOKEN_FILE=str(token_file),
-        AAP_PLUGIN_DATA_DIR=str(tmp_path / "data"),
-        AAP_PLUGIN_DEVICE="cpu",
-        AAP_PLUGIN_ID="yolo",
-        AAP_PLUGIN_VERSION="0.1.0",
-        AAP_PLUGIN_REGISTRY_ID=registry,
-        AAP_ROUTE_REGISTRY_ID=registry,
+        YOAO_PLUGIN_TOKEN_FILE=str(token_file),
+        YOAO_PLUGIN_DATA_DIR=str(tmp_path / "data"),
+        YOAO_PLUGIN_DEVICE="cpu",
+        YOAO_PLUGIN_ID="yolo",
+        YOAO_PLUGIN_VERSION="0.1.0",
+        YOAO_PLUGIN_REGISTRY_ID=registry,
+        ROUTE_REGISTRY_ID=registry,
         CUDA_VISIBLE_DEVICES="-1",
         NVIDIA_VISIBLE_DEVICES="none",
     )
     for name in (
+        "YOAO_PLUGIN_GPU_RESOURCE_ID",
+        "YOAO_PLUGIN_GPU_UUID",
+        "YOAO_PLUGIN_QUALIFICATION_FILE",
+        "YOAO_PLUGIN_QUALIFICATION_SHA256",
+        "AAP_PLUGIN_TOKEN_FILE",
+        "AAP_PLUGIN_DATA_DIR",
+        "AAP_PLUGIN_DEVICE",
+        "AAP_PLUGIN_ID",
+        "AAP_PLUGIN_VERSION",
+        "AAP_PLUGIN_REGISTRY_ID",
+        "AAP_ROUTE_REGISTRY_ID",
         "AAP_PLUGIN_GPU_RESOURCE_ID",
         "AAP_PLUGIN_GPU_UUID",
         "AAP_PLUGIN_QUALIFICATION_FILE",
@@ -49,9 +60,9 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
         from yoao_inference_contract.plugin import PluginManifest, PluginModelCapability
         import os
         from yolo_plugin.catalog import catalog_sha256
-        os.environ["AAP_PLUGIN_ASSET_MANIFEST_SHA256"] = catalog_sha256()
+        os.environ["YOAO_PLUGIN_ASSET_MANIFEST_SHA256"] = catalog_sha256()
         import main
-        token = Path(os.environ["AAP_PLUGIN_TOKEN_FILE"]).read_text()
+        token = Path(os.environ["YOAO_PLUGIN_TOKEN_FILE"]).read_text()
         auth = {"Authorization": "Bearer " + token}
         with TestClient(main.app) as client:
             health = client.get("/health")
@@ -90,14 +101,14 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
             assert "managed_lifecycle" not in setup.json()
             profile = client.get("/managed-evaluation/profile", headers=auth)
             assert profile.status_code == 200, profile.text
-            body = {"registry_id": os.environ["AAP_PLUGIN_REGISTRY_ID"], "boot_id": health.json()["residency"]["boot_id"], "operation_id": "stop-1"}
+            body = {"registry_id": os.environ["YOAO_PLUGIN_REGISTRY_ID"], "boot_id": health.json()["residency"]["boot_id"], "operation_id": "stop-1"}
             assert client.post("/lifecycle/terminal-drain", json=body).status_code == 403
             response = client.post("/lifecycle/terminal-drain", json=body, headers=auth)
             assert response.status_code == 200, response.text
             assert response.json()["unloaded"] is True
             assert client.post("/lifecycle/terminal-drain", json=body, headers=auth).json() == response.json()
             assert client.post("/warmup", json={"task": "detect", "variants": {"series": "yolo11", "size": "n"}}, headers=auth).status_code == 503
-        os.environ["AAP_PLUGIN_ASSET_MANIFEST_SHA256"] = "0" * 64
+        os.environ["YOAO_PLUGIN_ASSET_MANIFEST_SHA256"] = "0" * 64
         try:
             with TestClient(main.app):
                 raise AssertionError("mismatched catalog was accepted")
@@ -115,7 +126,8 @@ def test_qualification_weight_inventory_uses_actual_contained_bytes(tmp_path, mo
     root.mkdir()
     weight = root / "weights.pt"
     weight.write_bytes(b"actual weight")
-    monkeypatch.setenv("AAP_PLUGIN_DATA_DIR", str(root))
+    monkeypatch.setenv("YOAO_PLUGIN_DATA_DIR", str(root))
+    monkeypatch.delenv("AAP_PLUGIN_DATA_DIR", raising=False)
     monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_WEIGHTS_JSON", raising=False)
     prepare_inventory(root, ["weights.pt"])
     assert main._plugin_qualification_weights(required=True) == [

@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from yoao_backend_runtime import artifact_evidence
+from yoao_plugin_sdk.inference.runtime import artifact_evidence
 
 
 INPUTS = {

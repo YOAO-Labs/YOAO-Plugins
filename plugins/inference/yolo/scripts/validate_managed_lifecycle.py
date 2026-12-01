@@ -25,7 +25,7 @@ import cv2
 import httpx
 import numpy as np
 from PIL import Image, ImageDraw
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
     exercise_lifecycle_fault_matrix,
@@ -41,7 +41,7 @@ from yoao_protocol_v2.lifecycle import (
 )
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from training_contract.assets import resolve_prepared_asset
-from yoao_backend_runtime.qualification_http import http_client, bind_operator_routes
+from yoao_plugin_sdk.inference.runtime.qualification_http import http_client, bind_operator_routes
 
 
 CONTROL_SCOPES = {
@@ -253,10 +253,10 @@ async def _run() -> dict[str, Any]:
     global REGISTRY_ID, RESOURCE_ID
     REGISTRY_ID = _required_env("VALIDATION_BACKEND_REGISTRY_ID")
     RESOURCE_ID = _required_env("VALIDATION_GPU_RESOURCE_ID")
-    plugin_id = _required_env("AAP_PLUGIN_ID")
-    plugin_version = _required_env("AAP_PLUGIN_VERSION")
-    artifact = _required_env("AAP_PLUGIN_OCI_ARTIFACT")
-    asset_manifest_sha256 = _required_env("AAP_PLUGIN_ASSET_MANIFEST_SHA256")
+    plugin_id = _required_env("YOAO_PLUGIN_ID")
+    plugin_version = _required_env("YOAO_PLUGIN_VERSION")
+    artifact = _required_env("YOAO_PLUGIN_OCI_ARTIFACT")
+    asset_manifest_sha256 = _required_env("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     if (
         re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", artifact) is None
         or re.fullmatch(r"[0-9a-f]{64}", asset_manifest_sha256) is None
@@ -264,16 +264,16 @@ async def _run() -> dict[str, Any]:
     ):
         raise RuntimeError("qualification requires immutable image and manifest identities")
     if (
-        _required_env("AAP_PLUGIN_REGISTRY_ID") != REGISTRY_ID
-        or _required_env("AAP_ROUTE_REGISTRY_ID") != REGISTRY_ID
-        or _required_env("AAP_PLUGIN_GPU_RESOURCE_ID") != RESOURCE_ID
-        or _required_env("AAP_PLUGIN_DEVICE") != "cuda:0"
-        or _required_env("AAP_PLUGIN_GPU_UUID") != _required_env("VALIDATION_GPU_UUID")
-        or _required_env("AAP_PLUGIN_IMAGE_ID") != _required_env("VALIDATION_IMAGE_ID")
+        _required_env("YOAO_PLUGIN_REGISTRY_ID") != REGISTRY_ID
+        or _required_env("ROUTE_REGISTRY_ID") != REGISTRY_ID
+        or _required_env("YOAO_PLUGIN_GPU_RESOURCE_ID") != RESOURCE_ID
+        or _required_env("YOAO_PLUGIN_DEVICE") != "cuda:0"
+        or _required_env("YOAO_PLUGIN_GPU_UUID") != _required_env("VALIDATION_GPU_UUID")
+        or _required_env("YOAO_PLUGIN_IMAGE_ID") != _required_env("VALIDATION_IMAGE_ID")
     ):
         raise RuntimeError("qualification and plugin deployment identities differ")
-    _required_env("AAP_PLUGIN_TOKEN_FILE")
-    if os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE") or os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256"):
+    _required_env("YOAO_PLUGIN_TOKEN_FILE")
+    if os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE") or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256"):
         raise RuntimeError("qualification cannot reuse an existing report")
     git_commit = _required_env("VALIDATION_GIT_COMMIT")
     image_id = _required_env("VALIDATION_IMAGE_ID")
@@ -292,7 +292,7 @@ async def _run() -> dict[str, Any]:
     route_file = private_path / "route-token"
     route_file.write_text(route_secret)
     route_file.chmod(0o600)
-    os.environ["AAP_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
+    os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
     os.environ["ROUTE_CONTROL_TOKEN_FILE"] = str(route_file)
     os.environ["YOLO_IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["YOLO_BUILD_TIMEOUT"] = "300"

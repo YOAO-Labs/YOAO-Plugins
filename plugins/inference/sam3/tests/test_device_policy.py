@@ -13,7 +13,7 @@ import pytest
 import predictor as image_module
 import pvs_video_predictor as pvs_module
 import video_predictor as multiplex_module
-from yoao_backend_runtime import DeviceUnavailableError
+from yoao_plugin_sdk.inference.runtime import DeviceUnavailableError
 
 
 def _run(coro):
@@ -150,10 +150,13 @@ def test_pvs_builder_device_failure_cleans_up_without_cpu_retry(monkeypatch) -> 
 
 
 def test_health_reports_unknown_until_a_cuda_pool_is_loaded(monkeypatch) -> None:
+    from fastapi.responses import Response
     import main as main_module  # noqa: PLC0415
-    from gpu_lifecycle import Sam3GpuLifecycle  # noqa: PLC0415
-    from yoao_backend_runtime import BuildArtifact, ManagedLruPool  # noqa: PLC0415
-    from pool_domain import Sam3Pools  # noqa: PLC0415
+    from yoao_plugin_sdk.inference.runtime import (  # noqa: PLC0415
+        BuildArtifact,
+        ManagedGpuLifecycle,
+        ManagedLruPool,
+    )
 
     monkeypatch.setattr(main_module.torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(
@@ -179,19 +182,38 @@ def test_health_reports_unknown_until_a_cuda_pool_is_loaded(monkeypatch) -> None
         image = pool("cuda:0")
         multiplex = pool("cuda:0")
         pvs = pool("cuda:0")
-        domain = Sam3Pools(image, multiplex, pvs)
-        lifecycle = Sam3GpuLifecycle(domain, verify_keyring={})
-        monkeypatch.setattr(main_module, "_gpu_lifecycle", lifecycle)
+        lifecycle = ManagedGpuLifecycle(
+            pools={"image": image, "multiplex_video": multiplex, "pvs_video": pvs},
+            verify_keyring={},
+        )
+        monkeypatch.setattr(
+            main_module.app.state,
+            "runtime",
+            main_module.AppRuntime(
+                state=main_module.AppState.READY,
+                device_policy=main_module.DevicePolicy(configured_device="cuda:0"),
+                image_pool=image,
+                multiplex_pool=multiplex,
+                pvs_pool=pvs,
+                gpu_lifecycle=lifecycle,
+            ),
+            raising=False,
+        )
 
-        compute = (await main_module.health())["compute"]
+        health_empty = await main_module.health(Response())
+        compute = health_empty["compute"]
         assert compute == {
             "configured_device": "cuda:0",
             "effective_device": None,
             "cpu_fallback_supported": False,
         }
+        assert health_empty["loaded"] is False
 
         await multiplex.warmup("sam3_video")
-        assert (await main_module.health())["compute"]["effective_device"] == "cuda:0"
+        health_loaded = await main_module.health(Response())
+        assert health_loaded["compute"]["effective_device"] == "cuda:0"
+        # Multi-pool loaded reflects non-image pool residency too.
+        assert health_loaded["loaded"] is True
         await lifecycle.shutdown()
 
     _run(scenario())
@@ -209,7 +231,7 @@ def test_gpu_unavailable_is_translated_to_protocol_503(
     model_key,
 ) -> None:
     import main as main_module  # noqa: PLC0415
-    from yoao_backend_runtime import ManagedLruPool  # noqa: PLC0415
+    from yoao_plugin_sdk.inference.runtime import ManagedLruPool  # noqa: PLC0415
 
     def fail_build(_key):
         raise DeviceUnavailableError("CUDA unavailable")

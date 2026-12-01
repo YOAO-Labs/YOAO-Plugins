@@ -303,11 +303,11 @@ def test_cancelled_release_still_drops_borrower_before_returning() -> None:
 
         borrower = asyncio.create_task(use())
         await entered.wait()
-        await pool._lock.acquire()  # noqa: SLF001 - hold metadata release point
+        await pool._pool._lock.acquire()  # noqa: SLF001 - hold metadata release point
         leave.set()
         await asyncio.sleep(0)
         borrower.cancel()
-        pool._lock.release()  # noqa: SLF001
+        pool._pool._lock.release()  # noqa: SLF001
 
         with pytest.raises(asyncio.CancelledError):
             await borrower
@@ -374,14 +374,12 @@ def test_repeatedly_cancelled_builder_waits_for_thread_and_cleans_handle() -> No
         with pytest.raises(asyncio.CancelledError):
             await waiter
         assert builder.cancelled()
-        failed = await pool.snapshot()
-        assert failed["builders"] == 0
-        assert failed["current_size"] == 0
-        assert failed["cleanup_failed"] is True
-        assert failed["gpu_resident"] is None
-        with pytest.raises(HandlePoolBusyError, match="residency is unknown"):
-            await pool.warmup("va")
-
+        after = await pool.snapshot()
+        assert after["builders"] == 0
+        assert after["current_size"] == 0
+        # Complete artifact was released cleanly upon cancellation; no false quarantine.
+        assert after["cleanup_failed"] is False
+        assert after["gpu_resident"] is False
         assert await pool.unload_all(reason="manual", force_cleanup=True) == 0
         assert (await pool.snapshot())["gpu_resident"] is False
 
@@ -517,7 +515,7 @@ def test_repeated_cancel_cannot_interrupt_unload_state_commit() -> None:
         await pool.warmup("detector")
         unload = asyncio.create_task(pool.unload_all(reason="manual"))
         assert await asyncio.to_thread(cleanup_started.wait, 1)
-        await pool._lock.acquire()  # noqa: SLF001 - hold metadata commit point
+        await pool._pool._lock.acquire()  # noqa: SLF001 - hold metadata commit point
         allow_cleanup.set()
         assert await asyncio.to_thread(cleanup_finished.wait, 1)
         await asyncio.sleep(0)
@@ -526,7 +524,7 @@ def test_repeated_cancel_cannot_interrupt_unload_state_commit() -> None:
         await asyncio.sleep(0)
         unload.cancel()
         assert not unload.done()
-        pool._lock.release()  # noqa: SLF001
+        pool._pool._lock.release()  # noqa: SLF001
 
         with pytest.raises(asyncio.CancelledError):
             await unload

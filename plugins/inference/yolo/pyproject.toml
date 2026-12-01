@@ -8,7 +8,7 @@ requires-python = ">=3.11,<3.14"
 
 # Binary packages are supplied by the matching immutable Docker base.
 dependencies = [
-    "yoao-backend-runtime",
+    "yoao-plugin-sdk",
     "yoao-lifecycle-contract",
     "yoao-protocol-v2",
     "yoao-task-contract",
@@ -56,7 +56,7 @@ include-package-data = true
 yolo_plugin = ["pretrained-assets.json"]
 
 [tool.uv.sources]
-yoao-backend-runtime = { path = "../../../.artifacts/python/first-party/yoao_backend_runtime-0.1.0-py3-none-any.whl" }
+yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
 yoao-inference-contract = { path = "../../../.artifacts/python/first-party/yoao_inference_contract-0.1.0-py3-none-any.whl" }
 yoao-lifecycle-contract = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
 yoao-protocol-v2 = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }

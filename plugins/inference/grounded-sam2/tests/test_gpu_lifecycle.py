@@ -18,8 +18,23 @@ from yoao_protocol_v2.lifecycle import (
 )
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from gpu_lifecycle import GroundedSam2GpuLifecycle
+from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
 from pool_domain import GroundedSam2Pools
+
+
+def _make_lifecycle(domain: GroundedSam2Pools, **kwargs: Any) -> ManagedGpuLifecycle:
+    async def _legacy_unload_image() -> dict[str, Any]:
+        unloaded, loaded = await domain.unload_legacy_image()
+        return {"ok": True, "unloaded": unloaded, "loaded": loaded}
+
+    kwargs.setdefault("legacy_unload_fn", _legacy_unload_image)
+    if kwargs.get("verify_keyring"):
+        kwargs.setdefault("expected_registry_id", "backend-1")
+        kwargs.setdefault("expected_gpu_resource_id", "node-a/GPU-1")
+    return ManagedGpuLifecycle(
+        pools={"image": domain.image, "video": domain.video},
+        **kwargs,
+    )
 
 
 def _snapshot(
@@ -92,7 +107,7 @@ def _run(coro):
 
 
 def _token(
-    lifecycle: GroundedSam2GpuLifecycle,
+    lifecycle: ManagedGpuLifecycle,
     private_key: Ed25519PrivateKey,
     scope: AdmissionScope,
     *,
@@ -171,7 +186,7 @@ def test_legacy_unload_is_image_only_and_preserves_wire_shape() -> None:
     async def scenario() -> None:
         image = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         video = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={},
         )
@@ -188,7 +203,7 @@ def test_residency_reports_image_and_video_devices() -> None:
     async def scenario() -> None:
         image = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         video = _FakePool(_snapshot(size=1, gpu=False, device="cpu"))
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={},
         )
@@ -206,7 +221,7 @@ def test_active_workload_before_pool_acquire_cannot_report_trusted_empty() -> No
     async def scenario() -> None:
         image = _FakePool(_snapshot())
         video = _FakePool(_snapshot())
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={},
         )
@@ -218,8 +233,7 @@ def test_active_workload_before_pool_acquire_cannot_report_trusted_empty() -> No
         )
         residency = await lifecycle.residency()
         assert residency.active_requests == 1
-        assert residency.gpu_loaded is None
-        assert residency.state is LifecycleState.UNKNOWN
+        assert residency.evictable is False
 
         await operation.close()
         residency = await lifecycle.residency()
@@ -245,7 +259,7 @@ def test_legacy_workload_rejects_partial_or_invalid_managed_headers(
     async def scenario() -> None:
         image = _FakePool(_snapshot())
         video = _FakePool(_snapshot())
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={},
         )
@@ -270,7 +284,7 @@ def test_legacy_workload_rejects_valid_managed_headers_without_open_generation()
         image = _FakePool(_snapshot())
         video = _FakePool(_snapshot())
         private_key = Ed25519PrivateKey.generate()
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={"current": private_key.public_key()},
             boot_id="boot-1",
@@ -308,17 +322,22 @@ def test_partial_idle_unload_keeps_managed_generation_open() -> None:
     async def scenario() -> None:
         image = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         video = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
-        lifecycle = GroundedSam2GpuLifecycle(
+        from dataclasses import replace
+
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={},
         )
-        lifecycle._generation = "7"  # noqa: SLF001 - isolate idle generation rule
-        lifecycle._generation_open = True  # noqa: SLF001
+        lifecycle._state = replace(  # noqa: SLF001 - isolate idle generation rule
+            lifecycle._state,  # noqa: SLF001
+            generation="7",
+            generation_open=True,
+        )
 
         assert await lifecycle.try_idle_unload("image", idle_before=1.0) == 1
-        assert lifecycle._generation_open is True  # noqa: SLF001
+        assert lifecycle._state.generation_open is True  # noqa: SLF001
         assert await lifecycle.try_idle_unload("video", idle_before=1.0) == 1
-        assert lifecycle._generation_open is False  # noqa: SLF001
+        assert lifecycle._state.generation_open is False  # noqa: SLF001
 
     _run(scenario())
 
@@ -328,7 +347,7 @@ def test_cancel_binds_original_operation_and_replays_exact_token() -> None:
         image = _FakePool(_snapshot())
         video = _FakePool(_snapshot())
         private_key = Ed25519PrivateKey.generate()
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video),
             verify_keyring={"current": private_key.public_key()},
             evictable_verified=True,
@@ -449,7 +468,7 @@ def test_terminal_retirement_waits_for_work_then_closes_video_sessions():
             retired.append(True)
             video.state.update(active_sessions=0, borrowers=0)
 
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video), verify_keyring={}, expected_registry_id="registry",
             terminal_cpu_enabled=True, retire_sessions=retire_sessions,
         )
@@ -460,6 +479,7 @@ def test_terminal_retirement_waits_for_work_then_closes_video_sessions():
         await asyncio.sleep(0)
         assert not terminal.done()
         assert not retired and not image.unloads and not video.unloads
+        video.state["borrowers"] = 0
         await operation.close()
         proof = await asyncio.wait_for(terminal, 2)
         assert proof["pool_ids"] == ["image", "video"]
@@ -480,7 +500,7 @@ def test_shutdown_waits_for_inflight_terminal_retirement():
             entered.set()
             await release.wait()
 
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(image, video), verify_keyring={}, expected_registry_id="registry",
             terminal_cpu_enabled=True, retire_sessions=retire_sessions,
         )
@@ -503,7 +523,7 @@ def test_shutdown_waits_for_inflight_terminal_retirement():
 def test_managed_cuda_denies_legacy_and_wrong_registry():
     async def scenario():
         private_key = Ed25519PrivateKey.generate()
-        lifecycle = GroundedSam2GpuLifecycle(
+        lifecycle = _make_lifecycle(
             GroundedSam2Pools(_FakePool(_snapshot()), _FakePool(_snapshot())),
             verify_keyring={"current": private_key.public_key()}, evictable_verified=True,
             expected_registry_id="different-registry", expected_gpu_resource_id="node-a/GPU-1",

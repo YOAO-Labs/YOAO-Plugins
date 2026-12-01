@@ -22,13 +22,13 @@ def test_cpu_plugin_http_and_terminal_retirement(tmp_path):
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("AAP_", "GPU_LIFECYCLE_")) and key not in isolated
+        if not key.startswith(("AAP_", "YOAO_PLUGIN_", "GPU_LIFECYCLE_")) and key not in isolated
     }
     env.update(
-        AAP_PLUGIN_TOKEN_FILE=str(token_file), AAP_PLUGIN_DATA_DIR=str(data),
-        AAP_PLUGIN_DEVICE="cpu", AAP_PLUGIN_ID="grounded-sam2",
-        AAP_PLUGIN_VERSION="0.10.1", AAP_PLUGIN_REGISTRY_ID=registry,
-        AAP_ROUTE_REGISTRY_ID=registry, CUDA_VISIBLE_DEVICES="-1", NVIDIA_VISIBLE_DEVICES="none",
+        YOAO_PLUGIN_TOKEN_FILE=str(token_file), YOAO_PLUGIN_DATA_DIR=str(data),
+        YOAO_PLUGIN_DEVICE="cpu", YOAO_PLUGIN_ID="grounded-sam2",
+        YOAO_PLUGIN_VERSION="0.10.1", YOAO_PLUGIN_REGISTRY_ID=registry,
+        ROUTE_REGISTRY_ID=registry, CUDA_VISIBLE_DEVICES="-1", NVIDIA_VISIBLE_DEVICES="none",
         PREFETCH_SAM_VARIANTS="large", PREFETCH_DINO_VARIANTS="B",
     )
     code = textwrap.dedent('''
@@ -37,7 +37,7 @@ def test_cpu_plugin_http_and_terminal_retirement(tmp_path):
         from fastapi.testclient import TestClient
         from pathlib import Path
 
-        assert Path(predictor.CHECKPOINT_DIR) == Path(os.environ['AAP_PLUGIN_DATA_DIR']) / 'checkpoints'
+        assert Path(predictor.CHECKPOINT_DIR) == Path(os.environ['YOAO_PLUGIN_DATA_DIR']) / 'checkpoints'
         assert video_predictor.CHECKPOINT_DIR == predictor.CHECKPOINT_DIR
         main.init_perfhud_collectors = lambda: None
         main.shutdown_perfhud_collectors = lambda: None
@@ -48,7 +48,7 @@ def test_cpu_plugin_http_and_terminal_retirement(tmp_path):
             attempted.append(args)
             raise AssertionError('startup attempted asset download')
         asyncio.create_subprocess_exec = forbidden
-        token = Path(os.environ['AAP_PLUGIN_TOKEN_FILE']).read_text()
+        token = Path(os.environ['YOAO_PLUGIN_TOKEN_FILE']).read_text()
         auth = {'Authorization': 'Bearer ' + token}
         with TestClient(main.app) as client:
             health = client.get('/health')
@@ -59,7 +59,7 @@ def test_cpu_plugin_http_and_terminal_retirement(tmp_path):
             assert setup.status_code == 200, setup.text
             assert setup.json()['plugin_identity']['plugin_id'] == 'grounded-sam2'
             assert setup.json()['pool_topology'] == {'image': {'cap': 1}, 'video': {'cap': 1}}
-            body = {'registry_id': os.environ['AAP_PLUGIN_REGISTRY_ID'], 'boot_id': health.json()['residency']['boot_id'], 'operation_id': 'retire-1'}
+            body = {'registry_id': os.environ['YOAO_PLUGIN_REGISTRY_ID'], 'boot_id': health.json()['residency']['boot_id'], 'operation_id': 'retire-1'}
             response = client.post('/lifecycle/terminal-drain', json=body, headers=auth)
             assert response.status_code == 200, response.text
             assert response.json()['pool_ids'] == ['image', 'video']

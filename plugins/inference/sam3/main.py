@@ -43,25 +43,42 @@ import tempfile
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Any, Callable
 
 import httpx
 import torch
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     BuildArtifact,
     DeviceUnavailableError,
     ManagedBuildTimeout,
+    ManagedGpuLifecycle,
     ManagedLruPool,
     ManagedPoolBusyError,
     ResourceLease,
     TrackerSessionLost,
     TrackerSessionManager,
+    WorkloadOperation,
+    artifact_evidence,
     deployment_verified_flag,
     fetch_image,
     physical_gpu_identity,
-    versions_payload,
     validate_single_gpu_device_set,
+    versions_payload,
+)
+from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
+from yoao_plugin_sdk.inference.runtime.environment import migrated_value
+from yoao_plugin_sdk.inference.runtime.gpu import (
+    observed_cuda_runtime_version,
+    observed_single_nvidia_gpu,
+)
+from yoao_plugin_sdk.inference.runtime.plugin_service import (
+    install_plugin_service,
+    plugin_lifecycle_options,
+    plugin_setup_fields,
+    plugin_verified_lifecycle,
 )
 from yoao_protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
@@ -92,14 +109,6 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_admission_header_values,
     parse_gpu_control_token_header_values,
 )
-from yoao_backend_runtime.backend_auth import install_backend_auth
-from yoao_backend_runtime.gpu import observed_cuda_runtime_version, observed_single_nvidia_gpu
-from yoao_backend_runtime.plugin_service import (
-    install_plugin_service,
-    plugin_lifecycle_options,
-    plugin_setup_fields,
-    plugin_verified_lifecycle,
-)
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
@@ -107,7 +116,6 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ValidationError
 
 from embedding_cache import EmbeddingCache, compute_cache_key
-from gpu_lifecycle import Sam3GpuLifecycle, WorkloadOperation
 from observability import (
     init_perfhud_collectors,
     record_cache,
@@ -117,7 +125,7 @@ from observability import (
     shutdown_perfhud_collectors,
     update_cache_size,
 )
-from mask_utils import PromptAdapterError
+from yoao_plugin_sdk.inference.mask_utils import PromptAdapterError
 from predictor import (
     DEFAULT_SCORE_THRESHOLD,
     DEFAULT_SIMPLIFY_TOLERANCE,
@@ -156,9 +164,258 @@ IDLE_CHECK_INTERVAL = float(os.getenv("SAM3_IDLE_CHECK_INTERVAL", "60"))
 MODEL_POOL_BUILD_TIMEOUT = float(os.getenv("SAM3_MODEL_POOL_BUILD_TIMEOUT", "120"))
 MANAGED_LIFECYCLE_VERIFIED = deployment_verified_flag("SAM3_MANAGED_LIFECYCLE_VERIFIED")
 MAX_PREDICT_REQUEST_BYTES = 6 * 1024 * 1024
+PVS_SESSION_TTL_SECONDS = 300.0
 
-app = FastAPI(title="sam3-backend", version=BACKEND_VERSION)
-if not install_plugin_service(app, lambda: _gpu_lifecycle):
+
+def _plugin_env(name: str, legacy_name: str) -> str | None:
+    return migrated_value(os.environ, name, legacy_name)
+
+
+def _require_plugin_env(name: str, legacy_name: str) -> str:
+    value = _plugin_env(name, legacy_name)
+    if value is None:
+        raise KeyError(name)
+    return value
+
+
+class AppState(str, Enum):
+    """Explicit process shell lifecycle state."""
+
+    STARTING = "starting"
+    READY = "ready"
+    STOPPING = "stopping"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True, slots=True)
+class DevicePolicy:
+    """Single source of truth for SAM3's GPU-only device configuration."""
+
+    configured_device: str
+    strict_cuda: bool = True
+    cpu_fallback_supported: bool = False
+
+    @classmethod
+    def resolve(cls) -> "DevicePolicy":
+        return cls(configured_device=configured_device())
+
+
+@dataclass
+class AppRuntime:
+    """Process-scoped runtime mounted on ``app.state.runtime`` by ``lifespan``."""
+
+    state: AppState
+    device_policy: DevicePolicy
+    image_pool: ManagedLruPool[str, SAM3Predictor] | None = None
+    multiplex_pool: ManagedLruPool[str, SAM3MultiplexVideoTracker] | None = None
+    pvs_pool: ManagedLruPool[str, SAM3PVSVideoTracker] | None = None
+    pvs_sessions: TrackerSessionManager | None = None
+    pool_domain: Sam3Pools | None = None
+    gpu_lifecycle: ManagedGpuLifecycle | None = None
+    idle_task: asyncio.Task[None] | None = None
+    plugin_mode: bool = False
+    plugin_lifecycle_verified: bool = False
+    plugin_gpu_facts: dict[str, Any] | None = None
+    plugin_cuda_runtime: str | None = None
+
+
+def _default_runtime() -> AppRuntime:
+    plugin_mode = bool(plugin_lifecycle_options())
+    return AppRuntime(
+        state=AppState.STARTING,
+        device_policy=DevicePolicy(configured_device="cuda:0"),
+        plugin_mode=plugin_mode,
+    )
+
+
+def _runtime() -> AppRuntime:
+    runtime = getattr(app.state, "runtime", None)
+    if runtime is None:
+        return _default_runtime()
+    return runtime
+
+
+def _require_ready_runtime() -> AppRuntime:
+    runtime = _runtime()
+    if (
+        runtime.state is not AppState.READY
+        or runtime.gpu_lifecycle is None
+        or runtime.image_pool is None
+        or runtime.multiplex_pool is None
+        or runtime.pvs_pool is None
+    ):
+        raise HTTPException(status_code=503, detail="backend not ready")
+    return runtime
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    validate_single_gpu_device_set()
+    plugin_options = plugin_lifecycle_options()
+    plugin_mode = bool(plugin_options)
+    if plugin_options:
+        from sam3_plugin.catalog import catalog_sha256
+
+        manifest_sha = _plugin_env(
+            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
+        )
+        if manifest_sha and manifest_sha != catalog_sha256():
+            raise RuntimeError("Plugin asset manifest does not match the installed catalog")
+        device_policy = DevicePolicy.resolve()
+        keyring_file = _plugin_env(
+            "YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE"
+        )
+        if not keyring_file:
+            raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
+        raw_keyring = Path(keyring_file).read_text(encoding="utf-8").strip()
+    else:
+        device_policy = DevicePolicy(configured_device="cuda:0")
+        raw_keyring = os.getenv("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
+    runtime = AppRuntime(
+        state=AppState.STARTING,
+        device_policy=device_policy,
+        plugin_mode=plugin_mode,
+    )
+    app.state.runtime = runtime
+
+    verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
+    if plugin_options and not verify_keyring:
+        raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
+    runtime.plugin_gpu_facts = (
+        observed_single_nvidia_gpu(
+            _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+        )
+        if plugin_options
+        else None
+    )
+    runtime.plugin_cuda_runtime = (
+        observed_cuda_runtime_version(library_name="libcudart.so.12")
+        if plugin_options
+        else None
+    )
+    if plugin_options and (not torch.cuda.is_available() or torch.cuda.device_count() != 1):
+        raise RuntimeError("CUDA plugin requires exactly one visible CUDA device")
+    runtime.plugin_lifecycle_verified = (
+        plugin_verified_lifecycle(
+            pool_topology=_PLUGIN_POOLS,
+            runtime_versions=_plugin_runtime_versions(runtime.plugin_cuda_runtime),
+            gpu_facts=runtime.plugin_gpu_facts or {},
+            expected_weights=_qualification_weights(),
+            session_counts={},
+        )
+        if plugin_options
+        else False
+    )
+    build_serial_lock = asyncio.Lock()
+    runtime.image_pool = ManagedLruPool(
+        cap=1,
+        build_resource=_image_artifact,
+        key_to_str=str,
+        strict_cleanup=_strict_free_gpu_memory,
+        cleanup_attachments=_cleanup_image_attachments,
+        preflight=_preflight_image,
+        build_timeout=MODEL_POOL_BUILD_TIMEOUT,
+        build_serial_lock=build_serial_lock,
+        pool_name="SAM3 image models",
+        logger_name="sam3-backend.managed-pool",
+    )
+    runtime.multiplex_pool = ManagedLruPool(
+        cap=1,
+        build_resource=_multiplex_artifact,
+        key_to_str=str,
+        strict_cleanup=_strict_free_gpu_memory,
+        preflight=_preflight_multiplex,
+        build_timeout=MODEL_POOL_BUILD_TIMEOUT,
+        build_serial_lock=build_serial_lock,
+        pool_name="SAM3 multiplex video models",
+        logger_name="sam3-backend.managed-pool",
+    )
+    runtime.pvs_pool = ManagedLruPool(
+        cap=1,
+        build_resource=_pvs_artifact,
+        key_to_str=str,
+        strict_cleanup=_strict_free_gpu_memory,
+        preflight=_preflight_pvs,
+        build_timeout=MODEL_POOL_BUILD_TIMEOUT,
+        build_serial_lock=build_serial_lock,
+        pool_name="SAM3 PVS video models",
+        logger_name="sam3-backend.managed-pool",
+    )
+    runtime.pvs_sessions = TrackerSessionManager(ttl_seconds=PVS_SESSION_TTL_SECONDS)
+    runtime.pool_domain = Sam3Pools(
+        runtime.image_pool, runtime.multiplex_pool, runtime.pvs_pool
+    )
+
+    async def _legacy_unload_all() -> dict[str, Any]:
+        assert runtime.pool_domain is not None
+        unloaded, image_loaded, video_loaded = await runtime.pool_domain.unload_legacy_all()
+        return {
+            "ok": True,
+            "unloaded": unloaded,
+            "loaded": image_loaded,
+            "video_loaded": video_loaded,
+        }
+
+    runtime.gpu_lifecycle = ManagedGpuLifecycle(
+        pools={
+            "image": runtime.image_pool,
+            "multiplex_video": runtime.multiplex_pool,
+            "pvs_video": runtime.pvs_pool,
+        },
+        verify_keyring=verify_keyring,
+        evictable_verified=(
+            runtime.plugin_lifecycle_verified if plugin_options else MANAGED_LIFECYCLE_VERIFIED
+        ),
+        legacy_unload_fn=_legacy_unload_all,
+        **(plugin_options or {
+            "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None,
+            "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID") or None,
+        }),
+    )
+    logger.info(
+        "SAM 3 backend ready (lazy load; variant=%s, cache_size=%d, "
+        "idle_unload=%.0fs managed_verified=%s)",
+        MODEL_VERSION,
+        EMBEDDING_CACHE_SIZE,
+        IDLE_UNLOAD_SECONDS,
+        MANAGED_LIFECYCLE_VERIFIED,
+    )
+    init_perfhud_collectors()
+    runtime.state = AppState.READY
+    # Always run independent 300s session TTL expiry even when IDLE_UNLOAD_SECONDS == 0.
+    runtime.pvs_sessions.start_expiry_loop(
+        interval_seconds=max(1.0, min(IDLE_CHECK_INTERVAL, 30.0))
+    )
+    if IDLE_UNLOAD_SECONDS > 0:
+        runtime.idle_task = asyncio.create_task(_idle_watcher(runtime))
+    try:
+        yield
+    finally:
+        runtime.state = AppState.STOPPING
+        if runtime.idle_task is not None:
+            runtime.idle_task.cancel()
+            try:
+                await runtime.idle_task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+            runtime.idle_task = None
+        try:
+            if runtime.pvs_sessions is not None:
+                await runtime.pvs_sessions.shutdown()
+        finally:
+            try:
+                if runtime.gpu_lifecycle is not None:
+                    await runtime.gpu_lifecycle.shutdown()
+            finally:
+                shutdown_perfhud_collectors()
+                runtime.plugin_lifecycle_verified = False
+                runtime.plugin_gpu_facts = None
+                runtime.plugin_cuda_runtime = None
+                runtime.state = AppState.STOPPED
+
+
+app = FastAPI(title="sam3-backend", version=BACKEND_VERSION, lifespan=lifespan)
+if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
     install_backend_routing_controller(app)
     install_backend_auth(app, "sam3")
 
@@ -230,39 +487,34 @@ async def _value_error_to_400(_request: Request, exc: ValueError):
 
 
 _cache = EmbeddingCache(capacity=EMBEDDING_CACHE_SIZE, sam_variant=MODEL_VERSION)
-_last_request_at: float = time.monotonic()
-_idle_task: asyncio.Task | None = None
 _POOL_KEY: str = MODEL_VERSION  # opaque key, 协议 §4.3 sam3 用 model_variant 字符串
 _MULTIPLEX_KEY = "sam3_video"
 _PVS_KEY = "sam3_video_interactive"
-
-_image_pool: ManagedLruPool[str, SAM3Predictor] | None = None
-_multiplex_pool: ManagedLruPool[str, SAM3MultiplexVideoTracker] | None = None
-_pvs_pool: ManagedLruPool[str, SAM3PVSVideoTracker] | None = None
-_pvs_sessions = TrackerSessionManager(ttl_seconds=300.0)
-_pool_domain: Sam3Pools | None = None
-_gpu_lifecycle: Sam3GpuLifecycle | None = None
-_plugin_lifecycle_verified = False
-_plugin_gpu_facts: dict[str, Any] | None = None
-_plugin_cuda_runtime: str | None = None
 _PLUGIN_POOLS = {"image": {"cap": 1}, "multiplex_video": {"cap": 1}, "pvs_video": {"cap": 1}}
 
 
-def _plugin_runtime_versions() -> dict[str, str]:
-    result = {"python": platform.python_version(), "torch": str(torch.__version__), "backend": BACKEND_VERSION}
-    if _plugin_cuda_runtime:
-        result["cuda"] = _plugin_cuda_runtime
+def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
+    result = {
+        "python": platform.python_version(),
+        "torch": str(torch.__version__),
+        "backend": BACKEND_VERSION,
+    }
+    if cuda_runtime:
+        result["cuda"] = cuda_runtime
         result["cuda_image"] = os.environ["CUDA_VERSION"]
     return result
 
 
 def _qualification_weights(*, required: bool = False) -> list[dict[str, Any]]:
-    if not required and not os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE"):
+    if not required and not _plugin_env(
+        "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
+    ):
         return []
-    from yoao_backend_runtime import artifact_evidence
     from sam3_plugin.catalog import descriptor
 
-    root = Path(os.environ["AAP_PLUGIN_DATA_DIR"]).resolve(strict=True)
+    root = Path(
+        _require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")
+    ).resolve(strict=True)
     weights = []
     for item in descriptor()["assets"]:
         path = (root / item["path"]).resolve(strict=True)
@@ -403,9 +655,9 @@ async def _begin_workload(
     scope: AdmissionScope,
 ) -> WorkloadOperation:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
-    operation = await _gpu_lifecycle.begin_workload(
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
+    operation = await runtime.gpu_lifecycle.begin_workload(
         scope,
         generation_header=generation_header,
         token=token,
@@ -470,17 +722,18 @@ def _normalize_predict_context(ctx: dict) -> dict:
     return normalized
 
 
-async def _idle_watcher() -> None:
+async def _idle_watcher(runtime: AppRuntime) -> None:
     """Unload each independently idle pool without crossing a real owner."""
-    while True:
+    while runtime.state is AppState.READY:
         try:
             await asyncio.sleep(IDLE_CHECK_INTERVAL)
-            await _pvs_sessions.expire()
-            if IDLE_UNLOAD_SECONDS <= 0 or _gpu_lifecycle is None:
+            if runtime.pvs_sessions is not None:
+                await runtime.pvs_sessions.expire()
+            if IDLE_UNLOAD_SECONDS <= 0 or runtime.gpu_lifecycle is None:
                 continue
             idle_before = time.monotonic() - IDLE_UNLOAD_SECONDS
             for pool_id in ("image", "multiplex_video", "pvs_video"):
-                count = await _gpu_lifecycle.try_idle_unload(
+                count = await runtime.gpu_lifecycle.try_idle_unload(
                     pool_id,
                     idle_before=idle_before,
                 )
@@ -490,126 +743,6 @@ async def _idle_watcher() -> None:
             raise
         except Exception:  # noqa: BLE001
             logger.exception("idle watcher loop error; continuing")
-
-
-@app.on_event("startup")
-async def _load_models() -> None:
-    global _gpu_lifecycle, _idle_task, _image_pool, _last_request_at
-    global _multiplex_pool, _pool_domain, _pvs_pool
-    global _plugin_lifecycle_verified, _plugin_gpu_facts, _plugin_cuda_runtime
-    validate_single_gpu_device_set()
-    plugin_options = plugin_lifecycle_options()
-    if plugin_options:
-        from sam3_plugin.catalog import catalog_sha256
-
-        manifest_sha = os.environ.get("AAP_PLUGIN_ASSET_MANIFEST_SHA256")
-        if manifest_sha and manifest_sha != catalog_sha256():
-            raise RuntimeError("Plugin asset manifest does not match the installed catalog")
-        configured_device()
-        keyring_file = os.environ.get("AAP_PLUGIN_GPU_KEYRING_FILE")
-        if not keyring_file:
-            raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
-        raw_keyring = Path(keyring_file).read_text(encoding="utf-8").strip()
-    else:
-        raw_keyring = os.getenv("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
-    verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
-    if plugin_options and not verify_keyring:
-        raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
-    _plugin_gpu_facts = observed_single_nvidia_gpu(os.environ["AAP_PLUGIN_GPU_UUID"]) if plugin_options else None
-    _plugin_cuda_runtime = observed_cuda_runtime_version(library_name="libcudart.so.12") if plugin_options else None
-    if plugin_options and (not torch.cuda.is_available() or torch.cuda.device_count() != 1):
-        raise RuntimeError("CUDA plugin requires exactly one visible CUDA device")
-    _plugin_lifecycle_verified = (
-        plugin_verified_lifecycle(
-            pool_topology=_PLUGIN_POOLS,
-            runtime_versions=_plugin_runtime_versions(),
-            gpu_facts=_plugin_gpu_facts or {},
-            expected_weights=_qualification_weights(),
-            session_counts={},
-        ) if plugin_options else False
-    )
-    build_serial_lock = asyncio.Lock()
-    _image_pool = ManagedLruPool(
-        cap=1,
-        build_resource=_image_artifact,
-        key_to_str=str,
-        strict_cleanup=_strict_free_gpu_memory,
-        cleanup_attachments=_cleanup_image_attachments,
-        preflight=_preflight_image,
-        build_timeout=MODEL_POOL_BUILD_TIMEOUT,
-        build_serial_lock=build_serial_lock,
-        pool_name="SAM3 image models",
-        logger_name="sam3-backend.managed-pool",
-    )
-    _multiplex_pool = ManagedLruPool(
-        cap=1,
-        build_resource=_multiplex_artifact,
-        key_to_str=str,
-        strict_cleanup=_strict_free_gpu_memory,
-        preflight=_preflight_multiplex,
-        build_timeout=MODEL_POOL_BUILD_TIMEOUT,
-        build_serial_lock=build_serial_lock,
-        pool_name="SAM3 multiplex video models",
-        logger_name="sam3-backend.managed-pool",
-    )
-    _pvs_pool = ManagedLruPool(
-        cap=1,
-        build_resource=_pvs_artifact,
-        key_to_str=str,
-        strict_cleanup=_strict_free_gpu_memory,
-        preflight=_preflight_pvs,
-        build_timeout=MODEL_POOL_BUILD_TIMEOUT,
-        build_serial_lock=build_serial_lock,
-        pool_name="SAM3 PVS video models",
-        logger_name="sam3-backend.managed-pool",
-    )
-    _pool_domain = Sam3Pools(_image_pool, _multiplex_pool, _pvs_pool)
-    _gpu_lifecycle = Sam3GpuLifecycle(
-        _pool_domain,
-        verify_keyring=verify_keyring,
-        evictable_verified=_plugin_lifecycle_verified if plugin_options else MANAGED_LIFECYCLE_VERIFIED,
-        expected_registry_id=plugin_options.get("expected_registry_id"),
-        expected_gpu_resource_id=plugin_options.get("expected_gpu_resource_id"),
-        allow_legacy_workloads=plugin_options.get("allow_legacy_workloads", True),
-        retire_sessions=_pvs_sessions.shutdown,
-    )
-    # 不再启动急加载: 未注册 / 无流量时白占 ~3.6GB 显存。改纯懒加载——首个推理 /
-    # 预热请求通过对应受管 pool 冷启；需暖启时由模型市场发起「预热默认」。
-    logger.info(
-        "SAM 3 backend ready (lazy load; variant=%s, cache_size=%d, "
-        "idle_unload=%.0fs managed_verified=%s)",
-        MODEL_VERSION,
-        EMBEDDING_CACHE_SIZE,
-        IDLE_UNLOAD_SECONDS,
-        MANAGED_LIFECYCLE_VERIFIED,
-    )
-    _last_request_at = time.monotonic()
-    init_perfhud_collectors()
-    if IDLE_UNLOAD_SECONDS > 0:
-        _idle_task = asyncio.create_task(_idle_watcher())
-
-
-@app.on_event("shutdown")
-async def _shutdown() -> None:
-    global _gpu_lifecycle, _idle_task, _image_pool
-    global _multiplex_pool, _pool_domain, _pvs_pool
-    if _idle_task is not None:
-        _idle_task.cancel()
-        try:
-            await _idle_task
-        except (asyncio.CancelledError, Exception):  # noqa: BLE001
-            pass
-        _idle_task = None
-    if _gpu_lifecycle is not None:
-        await _gpu_lifecycle.shutdown()
-    else:
-        await _pvs_sessions.shutdown()
-    _gpu_lifecycle = None
-    _pool_domain = None
-    _image_pool = None
-    _multiplex_pool = None
-    _pvs_pool = None
-    shutdown_perfhud_collectors()
 
 
 def _empty_pool_snapshot() -> dict[str, Any]:
@@ -641,20 +774,27 @@ def _echo_gpu_health_challenge(request: Request, response: Response) -> None:
 
 
 @app.get("/health", dependencies=[Depends(_echo_gpu_health_challenge)])
-async def health() -> dict:
+async def health(response: Response) -> dict:
     """与 grounded-sam2 /health 字段对齐, 让 AdminDashboard 卡片直接复用渲染."""
-    if _gpu_lifecycle is not None:
-        aggregate, residency = await _gpu_lifecycle.snapshot_and_residency()
+    runtime = _runtime()
+    ready = runtime.state is AppState.READY and runtime.gpu_lifecycle is not None
+    if not ready:
+        response.status_code = 503
+    if runtime.gpu_lifecycle is not None:
+        aggregate, residency = await runtime.gpu_lifecycle.snapshot_and_residency()
         residency_payload = residency.model_dump(mode="json")
+        total_loaded = aggregate["current_size"]
     else:
         aggregate = {
+            "current_size": 0,
             "pools": {
                 "image": _empty_pool_snapshot(),
                 "multiplex_video": _empty_pool_snapshot(),
                 "pvs_video": _empty_pool_snapshot(),
-            }
+            },
         }
         residency_payload = None
+        total_loaded = 0
     image_snapshot = aggregate["pools"]["image"]
     multiplex_snapshot = aggregate["pools"]["multiplex_video"]
     pvs_snapshot = aggregate["pools"]["pvs_video"]
@@ -668,16 +808,11 @@ async def health() -> dict:
     if available:
         try:
             free_b, total_b = torch.cuda.mem_get_info()
-            # 显存以 pynvml (sample_perfhud) 的设备全局视角为准, 与 yolo-backend 对齐;
-            # torch.cuda.mem_get_info() 只反映当前 CUDA 上下文的 free/total, 多进程共享
-            # 同一张卡时会系统性低报已用显存. pynvml 不可用时才回落 torch。
             used_mb = perf.get("gpu_memory_used_mb")
             total_mb = perf.get("gpu_memory_total_mb")
             if used_mb is None or total_mb is None:
                 used_mb = int((total_b - free_b) / 1024**2)
                 total_mb = int(total_b / 1024**2)
-            # 本容器自身视角: 单张物理卡身份 + 本进程 torch 已保留显存
-            # (caching allocator，不含 ~数百 MB CUDA 上下文)。memory_used_mb 仍是整卡全局。
             gpu_info = {
                 "device_name": torch.cuda.get_device_name(0),
                 "memory_used_mb": used_mb,
@@ -694,38 +829,36 @@ async def health() -> dict:
         gpu_info["gpu_utilization_percent"] = perf.get("gpu_utilization_percent")
         gpu_info["gpu_temperature_celsius"] = perf.get("gpu_temperature_celsius")
         gpu_info["gpu_power_watts"] = perf.get("gpu_power_watts")
-    if _plugin_gpu_facts:
-        gpu_info = {**(gpu_info or {}), **_plugin_gpu_facts}
+    if runtime.plugin_gpu_facts:
+        gpu_info = {**(gpu_info or {}), **runtime.plugin_gpu_facts}
     host = {
         "container_cpu_percent": perf.get("container_cpu_percent"),
         "container_memory_percent": perf.get("container_memory_percent"),
     }
     return {
-        "ok": True,
+        "ok": ready,
+        "ready": ready,
+        "status": "ok" if ready else "unavailable",
+        "runtime_state": runtime.state.value,
         "gpu": available,
         "gpu_info": gpu_info,
         "host": host,
         "cache": _cache.stats(),
         "model_version": MODEL_VERSION,
-        "loaded": image_snapshot["current_size"] > 0,
-        # 协议 §4.3 PoolStatus 统一格式; sam3 cap 永远 1.
+        "loaded": total_loaded > 0,
         "pool": _legacy_image_pool_status(image_snapshot),
-        # 视频追踪池 (与图像池并存常驻); 前端据此显示视频追踪已加载 / 预热。
         "video_pool": _legacy_video_pool_status(
             multiplex_snapshot,
             pvs_snapshot,
         ),
-        # SAM3 是 GPU-only：effective_device 仅反映已成功加载池的实际设备。
-        # 未加载或 GPU 不可用时为 None，不会伪报 CPU fallback。
         "compute": {
-            "configured_device": configured_device(),
+            "configured_device": runtime.device_policy.configured_device,
             "effective_device": _effective_compute_device(aggregate),
             "cpu_fallback_supported": False,
         },
         "residency": residency_payload,
         "idle_unload_seconds": IDLE_UNLOAD_SECONDS,
-        "last_request_age_seconds": round(time.monotonic() - _last_request_at, 2),
-        **({"pool_topology": _PLUGIN_POOLS} if plugin_lifecycle_options() else {}),
+        **({"pool_topology": _PLUGIN_POOLS} if (runtime.plugin_mode or plugin_lifecycle_options()) else {}),
     }
 
 
@@ -978,15 +1111,23 @@ def setup() -> dict:
             "params": base["params"],
         },
     ]
-    if plugin_lifecycle_options():
-        base.update(plugin_setup_fields(_PLUGIN_POOLS, _plugin_runtime_versions()))
-        if _plugin_gpu_facts:
-            base["runtime_info"].update(
-                driver_version=_plugin_gpu_facts["driver_version"],
-                total_memory_mb=_plugin_gpu_facts["total_memory_mb"],
-                cuda_build=_plugin_cuda_runtime,
+    runtime = _runtime()
+    if runtime.plugin_mode or plugin_lifecycle_options():
+        base.update(
+            plugin_setup_fields(
+                _PLUGIN_POOLS,
+                _plugin_runtime_versions(runtime.plugin_cuda_runtime),
             )
-    if _plugin_lifecycle_verified or (MANAGED_LIFECYCLE_VERIFIED and not plugin_lifecycle_options()):
+        )
+        if runtime.plugin_gpu_facts:
+            base["runtime_info"].update(
+                driver_version=runtime.plugin_gpu_facts["driver_version"],
+                total_memory_mb=runtime.plugin_gpu_facts["total_memory_mb"],
+                cuda_build=runtime.plugin_cuda_runtime,
+            )
+    if runtime.plugin_lifecycle_verified or (
+        MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options())
+    ):
         base["managed_lifecycle"] = ManagedLifecycleCapabilities().model_dump(
             mode="json"
         )
@@ -1033,9 +1174,12 @@ async def unload(request: Request) -> dict[str, Any]:
     """Bodyless legacy unload and signed managed full-pool unload."""
 
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.gpu_lifecycle is None:
         if generation_header is not None:
             raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
+        if runtime.state in (AppState.STOPPING, AppState.STOPPED):
+            raise HTTPException(status_code=503, detail="backend not ready")
         return {
             "ok": True,
             "unloaded": False,
@@ -1046,12 +1190,36 @@ async def unload(request: Request) -> dict[str, Any]:
     if not raw_body.strip():
         if generation_header is not None:
             raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
-        return await _gpu_lifecycle.legacy_unload()
+        if not runtime.gpu_lifecycle._allow_legacy_workloads:  # noqa: SLF001
+            raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
+        result = await runtime.gpu_lifecycle.legacy_unload()
+        if "loaded" not in result or "video_loaded" not in result:
+            image_loaded = (
+                (await runtime.image_pool.snapshot())["current_size"] > 0
+                if runtime.image_pool is not None
+                else False
+            )
+            video_loaded = False
+            if runtime.multiplex_pool is not None:
+                video_loaded = video_loaded or (
+                    (await runtime.multiplex_pool.snapshot())["current_size"] > 0
+                )
+            if runtime.pvs_pool is not None:
+                video_loaded = video_loaded or (
+                    (await runtime.pvs_pool.snapshot())["current_size"] > 0
+                )
+            return {
+                "ok": True,
+                "unloaded": bool(result.get("unloaded")),
+                "loaded": image_loaded,
+                "video_loaded": video_loaded,
+            }
+        return result
     body = _validate_body(
         GenerationTransitionRequest,
         await _request_json(request),
     )
-    response = await _gpu_lifecycle.managed_unload(
+    response = await runtime.gpu_lifecycle.managed_unload(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -1062,13 +1230,13 @@ async def unload(request: Request) -> dict[str, Any]:
 @app.post("/drain")
 async def drain(request: Request) -> dict[str, Any]:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(
         GenerationTransitionRequest,
         await _request_json(request),
     )
-    response = await _gpu_lifecycle.drain(
+    response = await runtime.gpu_lifecycle.drain(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -1079,13 +1247,13 @@ async def drain(request: Request) -> dict[str, Any]:
 @app.post("/drain/cancel")
 async def cancel_drain(request: Request) -> dict[str, Any]:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(
         GenerationTransitionRequest,
         await _request_json(request),
     )
-    response = await _gpu_lifecycle.cancel_drain(
+    response = await runtime.gpu_lifecycle.cancel_drain(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -1096,10 +1264,10 @@ async def cancel_drain(request: Request) -> dict[str, Any]:
 @app.post("/lifecycle/mode")
 async def lifecycle_mode(request: Request) -> dict[str, Any]:
     token = _managed_control_token(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(LifecycleModeRequest, await _request_json(request))
-    response = await _gpu_lifecycle.set_mode(
+    response = await runtime.gpu_lifecycle.set_mode(
         body,
         token=token,
     )
@@ -1109,10 +1277,10 @@ async def lifecycle_mode(request: Request) -> dict[str, Any]:
 @app.post("/lifecycle/reset")
 async def lifecycle_reset(request: Request) -> dict[str, Any]:
     token = _managed_control_token(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(LifecycleResetRequest, await _request_json(request))
-    response = await _gpu_lifecycle.reset(
+    response = await runtime.gpu_lifecycle.reset(
         body,
         token=token,
     )
@@ -1122,11 +1290,12 @@ async def lifecycle_reset(request: Request) -> dict[str, Any]:
 @app.post("/reload")
 async def reload(request: Request) -> dict:
     """主动 (重新) 加载模型. 已加载时是 noop."""
-    if _image_pool is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.image_pool is None:
         raise HTTPException(status_code=503, detail="backend not ready")
     operation = _request_operation(request)
     cache_hit, _load_ms, _evicted = await _warm_pool(
-        _image_pool,
+        runtime.image_pool,
         _POOL_KEY,
         operation,
     )
@@ -1141,8 +1310,6 @@ class WarmupRequest(BaseModel):
     视频: task="tracker" 预热视频追踪模型 (sam3.1_multiplex, 单档无变体)。"""
 
     variants: dict[str, str] = {}
-    # 平台按 taskType=video 下发 {task:"tracker"} → 预热 multiplex 文本追踪;
-    # {task:"interactive"} → 预热 PVS 交互 (点/框) 追踪。
     task: str | None = None
 
 
@@ -1151,23 +1318,24 @@ async def warmup(
     request: Request,
     req: WarmupRequest | None = None,
 ) -> WarmupResponse:
-    """加载权重到 GPU 不跑 forward。
-
-    默认预热图像模型 (SAM 3 单档, variants.model_variant 必须等于 sam3 或缺省);
-    task="tracker" 预热视频追踪模型 (sam3.1_multiplex)。图像 / 视频可并存,
-    预热其一不再卸另一。重复预热返回 cache_hit=true。
-    """
+    """加载权重到 GPU 不跑 forward。"""
     operation = _request_operation(request)
-    if _image_pool is None or _multiplex_pool is None or _pvs_pool is None:
+    runtime = _runtime()
+    if (
+        runtime.state is not AppState.READY
+        or runtime.image_pool is None
+        or runtime.multiplex_pool is None
+        or runtime.pvs_pool is None
+    ):
         raise HTTPException(status_code=503, detail="backend not ready")
     if req is not None and req.task == "tracker":
-        pool: ManagedLruPool[str, Any] = _multiplex_pool
+        pool: ManagedLruPool[str, Any] = runtime.multiplex_pool
         key = _MULTIPLEX_KEY
     elif req is not None and req.task == "interactive":
-        pool = _pvs_pool
+        pool = runtime.pvs_pool
         key = _PVS_KEY
     else:
-        pool = _image_pool
+        pool = runtime.image_pool
         key = _POOL_KEY
     if req is not None and req.variants:
         mv = req.variants.get("model_variant")
@@ -1545,13 +1713,12 @@ async def _run_prompt(
     ctx: dict,
     operation: WorkloadOperation | None = None,
 ) -> tuple[list[dict], bool, str | None, bool, int | None]:
-    global _last_request_at
-
-    if _image_pool is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.image_pool is None:
         raise HTTPException(status_code=503, detail="backend not ready")
+    image_pool = runtime.image_pool
     try:
-        async with _image_pool.borrow(_POOL_KEY) as lease:
-            _last_request_at = time.monotonic()
+        async with image_pool.borrow(_POOL_KEY) as lease:
             result, hit, mask_input_next = await _run_executor_to_completion(
                 functools.partial(
                     _run_prompt_sync,
@@ -1576,7 +1743,7 @@ async def _run_prompt(
         raise ModelUnavailableError(_POOL_KEY, str(exc)) from exc
     except asyncio.CancelledError:
         if operation is not None:
-            _track_operation_future(operation, _image_pool.builder_for_now(_POOL_KEY))
+            _track_operation_future(operation, image_pool.builder_for_now(_POOL_KEY))
         raise
 
 
@@ -1783,12 +1950,12 @@ async def _run_video_tracker(
     seed_bboxes = _seed_bboxes_from_video_ctx(ctx)
     seed_bbox = seed_bboxes[0] if seed_bboxes else None
 
-    global _last_request_at
-    if _multiplex_pool is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.multiplex_pool is None:
         raise HTTPException(status_code=503, detail="backend not ready")
+    multiplex_pool = runtime.multiplex_pool
     try:
-        async with _multiplex_pool.borrow(_MULTIPLEX_KEY) as lease:
-            _last_request_at = time.monotonic()
+        async with multiplex_pool.borrow(_MULTIPLEX_KEY) as lease:
             return await _run_executor_to_completion(
                 functools.partial(
                     _run_video_tracker_sync,
@@ -1813,7 +1980,7 @@ async def _run_video_tracker(
     except asyncio.CancelledError:
         if operation is not None:
             _track_operation_future(
-                operation, _multiplex_pool.builder_for_now(_MULTIPLEX_KEY)
+                operation, multiplex_pool.builder_for_now(_MULTIPLEX_KEY)
             )
         raise
 
@@ -1939,16 +2106,20 @@ async def _run_pvs_video_tracker(
             status_code=422,
             detail=f"output_geometry must be bbox|polygon|mask, got {output_geometry!r}",
         )
-    global _last_request_at
-    if _pvs_pool is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.pvs_pool is None:
         raise HTTPException(status_code=503, detail="backend not ready")
+    pvs_pool = runtime.pvs_pool
+    pvs_sessions = runtime.pvs_sessions
     raw_control = ctx.get("tracker_context")
     if raw_control is not None:
+        if pvs_sessions is None:
+            raise HTTPException(status_code=503, detail="backend not ready")
         control = TrackerContextControl.model_validate(raw_control)
         binding = (control.job_id, direction, _PVS_KEY)
         try:
             if control.action == "close":
-                await _pvs_sessions.close(control.token or "", binding)
+                await pvs_sessions.close(control.token or "", binding)
                 return [], {"tracker_context": {"mode": "session", "closed": True}}
 
             seeds = _seeds_from_video_ctx(ctx) if control.action == "start" else []
@@ -1961,9 +2132,9 @@ async def _run_pvs_video_tracker(
                 local_path = _video_local_path(file_path)
                 cleanup = local_path != file_path
                 try:
-                    token = await _pvs_sessions.start(
+                    token = await pvs_sessions.start(
                         binding=binding,
-                        borrow=lambda: _borrow_pvs_session(_pvs_pool),
+                        borrow=lambda: _borrow_pvs_session(pvs_pool),
                         open_session=lambda lease: _run_executor_to_completion(
                             functools.partial(
                                 lease.resource.start_session,
@@ -1984,7 +2155,7 @@ async def _run_pvs_video_tracker(
                         os.unlink(local_path)
             else:
                 token = control.token or ""
-            result = await _pvs_sessions.call(
+            result = await pvs_sessions.call(
                 token,
                 binding,
                 lambda lease, state: _run_executor_to_completion(
@@ -2012,8 +2183,7 @@ async def _run_pvs_video_tracker(
             detail="sam3_video_interactive tracker requires a seed (source_geometry / seeds[])",
         )
     try:
-        async with _pvs_pool.borrow(_PVS_KEY) as lease:
-            _last_request_at = time.monotonic()
+        async with pvs_pool.borrow(_PVS_KEY) as lease:
             result = await _run_executor_to_completion(
                 functools.partial(
                     _run_pvs_video_tracker_sync,
@@ -2036,7 +2206,7 @@ async def _run_pvs_video_tracker(
         raise ModelUnavailableError(_PVS_KEY, str(exc)) from exc
     except asyncio.CancelledError:
         if operation is not None:
-            _track_operation_future(operation, _pvs_pool.builder_for_now(_PVS_KEY))
+            _track_operation_future(operation, pvs_pool.builder_for_now(_PVS_KEY))
         raise
 
 
@@ -2143,10 +2313,11 @@ async def predict(request: Request):
             ctx = {**ctx, "type": "text", "output": "box"}
         elif _mid == "sam3-segmentation":
             ctx = {**ctx, "type": "text", "output": ctx.get("output", "mask")}
-        if _image_pool is None:
+        runtime = _runtime()
+        if runtime.state is not AppState.READY or runtime.image_pool is None:
             raise HTTPException(status_code=503, detail="backend not ready")
         pool_cache_hit, model_load_ms, _evicted = await _warm_pool(
-            _image_pool,
+            runtime.image_pool,
             _POOL_KEY,
             operation,
         )

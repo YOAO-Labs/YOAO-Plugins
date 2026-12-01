@@ -4,7 +4,7 @@ vendor 形态: vendor/grounded-sam-2/ 是固定 commit 的上游 Git submodule.
 本模块只对 vendor 内的 SAM 2.1 image_predictor + GroundingDINO inference utilities 做一层 prompt 适配,
 返回平台协议要求的 polygonlabels / rectanglelabels 字典数组.
 
-Mask-to-polygon simplification uses yoao-mask-utils, shared with the SAM3 plugin:
+Mask-to-polygon simplification uses yoao_plugin_sdk.inference.mask_utils, shared with the SAM3 plugin:
     cv2.findContours(RETR_CCOMP, CHAIN_APPROX_NONE)  # CCOMP 抓内外环
     → 各连通域外环 / hole 配对（hierarchy parent 索引归属）
     → shapely.simplify(tolerance=DEFAULT_SIMPLIFY_TOLERANCE, preserve_topology=True)
@@ -31,12 +31,13 @@ import numpy as np
 import torch
 from PIL import Image
 
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     effective_device,
     free_gpu_memory,
     is_device_error,
     latch_cpu,
 )
+from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_protocol_v2 import (
     CocoRlePayload,
     MAX_SCRIBBLE_RASTERIZED_PIXELS,
@@ -47,7 +48,7 @@ from yoao_protocol_v2 import (
     native_mask_candidate_id,
 )
 from embedding_cache import CacheEntry, EmbeddingCache
-from mask_utils import (
+from yoao_plugin_sdk.inference.mask_utils import (
     MultiPolygonRing,
     PromptAdapterError,
     encode_coco_rle,
@@ -99,9 +100,15 @@ DEFAULT_SIMPLIFY_TOLERANCE = 1.0
 # tolerance 过低). 不影响返回正确性, 仅是运维信号.
 VERTEX_COUNT_WARN_THRESHOLD = 200
 
+_PLUGIN_TOKEN_FILE = migrated_value(
+    os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
+)
 CHECKPOINT_DIR = (
-    os.path.join(os.environ["AAP_PLUGIN_DATA_DIR"], "checkpoints")
-    if os.environ.get("AAP_PLUGIN_TOKEN_FILE")
+    os.path.join(
+        migrated_value(os.environ, "YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "",
+        "checkpoints",
+    )
+    if _PLUGIN_TOKEN_FILE
     else os.getenv("CHECKPOINT_DIR", "/app/checkpoints")
 )
 # Prepared by an administrator; never resolve BERT through the Hugging Face Hub.
@@ -148,7 +155,15 @@ class GroundedSAM2Predictor:
         self.dino_variant = dino_variant
         self.box_threshold = box_threshold
         self.text_threshold = text_threshold
-        plugin_device = os.environ.get("AAP_PLUGIN_DEVICE") if os.environ.get("AAP_PLUGIN_TOKEN_FILE") else None
+        token_file = migrated_value(
+            os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
+        )
+        plugin_device = (
+            migrated_value(os.environ, "YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
+            if token_file
+            else None
+        )
+        self._strict_cuda = bool(token_file) and plugin_device == "cuda:0"
         self.device = effective_device(plugin_device or "cuda")
         if plugin_device == "cuda:0" and self.device != "cuda:0":
             raise RuntimeError("CUDA plugin cannot fall back to CPU")
@@ -197,21 +212,32 @@ class GroundedSAM2Predictor:
             gpu_dino = self._build_dino(self.device)
             return gpu_sam, gpu_dino
         except Exception as exc:  # noqa: BLE001
+            had_gpu_sam = gpu_sam is not None
+            gpu_sam = None
             if not is_device_error(exc):
+                if had_gpu_sam:
+                    # SAM was already allocated on GPU before DINO raised; release it
+                    # and surface cleanup_uncertain on the exception since __init__ will
+                    # not return `self` to the caller.
+                    self.cleanup_uncertain = True
+                    free_gpu_memory()
+                    setattr(exc, "cleanup_uncertain", True)
                 raise
             # A device build may allocate hidden CUDA state before raising.  Keep
             # residency Unknown until a later full-pool cleanup has completed.
             self.cleanup_uncertain = True
-            if os.environ.get("AAP_PLUGIN_TOKEN_FILE") and os.environ.get("AAP_PLUGIN_DEVICE") == "cuda:0":
+            if self._strict_cuda:
+                free_gpu_memory()
+                setattr(exc, "cleanup_uncertain", True)
                 raise
             # 不在 CPU replacement 完整成功前改写进程 latch；先丢弃可能
             # 已在 GPU 上构建的 SAM，再用同一设备重建两个组件。
-            gpu_sam = None
             free_gpu_memory()
             try:
                 cpu_sam = self._build_sam("cpu")
                 cpu_dino = self._build_dino("cpu")
             except Exception as cpu_exc:  # noqa: BLE001
+                setattr(cpu_exc, "cleanup_uncertain", True)
                 raise cpu_exc from exc
             self.device = "cpu"
             latch_cpu(f"GPU model build failed; CPU replacement committed: {exc}")

@@ -9,20 +9,9 @@
     POST /unload    legacy / 受管全池卸载
     POST /drain     受管 generation drain
     POST /drain/cancel、/lifecycle/mode、/lifecycle/reset
-
-三个 model 分别架在各自单模型推理类上、按需懒加载：``vehicle-detect`` 直跑独立
-``RtdetrORT`` 只做检测（多阶段编排上游，composition=atom）；``vehicle-attr-classify``
-直跑独立 ``VehicleAttributeORT`` 只做分类（多阶段下游，atom）；``vehicle-attr`` 跑完整
-``VehicleAttributePipeline``（一锅端检测+属性，composition=composite，过渡保留）。
-detect-only 部署只加载检测器、classify-only 只加载分类器。无 variant 多轴；固定句柄池提供
-single-flight builder、borrower/use-lock、受管全池清理与取消安全 executor。
-`/setup.supported_prompts=["none"]`：纯批量，平台只走「批量预标」入口。
 """
 
 from __future__ import annotations
-
-from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 
 import asyncio
 import gc
@@ -31,21 +20,29 @@ import os
 import platform
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from yoao_backend_runtime import (
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from pydantic import ValidationError
+from yoao_plugin_sdk.inference.runtime import (
+    ManagedGpuLifecycle,
+    WorkloadOperation,
     artifact_evidence,
     deployment_verified_flag,
     physical_gpu_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_backend_runtime.gpu import (
+from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
+from yoao_plugin_sdk.inference.runtime.environment import migrated_value
+from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
 )
-from yoao_backend_runtime.plugin_service import (
+from yoao_plugin_sdk.inference.runtime.plugin_service import (
     install_plugin_service,
     plugin_lifecycle_options,
     plugin_setup_fields,
@@ -74,12 +71,10 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_admission_header_values,
     parse_gpu_control_token_header_values,
 )
-from yoao_backend_runtime.backend_auth import install_backend_auth
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from pydantic import ValidationError
+from yoao_protocol_v2.predict import normalize_context_task
+from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 
 from attribute_schema import OUTPUT_ATTRIBUTE_SCHEMA
-from gpu_lifecycle import OnnxToolsGpuLifecycle, WorkloadOperation
 from handle_pool import (
     HANDLE_ORDER,
     HANDLE_SESSION_COUNTS,
@@ -103,21 +98,13 @@ logging.basicConfig(
 
 BACKEND_VERSION = "0.4.0"
 MODEL_VERSION = "onnxtools-rtdetr+va"
-# 纯分类(跳过 rtdetr)的 model_version,与完整 pipeline 区分,便于历史 job 溯源。
 VA_MODEL_VERSION = "onnxtools-va"
-# 纯检测(只 rtdetr,跳过 va)的 model_version。
 DET_ONLY_MODEL_VERSION = "onnxtools-rtdetr"
 
-# 协议 v2 多模型路由:平台把下游阶段卡的 model_id 写进 context["model_id"]。
-DETECT_MODEL_ID = "vehicle-attr"  # 一锅端:rtdetr 检测 + va 分类(internal,不对外选用)
-DETECT_ONLY_MODEL_ID = (
-    "vehicle-detect"  # 纯检测:只 rtdetr 出框,属性交下游(public,多阶段上游)
-)
-CLASSIFY_MODEL_ID = (
-    "vehicle-attr-classify"  # 纯分类:整图当一辆车,跳过 rtdetr(public,多阶段下游)
-)
+DETECT_MODEL_ID = "vehicle-attr"
+DETECT_ONLY_MODEL_ID = "vehicle-detect"
+CLASSIFY_MODEL_ID = "vehicle-attr-classify"
 
-# rtdetr 检测器 onnx metadata 为空，车辆类别按域知识静态自报（与 va 分类器 vehicle_type 取值域一致）。
 VEHICLE_TYPES = [
     "car",
     "truck",
@@ -134,37 +121,103 @@ VEHICLE_TYPES = [
     "school_bus",
 ]
 
+def _plugin_env(name: str, retired_name: str) -> str | None:
+    return migrated_value(os.environ, name, retired_name)
+
+
 MODEL_DIR = (
-    os.path.join(os.environ["AAP_PLUGIN_DATA_DIR"], "models")
-    if os.environ.get("AAP_PLUGIN_TOKEN_FILE")
+    os.path.join(_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "", "models")
+    if _plugin_env("YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE")
     else os.environ.get("ONNXTOOLS_MODEL_DIR", "/app/models")
 )
 DET_MODEL = os.environ.get("ONNXTOOLS_DET_MODEL", "rtdetr-2024080100.onnx")
 VA_MODEL = os.environ.get("ONNXTOOLS_VA_MODEL", "va_260612.onnx")
 CONF_THRES = float(os.environ.get("ONNXTOOLS_CONF_THRES", "0.5"))
 
-# idle-unload: 末次推理后空闲超 IDLE_UNLOAD_SECONDS 自动卸载(<=0 关闭)。与 yolo 对齐。
 IDLE_UNLOAD_SECONDS = float(os.environ.get("ONNXTOOLS_IDLE_UNLOAD_SECONDS", "600"))
 IDLE_CHECK_INTERVAL = float(os.environ.get("ONNXTOOLS_IDLE_CHECK_INTERVAL", "60"))
 BUILD_TIMEOUT = float(os.environ.get("ONNXTOOLS_BUILD_TIMEOUT", "30"))
-# The code path is available before deployment calibration, but it may not advertise
-# or report itself evictable until a real four-session GPU unload returns to baseline.
 MANAGED_LIFECYCLE_VERIFIED = deployment_verified_flag(
     "ONNXTOOLS_MANAGED_LIFECYCLE_VERIFIED"
 )
 
 
-# ORT provider 构造偏好 (None=未探测)。一旦探过即缓存，启动后不再重复试 CUDA。
-_provider_preference: list[str] | None = None
+class AppState(str, Enum):
+    STARTING = "starting"
+    READY = "ready"
+    STOPPING = "stopping"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True, slots=True)
+class DevicePolicy:
+    plugin_mode: bool
+    strict_cuda: bool
+    configured_device: str
+    cpu_fallback_supported: bool
+    resource_profile_device: str
+    fixed_providers: tuple[str, ...] | None = None
+
+    @classmethod
+    def resolve(
+        cls,
+        plugin_options: dict[str, Any] | None = None,
+        *,
+        available_providers: list[str] | None = None,
+    ) -> DevicePolicy:
+        options = plugin_lifecycle_options() if plugin_options is None else plugin_options
+        if options:
+            strict_cuda = not options["terminal_cpu_enabled"]
+            return cls(
+                plugin_mode=True,
+                strict_cuda=strict_cuda,
+                configured_device="cuda:0" if strict_cuda else "cpu",
+                cpu_fallback_supported=not strict_cuda,
+                resource_profile_device="gpu" if strict_cuda else "cpu",
+                fixed_providers=(
+                    ("CUDAExecutionProvider", "CPUExecutionProvider")
+                    if strict_cuda
+                    else ("CPUExecutionProvider",)
+                ),
+            )
+        providers = (
+            _available_providers() if available_providers is None else available_providers
+        )
+        has_cuda = "CUDAExecutionProvider" in providers
+        return cls(
+            plugin_mode=False,
+            strict_cuda=False,
+            configured_device="cuda" if has_cuda else "cpu",
+            cpu_fallback_supported=True,
+            resource_profile_device="gpu" if has_cuda else "cpu",
+            fixed_providers=None,
+        )
+
+
+@dataclass
+class AppRuntime:
+    state: AppState = AppState.STARTING
+    device_policy: DevicePolicy = field(
+        default_factory=lambda: DevicePolicy(
+            plugin_mode=False,
+            strict_cuda=False,
+            configured_device="cpu",
+            cpu_fallback_supported=True,
+            resource_profile_device="cpu",
+        )
+    )
+    handle_pool: HandlePool | None = None
+    predictor: VehicleAttributePredictor | None = None
+    gpu_lifecycle: ManagedGpuLifecycle | None = None
+    idle_task: asyncio.Task[None] | None = None
+    provider_preference: list[str] | None = None
+    gpu_facts: dict[str, Any] | None = None
+    runtime_versions: dict[str, str] = field(default_factory=dict)
+    lifecycle_verified: bool = False
 
 
 def _available_providers() -> list[str]:
-    """ORT 构建列出的 provider 列表 (可用性, 非功能性)。
-
-    供 /health.configured_device 判断「镜像意图」——构建列出 CUDAExecutionProvider 即视作
-    配置 cuda。与 ``_probe_providers`` (功能性探测) 区分：列出 ≠ 可用, 驱动损坏时列出仍有 CUDA
-    但功能探测退回 CPU, 两者漂移即「静默退回 CPU」信号。
-    """
+    """ORT 构建列出的 provider 列表 (可用性, 非功能性)。"""
     try:
         import onnxruntime  # noqa: PLC0415
     except Exception:  # noqa: BLE001
@@ -172,73 +225,78 @@ def _available_providers() -> list[str]:
     return list(onnxruntime.get_available_providers())
 
 
+def _runtime() -> AppRuntime:
+    runtime = getattr(app.state, "runtime", None)
+    if runtime is None:
+        runtime = AppRuntime()
+        app.state.runtime = runtime
+    return runtime
+
+
+def _require_ready_runtime() -> AppRuntime:
+    runtime = _runtime()
+    if (
+        runtime.state is not AppState.READY
+        or runtime.gpu_lifecycle is None
+        or runtime.handle_pool is None
+        or runtime.predictor is None
+    ):
+        raise HTTPException(status_code=503, detail="backend not ready")
+    return runtime
+
+
 def _probe_providers() -> list[str]:
     """功能探测 ORT provider 构造优先级。
 
-    ORT 列出 ``CUDAExecutionProvider`` 不代表可用 —— 驱动 / cuDNN 损坏时
-    ``InferenceSession(providers=['CUDAExecutionProvider'])`` 会抛错。这里用真实 det 模型文件
-    开一次 CUDA session 探测：能开起来返回 ``['CUDAExecutionProvider', 'CPUExecutionProvider']``
-    (ORT 自身在 CUDA 初始化失败时按 list 顺序落 CPU)，否则返回 ``['CPUExecutionProvider']``。
-    探测 session 构造成功后仍必须检查 ``get_providers()[0]``；ORT 可能不报错但
-    已静默使用 CPU。该结果只供后续句柄构造，/health 会读取已加载业务 session
-    的实际 primary provider。
-
-    模型文件不存在 (启动期未落盘) 时，仍返回含 CUDA 的优先级列表 —— 此时退回 ORT 自身
-    行为 (list 含 CPU fallback)，由 BaseORT 构造时的 ORT fallback 兜底，不阻塞启动。
+    模型文件尚未落盘时不锁存乐观 CUDA 偏好，待权重落盘后在首次构造时完成真实探测。
     """
-    global _provider_preference
-    if _provider_preference is not None:
-        return _provider_preference
+    runtime = _runtime()
+    if runtime.device_policy.fixed_providers is not None:
+        return list(runtime.device_policy.fixed_providers)
+    if runtime.provider_preference is not None:
+        return list(runtime.provider_preference)
     try:
         import onnxruntime  # noqa: PLC0415
     except Exception:  # noqa: BLE001
         logger.warning("onnxruntime 不可用; provider 探测退回 CPU")
-        _provider_preference = ["CPUExecutionProvider"]
-        return _provider_preference
+        runtime.provider_preference = ["CPUExecutionProvider"]
+        return list(runtime.provider_preference)
     available = onnxruntime.get_available_providers()
     if "CUDAExecutionProvider" not in available:
-        _provider_preference = ["CPUExecutionProvider"]
-        return _provider_preference
-    # 用真实 det 模型文件做 CUDA 功能探测。
+        runtime.provider_preference = ["CPUExecutionProvider"]
+        return list(runtime.provider_preference)
     det_path = os.path.join(MODEL_DIR, DET_MODEL)
+    if not os.path.exists(det_path):
+        # Do not latch optimistic CUDA before weights exist on disk.
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
     probe_session: Any = None
     try:
-        if os.path.exists(det_path):
-            probe_session = onnxruntime.InferenceSession(
-                det_path, providers=["CUDAExecutionProvider"]
-            )
-            actual = probe_session.get_providers()
-            if actual and actual[0] == "CUDAExecutionProvider":
-                _provider_preference = [
-                    "CUDAExecutionProvider",
-                    "CPUExecutionProvider",
-                ]
-            else:
-                logger.warning(
-                    "ORT CUDA 探测 session 已静默退回 %s；后续句柄改用 CPU",
-                    actual[0] if actual else "unknown provider",
-                )
-                _provider_preference = ["CPUExecutionProvider"]
+        probe_session = onnxruntime.InferenceSession(
+            det_path, providers=["CUDAExecutionProvider"]
+        )
+        actual = probe_session.get_providers()
+        if actual and actual[0] == "CUDAExecutionProvider":
+            runtime.provider_preference = [
+                "CUDAExecutionProvider",
+                "CPUExecutionProvider",
+            ]
         else:
-            # 模型尚未落盘：保留 CUDA 优先 (ORT 构造时按 list 自动落 CPU fallback)，不阻塞。
-            _provider_preference = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+            logger.warning(
+                "ORT CUDA 探测 session 已静默退回 %s；后续句柄改用 CPU",
+                actual[0] if actual else "unknown provider",
+            )
+            runtime.provider_preference = ["CPUExecutionProvider"]
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "ORT CUDA 探测失败 (%s) — CUDA 已列出但不可用 (驱动/cuDNN 不匹配?)，"
             "onnxtools backend 全部句柄退回 CPUExecutionProvider。",
             exc,
         )
-        _provider_preference = ["CPUExecutionProvider"]
+        runtime.provider_preference = ["CPUExecutionProvider"]
     finally:
         probe_session = None
         gc.collect()
-    return _provider_preference
-
-
-_handle_pool: HandlePool | None = None
-_predictor: VehicleAttributePredictor | None = None
-_gpu_lifecycle: OnnxToolsGpuLifecycle | None = None
-_idle_task: asyncio.Task | None = None
+    return list(runtime.provider_preference)
 
 
 def _handle_for(model_id: str | None) -> str:
@@ -251,12 +309,7 @@ def _handle_for(model_id: str | None) -> str:
 
 
 def _make_detector(providers: list[str] | None = None) -> Any:
-    """构造独立 rtdetr 检测器(RtdetrORT),只给检测权重。
-
-    ``providers`` 由启动期功能探测决定 (``_probe_providers``)：CUDA 列出但损坏时已降级为
-    纯 CPU，避免 RtdetrORT 构造时硬抛 CUDA error。create_detector 把 kwargs 透传给
-    RtdetrORT → BaseORT (providers list 含 CPU fallback，ORT 自身按序降级)。
-    """
+    """构造独立 rtdetr 检测器(RtdetrORT),只给检测权重。"""
     from onnxtools import create_detector
 
     return create_detector(
@@ -279,12 +332,7 @@ def _make_va_classifier(providers: list[str] | None = None) -> Any:
 
 
 def _make_pipeline() -> Any:
-    """构造一锅端 composite(VehicleAttributePipeline,内部自建 detector + va)。
-
-    当前上游构造器虽接受 ``providers``，但只传给属性分类器，检测器仍使用
-    默认 provider。这里跳过该构造器，用两个已经过功能探测的原子工厂注入
-    实例，确保 composite 的两个业务 session 使用同一 provider 偏好。
-    """
+    """构造一锅端 composite(VehicleAttributePipeline,内部自建 detector + va)。"""
     from onnxtools.pipeline import VehicleAttributePipeline
 
     providers = _probe_providers()
@@ -296,21 +344,24 @@ def _make_pipeline() -> Any:
         pipeline.class_names = pipeline._resolve_class_names(None)
         return pipeline
     except BaseException:
-        # Do not leave an already-built sibling session in a failed composite frame.
         pipeline.detector = None
         pipeline.va_classifier = None
         raise
 
 
-async def _idle_watcher() -> None:
+async def _idle_watcher(runtime: AppRuntime) -> None:
     """周期检查:末次推理后空闲超 IDLE_UNLOAD_SECONDS 则卸载全部句柄。"""
-    while True:
+    while runtime.state is AppState.READY:
         try:
             await asyncio.sleep(IDLE_CHECK_INTERVAL)
-            if IDLE_UNLOAD_SECONDS <= 0 or _gpu_lifecycle is None:
+            if (
+                IDLE_UNLOAD_SECONDS <= 0
+                or runtime.state is not AppState.READY
+                or runtime.gpu_lifecycle is None
+            ):
                 continue
             idle_before = time.monotonic() - IDLE_UNLOAD_SECONDS
-            count = await _gpu_lifecycle.try_idle_unload(idle_before=idle_before)
+            count = await runtime.gpu_lifecycle.try_idle_unload(idle_before=idle_before)
             if count:
                 logger.info("idle unloaded %d handles", count)
         except asyncio.CancelledError:
@@ -321,68 +372,67 @@ async def _idle_watcher() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _handle_pool, _predictor, _gpu_lifecycle, _idle_task, _provider_preference
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
-    plugin_mode = bool(plugin_options)
-    strict_cuda = plugin_mode and not plugin_options["terminal_cpu_enabled"]
-    app.state.plugin_mode = plugin_mode
-    app.state.strict_cuda = strict_cuda
-    app.state.gpu_facts = None
-    app.state.runtime_versions = {}
-    if plugin_mode:
+    policy = DevicePolicy.resolve(plugin_options)
+    runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
+    app.state.runtime = runtime
+
+    if policy.plugin_mode:
         import onnxruntime
 
-        app.state.runtime_versions = {
+        runtime.runtime_versions = {
             "python": platform.python_version(),
             "onnxruntime": str(onnxruntime.__version__),
             "backend": BACKEND_VERSION,
         }
-    if strict_cuda:
+    if policy.strict_cuda:
         if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
             raise RuntimeError("CUDA plugin requires the ONNX Runtime CUDA provider")
-        _provider_preference = ["CUDAExecutionProvider", "CPUExecutionProvider"]
         cuda_image = os.environ.get("CUDA_VERSION", "").strip()
         if not cuda_image:
             raise RuntimeError("CUDA image version is unavailable")
-        app.state.runtime_versions["cuda_image"] = cuda_image
-        app.state.runtime_versions["cuda"] = observed_cuda_runtime_version()
-        app.state.gpu_facts = observed_single_nvidia_gpu(
-            os.environ["AAP_PLUGIN_GPU_UUID"]
+        runtime.runtime_versions["cuda_image"] = cuda_image
+        runtime.runtime_versions["cuda"] = observed_cuda_runtime_version()
+        runtime.gpu_facts = observed_single_nvidia_gpu(
+            _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
         )
-        keyring_path = os.environ.get("AAP_PLUGIN_GPU_KEYRING_FILE")
+        keyring_path = _plugin_env(
+            "YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE"
+        )
         if not keyring_path:
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
         raw_keyring = Path(keyring_path).read_text(encoding="utf-8").strip()
         if not raw_keyring:
             raise RuntimeError("CUDA plugin lifecycle keyring is empty")
-    elif plugin_mode:
+    elif policy.plugin_mode:
         raw_keyring = ""
-        _provider_preference = ["CPUExecutionProvider"]
     else:
         raw_keyring = os.environ.get("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
     verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
-    if strict_cuda and not verify_keyring:
+    if policy.strict_cuda and not verify_keyring:
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
-    if plugin_mode:
+    if policy.plugin_mode:
         expected_weights = []
-        if strict_cuda and os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE"):
+        if policy.strict_cuda and _plugin_env(
+            "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
+        ):
             for name in (DET_MODEL, VA_MODEL):
                 weight = artifact_evidence(Path(MODEL_DIR) / name, kind="weight")
                 expected_weights.append(
                     {"sha256": weight["sha256"], "size_bytes": weight["size_bytes"]}
                 )
-        app.state.lifecycle_verified = plugin_verified_lifecycle(
+        runtime.lifecycle_verified = plugin_verified_lifecycle(
             pool_topology={name: {"cap": 1} for name in HANDLE_ORDER},
-            runtime_versions=app.state.runtime_versions,
-            gpu_facts=app.state.gpu_facts or {},
+            runtime_versions=runtime.runtime_versions,
+            gpu_facts=runtime.gpu_facts or {},
             expected_weights=expected_weights,
             session_counts=HANDLE_SESSION_COUNTS,
         )
     else:
-        app.state.lifecycle_verified = MANAGED_LIFECYCLE_VERIFIED
-    # 懒加载:不在启动时加载模型,首次 predict 按 model_id 构造对应句柄。
-    _handle_pool = HandlePool(
+        runtime.lifecycle_verified = MANAGED_LIFECYCLE_VERIFIED
+
+    runtime.handle_pool = HandlePool(
         {
             "detector": _make_detector,
             "va": _make_va_classifier,
@@ -390,18 +440,27 @@ async def lifespan(app: FastAPI):
         },
         inspect_handle_providers,
         build_timeout=BUILD_TIMEOUT,
-        validate_handle=strict_cuda_handle_error if strict_cuda else None,
+        validate_handle=strict_cuda_handle_error if policy.strict_cuda else None,
     )
-    _predictor = VehicleAttributePredictor(_handle_pool)
-    _gpu_lifecycle = OnnxToolsGpuLifecycle(
-        _handle_pool,
+    runtime.predictor = VehicleAttributePredictor(runtime.handle_pool)
+    runtime.gpu_lifecycle = ManagedGpuLifecycle(
+        runtime.handle_pool,
         verify_keyring=verify_keyring,
-        evictable_verified=app.state.lifecycle_verified,
-        **plugin_options,
+        evictable_verified=runtime.lifecycle_verified,
+        pool_ids=HANDLE_ORDER,
+        **(
+            plugin_options
+            or {
+                "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID")
+                or None,
+                "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID")
+                or None,
+            }
+        ),
     )
-    # 启动期预热 provider 构造偏好；业务 session 的实际 provider 另由 /health 实时读取。
     probed = _probe_providers()
-    _idle_task = asyncio.create_task(_idle_watcher())
+    runtime.state = AppState.READY
+    runtime.idle_task = asyncio.create_task(_idle_watcher(runtime))
     logger.info(
         "onnxtools-backend ready (lazy): model_dir=%s det=%s va=%s conf=%.2f idle_unload=%.0fs "
         "provider_preference=%s managed_verified=%s",
@@ -411,23 +470,27 @@ async def lifespan(app: FastAPI):
         CONF_THRES,
         IDLE_UNLOAD_SECONDS,
         probed[0],
-        app.state.lifecycle_verified,
+        runtime.lifecycle_verified,
     )
     try:
         yield
     finally:
-        if _idle_task is not None:
-            _idle_task.cancel()
+        runtime.state = AppState.STOPPING
+        if runtime.idle_task is not None:
+            runtime.idle_task.cancel()
             try:
-                await _idle_task
+                await runtime.idle_task
             except (asyncio.CancelledError, BaseException):
                 pass
-        if _gpu_lifecycle is not None:
-            await _gpu_lifecycle.shutdown()
+            runtime.idle_task = None
+        if runtime.gpu_lifecycle is not None:
+            await runtime.gpu_lifecycle.shutdown()
+        runtime.state = AppState.STOPPED
 
 
 app = FastAPI(title="onnxtools-backend", version=BACKEND_VERSION, lifespan=lifespan)
-if not install_plugin_service(app, lambda: _gpu_lifecycle):
+app.state.runtime = AppRuntime(state=AppState.STARTING)
+if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
     install_backend_routing_controller(app)
     install_backend_auth(app, "onnxtools")
 
@@ -443,11 +506,6 @@ def _echo_gpu_health_challenge(request: Request, response: Response) -> None:
 
 
 def _pool_status(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """协议 §4.3 PoolStatus: 句柄池状态, 供模型市场展示已加载 / 预热状态。
-
-    onnxtools 无显存 LRU, 句柄按需懒加载 (≤3: pipeline/detector/va); cap=3,
-    current_size=已加载句柄数, loaded_keys 列出各句柄名 (last_used 取末次推理时间)。
-    """
     return {
         key: snapshot[key]
         for key in ("cap", "current_size", "loaded_keys", "last_evict")
@@ -455,9 +513,13 @@ def _pool_status(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.get("/health", dependencies=[Depends(_echo_gpu_health_challenge)])
-async def health() -> dict[str, Any]:
-    if _gpu_lifecycle is not None:
-        pool_snapshot, residency = await _gpu_lifecycle.snapshot_and_residency()
+async def health(response: Response) -> dict[str, Any]:
+    runtime = _runtime()
+    ready = runtime.state is AppState.READY and runtime.handle_pool is not None
+    if not ready:
+        response.status_code = 503
+    if runtime.gpu_lifecycle is not None:
+        pool_snapshot, residency = await runtime.gpu_lifecycle.snapshot_and_residency()
         residency_payload = residency.model_dump(mode="json")
     else:
         pool_snapshot = {
@@ -466,38 +528,37 @@ async def health() -> dict[str, Any]:
             "loaded_keys": [],
             "last_evict": None,
             "provider": None,
+            "device": None,
         }
         residency_payload = None
-    plugin_mode = getattr(app.state, "plugin_mode", False)
-    strict_cuda = getattr(app.state, "strict_cuda", False)
-    payload = {
-        "status": "ok",
+    policy = (
+        runtime.device_policy
+        if ready
+        else DevicePolicy.resolve()
+    )
+    payload: dict[str, Any] = {
+        "ok": ready,
+        "status": "ok" if ready else "unavailable",
         "service": "onnxtools-backend",
         "version": BACKEND_VERSION,
         "model_version": MODEL_VERSION,
-        "ready": _handle_pool is not None,
+        "ready": ready,
+        "runtime_state": runtime.state.value,
         "loaded_handles": pool_snapshot["current_size"],
-        # 句柄池状态, 供模型市场「已加载 / 预热」展示 (此前缺 pool 字段)。
         "pool": _pool_status(pool_snapshot),
-        # effective_provider 只来自当前已加载业务 session；空池、无法完整检查
-        # composite，或多 session provider 不一致时为 None。
         "compute": {
-            "configured_device": ("cuda:0" if strict_cuda else "cpu")
-            if plugin_mode
-            else (
-                "cuda" if "CUDAExecutionProvider" in _available_providers() else "cpu"
-            ),
+            "configured_device": policy.configured_device,
             "effective_provider": pool_snapshot["provider"],
-            "cpu_fallback_supported": not strict_cuda,
+            "cpu_fallback_supported": policy.cpu_fallback_supported,
         },
         "gpu_info": (
-            getattr(app.state, "gpu_facts", None)
-            if plugin_mode
+            runtime.gpu_facts
+            if policy.plugin_mode
             else physical_gpu_identity() or None
         ),
         "residency": residency_payload,
     }
-    if plugin_mode:
+    if policy.plugin_mode:
         device = pool_snapshot.get("device")
         payload["compute"]["effective_device"] = (
             "cuda:0" if device == "cuda" else device
@@ -507,94 +568,72 @@ async def health() -> dict[str, Any]:
     return payload
 
 
-def _detect_model_entry() -> dict[str, Any]:
-    """一锅端 model:rtdetr 检测 + va 车辆属性（自报 output_attribute_schema）。
-
-    单 backend「一锅端」场景:既出检测框又写车型/颜色属性。
-
-    composition=composite:一个 model 内部串 rtdetr(检测)+ va(属性分类),内部编排复合。
-    平台据此把它挡在「编排下游 stage」选择器外(编排只组合 atom),但单阶段可直接选用(开箱即用)。
-    """
+def _detect_model_entry(resource_device: str) -> dict[str, Any]:
     return {
         "id": DETECT_MODEL_ID,
         "display_name": "[专用]车辆检测+属性",
         "task": "detect",
         "model_family": "rtdetr-v1",
         "infra": "onnx",
-        # 一个 model 内部串 rtdetr(检测)+ va(属性分类),内部编排复合。
         "composition": "composite",
         "is_interactive": False,
         "supported_prompts": ["none"],
-        # 一锅端检测+属性: 整图 / 父框 crop 上跑。
         "supported_inputs": ["full_image", "crop"],
         "supported_geometric_outputs": ["bbox"],
         "classes": [{"index": i, "name": n} for i, n in enumerate(VEHICLE_TYPES)],
-        # 协议③：输出属性类型 + 取值域自描述，供平台一键导入项目 attribute_schema
         "output_attribute_types": ["class"],
         "output_attribute_schema": OUTPUT_ATTRIBUTE_SCHEMA,
         "default_thresholds": {"conf": CONF_THRES},
-        "resource_profile": {"device": "gpu", "batchable": True},
+        "resource_profile": {"device": resource_device, "batchable": True},
     }
 
 
-def _detect_only_model_entry() -> dict[str, Any]:
-    """纯检测 model:只跑 rtdetr 检测出框,跳过 va 属性分类。
-
-    多阶段编排的上游阶段——只产 bbox,车型/颜色属性交给下游纯分类原子。
-    与一锅端 vehicle-attr 区别:不写 attributes,故不声明 output_attribute_schema。
-    """
+def _detect_only_model_entry(resource_device: str) -> dict[str, Any]:
     return {
         "id": DETECT_ONLY_MODEL_ID,
         "display_name": "[专用]车辆检测",
         "task": "detect",
         "model_family": "rtdetr-v1",
         "infra": "onnx",
-        # 单跑 rtdetr 检测,原子。多阶段编排上游检测阶段直接选用。
         "composition": "atom",
         "is_interactive": False,
         "supported_prompts": ["none"],
-        # 纯检测: 整图 / 父框 crop 上检子物体 (crop-detect 下游)。
         "supported_inputs": ["full_image", "crop"],
         "supported_geometric_outputs": ["bbox"],
         "classes": [{"index": i, "name": n} for i, n in enumerate(VEHICLE_TYPES)],
-        # 纯检测不写属性,不声明 output_attribute_*（属性交下游纯分类原子）。
         "default_thresholds": {"conf": CONF_THRES},
-        "resource_profile": {"device": "gpu", "batchable": True},
+        "resource_profile": {"device": resource_device, "batchable": True},
     }
 
 
-def _classify_model_entry() -> dict[str, Any]:
-    """纯分类 model:只跑 va 车辆属性,跳过 rtdetr 检测。
-
-    用于「检测→分类」多阶段编排的下游阶段——上游检测器(如 gsam2)裁好单车 ROI 后,
-    本 model 直接对整张 ROI 分类,免去冗余检测、不受 rtdetr 紧 crop 域偏移漏检影响。
-    """
+def _classify_model_entry(resource_device: str) -> dict[str, Any]:
     return {
         "id": CLASSIFY_MODEL_ID,
         "display_name": "[专用]车辆属性分类",
         "task": "classify",
         "model_family": "PP-lcnet",
         "infra": "onnx",
-        # 单跑 va 属性分类,原子。多阶段编排下游分类阶段直接选用。
         "composition": "atom",
         "is_interactive": False,
         "supported_prompts": ["none"],
-        # 纯分类: 对裁好的 ROI(crop)分类, 也可整图。
         "supported_inputs": ["full_image", "crop"],
-        # 纯分类不产几何(整图框仅占位,平台 merge 丢弃),不声明几何输出能力。
         "supported_geometric_outputs": [],
         "output_attribute_types": ["class"],
         "output_attribute_schema": OUTPUT_ATTRIBUTE_SCHEMA,
         "default_thresholds": {"conf": CONF_THRES},
-        "resource_profile": {"device": "gpu", "batchable": True},
+        "resource_profile": {"device": resource_device, "batchable": True},
     }
 
 
 @app.get("/setup")
 def setup() -> dict[str, Any]:
-    """协议 v2.2 模型目录:广播三个 model —— 一锅端检测+属性(composite,单阶段可选)
-    + 纯检测原子(atom,多阶段上游)+ 纯分类原子(atom,多阶段下游)。predict 对三者路由均支持。"""
-    payload = {
+    runtime = _runtime()
+    policy = (
+        runtime.device_policy
+        if runtime.state is AppState.READY
+        else DevicePolicy.resolve()
+    )
+    payload: dict[str, Any] = {
         "protocol_version": PROTOCOL_VERSION,
         "task_contract_revision": 1,
         "compat_protocol_versions": COMPAT_PROTOCOL_VERSIONS,
@@ -605,30 +644,34 @@ def setup() -> dict[str, Any]:
         "supported_prompts": ["none"],
         "supported_geometric_outputs": ["bbox"],
         "infra": "onnx",
-        # 声明支持 POST /warmup (协议 §4.4), 让模型市场「预热默认」按钮可用。
         "warmup_endpoint": True,
         "models": [
-            _detect_model_entry(),
-            _detect_only_model_entry(),
-            _classify_model_entry(),
+            _detect_model_entry(policy.resource_profile_device),
+            _detect_only_model_entry(policy.resource_profile_device),
+            _classify_model_entry(policy.resource_profile_device),
         ],
     }
-    if getattr(app.state, "lifecycle_verified", MANAGED_LIFECYCLE_VERIFIED):
+    lifecycle_verified = (
+        runtime.lifecycle_verified
+        if runtime.state is AppState.READY
+        else (False if policy.plugin_mode else MANAGED_LIFECYCLE_VERIFIED)
+    )
+    if lifecycle_verified:
         payload["managed_lifecycle"] = ManagedLifecycleCapabilities().model_dump(
             mode="json"
         )
-    if getattr(app.state, "plugin_mode", False):
+    if policy.plugin_mode:
         fields = plugin_setup_fields(
             {name: {"cap": 1} for name in HANDLE_ORDER},
-            app.state.runtime_versions,
+            runtime.runtime_versions,
         )
         fields["runtime_info"]["ort_session_counts"] = dict(HANDLE_SESSION_COUNTS)
-        if app.state.strict_cuda:
+        if policy.strict_cuda and runtime.gpu_facts is not None:
             fields["runtime_info"].update(
                 {
-                    "driver_version": app.state.gpu_facts["driver_version"],
-                    "total_memory_mb": app.state.gpu_facts["total_memory_mb"],
-                    "cuda_build": app.state.runtime_versions["cuda"],
+                    "driver_version": runtime.gpu_facts["driver_version"],
+                    "total_memory_mb": runtime.gpu_facts["total_memory_mb"],
+                    "cuda_build": runtime.runtime_versions["cuda"],
                 }
             )
         payload.update(fields)
@@ -640,7 +683,7 @@ def versions() -> dict[str, Any]:
     return versions_payload(MODEL_VERSION, BACKEND_VERSION)
 
 
-def _validate_body(model_type, body):
+def _validate_body(model_type: Any, body: Any) -> Any:
     try:
         return model_type.model_validate(body)
     except ValidationError as exc:
@@ -694,9 +737,9 @@ async def _begin_workload(
     scope: AdmissionScope,
 ) -> WorkloadOperation:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
-    operation = await _gpu_lifecycle.begin_workload(
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
+    operation = await runtime.gpu_lifecycle.begin_workload(
         scope,
         generation_header=generation_header,
         token=token,
@@ -718,15 +761,15 @@ def _track_operation_future(operation: WorkloadOperation, future: Any) -> None:
 async def warmup(request: Request) -> WarmupResponse:
     """Preload one fixed handle after lifecycle admission, without inference."""
 
-    if _handle_pool is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.handle_pool is not None
     operation = await _begin_workload(request, AdmissionScope.WARMUP)
     handle_name = "pipeline"
     try:
         body = await _optional_request_json(request)
         handle_name = _handle_for(body.get("model_id"))
         try:
-            cache_hit, load_ms = await _handle_pool.warmup(handle_name)
+            cache_hit, load_ms = await runtime.handle_pool.warmup(handle_name)
         except HandleBuildTimeout as exc:
             _track_operation_future(operation, exc.builder)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -734,7 +777,7 @@ async def warmup(request: Request) -> WarmupResponse:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except asyncio.CancelledError:
             _track_operation_future(
-                operation, _handle_pool.builder_for_now(handle_name)
+                operation, runtime.handle_pool.builder_for_now(handle_name)
             )
             raise
         return WarmupResponse(
@@ -752,8 +795,8 @@ async def _run_predict(
     *,
     operation: WorkloadOperation,
 ) -> BatchPredictResponse:
-    if _predictor is None or _handle_pool is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.predictor is not None and runtime.handle_pool is not None
 
     model_id = req.context.get("model_id")
     expected_task = "classify" if model_id == CLASSIFY_MODEL_ID else "detect"
@@ -772,7 +815,7 @@ async def _run_predict(
     results: list[PredictionResult] = []
     for task in req.tasks:
         try:
-            items, cache_hit, load_ms, inference_ms = await _predictor.predict_one(
+            items, cache_hit, load_ms, inference_ms = await runtime.predictor.predict_one(
                 task.file_path,
                 handle_name,
             )
@@ -795,7 +838,7 @@ async def _run_predict(
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except asyncio.CancelledError:
             _track_operation_future(
-                operation, _handle_pool.builder_for_now(handle_name)
+                operation, runtime.handle_pool.builder_for_now(handle_name)
             )
             raise
         except HTTPException:
@@ -821,17 +864,18 @@ async def unload(request: Request) -> dict[str, Any]:
     """Keep the bodyless legacy wire; a generation body invokes managed unload."""
 
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.gpu_lifecycle is None:
         if generation_header is not None:
             raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
-        return {"ok": True, "unloaded": 0}
+        raise HTTPException(status_code=503, detail="backend not ready")
     raw_body = await request.body()
     if not raw_body.strip():
         if generation_header is not None:
             raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
-        return await _gpu_lifecycle.legacy_unload()
+        return await runtime.gpu_lifecycle.legacy_unload()
     body = _validate_body(GenerationTransitionRequest, await _request_json(request))
-    response = await _gpu_lifecycle.managed_unload(
+    response = await runtime.gpu_lifecycle.managed_unload(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -842,10 +886,10 @@ async def unload(request: Request) -> dict[str, Any]:
 @app.post("/drain")
 async def drain(request: Request) -> dict[str, Any]:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(GenerationTransitionRequest, await _request_json(request))
-    response = await _gpu_lifecycle.drain(
+    response = await runtime.gpu_lifecycle.drain(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -856,10 +900,10 @@ async def drain(request: Request) -> dict[str, Any]:
 @app.post("/drain/cancel")
 async def cancel_drain(request: Request) -> dict[str, Any]:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(GenerationTransitionRequest, await _request_json(request))
-    response = await _gpu_lifecycle.cancel_drain(
+    response = await runtime.gpu_lifecycle.cancel_drain(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -870,10 +914,10 @@ async def cancel_drain(request: Request) -> dict[str, Any]:
 @app.post("/lifecycle/mode")
 async def lifecycle_mode(request: Request) -> dict[str, Any]:
     token = _managed_control_token(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(LifecycleModeRequest, await _request_json(request))
-    response = await _gpu_lifecycle.set_mode(
+    response = await runtime.gpu_lifecycle.set_mode(
         body,
         token=token,
     )
@@ -883,10 +927,10 @@ async def lifecycle_mode(request: Request) -> dict[str, Any]:
 @app.post("/lifecycle/reset")
 async def lifecycle_reset(request: Request) -> dict[str, Any]:
     token = _managed_control_token(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(LifecycleResetRequest, await _request_json(request))
-    response = await _gpu_lifecycle.reset(
+    response = await runtime.gpu_lifecycle.reset(
         body,
         token=token,
     )

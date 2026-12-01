@@ -32,14 +32,16 @@ import cv2  # opencv-python-headless, 已在镜像内
 import numpy as np
 import torch
 
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     DeviceUnavailableError,
     free_gpu_memory,
     is_device_error,
     require_gpu_device,
 )
-from mask_utils.polygon import mask_to_polygon  # 与图片栈共用的 mask→polygon 矢量化
-from mask_utils.rle import encode_coco_rle
+from yoao_plugin_sdk.inference.mask_utils.polygon import (
+    mask_to_polygon,  # 与图片栈共用的 mask→polygon 矢量化
+)
+from yoao_plugin_sdk.inference.mask_utils.rle import encode_coco_rle
 from sam3_plugin.runtime_config import checkpoint_dir, configured_device
 
 logger = logging.getLogger("sam3-backend.video")

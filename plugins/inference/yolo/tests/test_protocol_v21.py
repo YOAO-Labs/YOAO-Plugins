@@ -66,7 +66,7 @@ def test_predict_singular_task_wire_returns_singular_shape(
     """平台交互调用发单数 {task, context}; 响应须为单数形 (顶层 result, 无 results),
     否则平台 predict_interactive 读 data["result"] 拿不到结果 (exemplar 候选丢失)。"""
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorOneBox())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorOneBox())
     resp = client.post(
         "/predict",
         json={
@@ -89,7 +89,7 @@ def test_predict_singular_task_wire_returns_singular_shape(
 def test_predict_plural_tasks_wire_returns_batch_shape(app_client, monkeypatch) -> None:
     """复数 {tasks, context} (批量) 仍回 BatchPredictResponse (results[])。"""
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorOneBox())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorOneBox())
     resp = client.post(
         "/predict",
         json={
@@ -108,7 +108,7 @@ def test_predict_plural_tasks_wire_returns_batch_shape(app_client, monkeypatch) 
 
 def test_predict_accepts_model_variants(app_client, monkeypatch) -> None:
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorOk())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorOk())
     resp = client.post(
         "/predict",
         json={
@@ -125,7 +125,7 @@ def test_predict_accepts_model_variants(app_client, monkeypatch) -> None:
 
 def test_predict_pool_busy_returns_retryable_503(app_client, monkeypatch) -> None:
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorPoolBusy())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorPoolBusy())
 
     response = client.post(
         "/predict",
@@ -145,7 +145,7 @@ def test_predict_pool_busy_returns_retryable_503(app_client, monkeypatch) -> Non
 
 def test_predict_preserves_http_exception_status(app_client, monkeypatch) -> None:
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorHTTPError())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorHTTPError())
 
     response = client.post(
         "/predict",
@@ -166,7 +166,7 @@ def test_predict_accepts_legacy_variants_with_deprecation_warning(
     app_client, monkeypatch, caplog
 ) -> None:
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorOk())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorOk())
     caplog.set_level("WARNING")
     resp = client.post(
         "/predict",
@@ -184,7 +184,7 @@ def test_predict_accepts_legacy_variants_with_deprecation_warning(
 
 def test_predict_invalid_combo_returns_standard_422(app_client, monkeypatch) -> None:
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorOk())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorOk())
     resp = client.post(
         "/predict",
         json={
@@ -208,7 +208,7 @@ def test_predict_missing_weight_returns_503_retry_after(
     app_client, monkeypatch
 ) -> None:
     main, client = app_client
-    monkeypatch.setattr(main, "_predictor", _PredictorMissingWeight())
+    monkeypatch.setattr(main.app.state.runtime, "predictor", _PredictorMissingWeight())
     resp = client.post(
         "/predict",
         json={

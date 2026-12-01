@@ -3,14 +3,16 @@ import asyncio
 import time
 
 import pytest
-from yoao_backend_runtime import TrackerSessionLost, TrackerSessionManager
+from yoao_plugin_sdk.inference.runtime import (
+    ManagedGpuLifecycle,
+    TrackerSessionLost,
+    TrackerSessionManager,
+)
 from yoao_protocol_v2.errors import LifecycleHTTPError
 from yoao_protocol_v2.lifecycle import AdmissionScope, AdmissionTokenClaims, LifecycleModeRequest, sign_admission_token
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from gpu_lifecycle import GroundedSam2GpuLifecycle
 from model_pool import ModelPool
-from pool_domain import GroundedSam2Pools
 from video_pool import VideoPool
 
 
@@ -27,8 +29,8 @@ def fixture():
     image = ModelPool(1, lambda *_: None, lambda: None)
     video = VideoPool(1, lambda _variant: Tracker(), lambda: None, idle_unload_seconds=0)
     private = Ed25519PrivateKey.generate()
-    lifecycle = GroundedSam2GpuLifecycle(
-        GroundedSam2Pools(image, video), verify_keyring={"current": private.public_key()},
+    lifecycle = ManagedGpuLifecycle(
+        pools={"image": image, "video": video}, verify_keyring={"current": private.public_key()},
         expected_registry_id="backend-1", expected_gpu_resource_id="node-a/GPU-1",
         evictable_verified=True, allow_legacy_workloads=False, retire_sessions=sessions.shutdown,
     )

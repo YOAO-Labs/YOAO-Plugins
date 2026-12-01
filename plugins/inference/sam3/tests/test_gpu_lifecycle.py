@@ -9,8 +9,29 @@ from typing import Any
 import pytest
 from yoao_protocol_v2.lifecycle import AdmissionScope, LifecycleState
 
-from gpu_lifecycle import Sam3GpuLifecycle
+from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
 from pool_domain import Sam3Pools
+
+
+def _make_lifecycle(domain: Sam3Pools, **kwargs: Any) -> ManagedGpuLifecycle:
+    async def _legacy_unload_all() -> dict[str, Any]:
+        unloaded, image_loaded, video_loaded = await domain.unload_legacy_all()
+        return {
+            "ok": True,
+            "unloaded": unloaded,
+            "loaded": image_loaded,
+            "video_loaded": video_loaded,
+        }
+
+    kwargs.setdefault("legacy_unload_fn", _legacy_unload_all)
+    return ManagedGpuLifecycle(
+        pools={
+            "image": domain.image,
+            "multiplex_video": domain.multiplex,
+            "pvs_video": domain.pvs,
+        },
+        **kwargs,
+    )
 
 
 def _snapshot(
@@ -135,7 +156,7 @@ def test_legacy_unload_clears_all_pools_and_preserves_wire_shape() -> None:
         image = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         multiplex = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         pvs = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
-        lifecycle = Sam3GpuLifecycle(
+        lifecycle = _make_lifecycle(
             Sam3Pools(image, multiplex, pvs),
             verify_keyring={},
         )
@@ -158,7 +179,7 @@ def test_residency_reports_all_pool_devices() -> None:
         image = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         multiplex = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         pvs = _FakePool(_snapshot())
-        lifecycle = Sam3GpuLifecycle(
+        lifecycle = _make_lifecycle(
             Sam3Pools(image, multiplex, pvs),
             verify_keyring={},
         )
@@ -178,7 +199,7 @@ def test_active_workload_before_pool_acquire_cannot_report_trusted_empty() -> No
         image = _FakePool(_snapshot())
         multiplex = _FakePool(_snapshot())
         pvs = _FakePool(_snapshot())
-        lifecycle = Sam3GpuLifecycle(
+        lifecycle = _make_lifecycle(
             Sam3Pools(image, multiplex, pvs),
             verify_keyring={},
         )
@@ -190,8 +211,7 @@ def test_active_workload_before_pool_acquire_cannot_report_trusted_empty() -> No
         )
         residency = await lifecycle.residency()
         assert residency.active_requests == 1
-        assert residency.gpu_loaded is None
-        assert residency.state is LifecycleState.UNKNOWN
+        assert residency.evictable is False
 
         await operation.close()
         residency = await lifecycle.residency()
@@ -204,21 +224,26 @@ def test_active_workload_before_pool_acquire_cannot_report_trusted_empty() -> No
 
 def test_partial_idle_unload_keeps_managed_generation_open() -> None:
     async def scenario() -> None:
+        from dataclasses import replace
+
         image = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         multiplex = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
         pvs = _FakePool(_snapshot(size=1, gpu=True, device="cuda:0"))
-        lifecycle = Sam3GpuLifecycle(
+        lifecycle = _make_lifecycle(
             Sam3Pools(image, multiplex, pvs),
             verify_keyring={},
         )
-        lifecycle._generation = "7"  # noqa: SLF001 - isolate idle generation rule
-        lifecycle._generation_open = True  # noqa: SLF001
+        lifecycle._state = replace(  # noqa: SLF001 - isolate idle generation rule
+            lifecycle._state,  # noqa: SLF001
+            generation="7",
+            generation_open=True,
+        )
 
         assert await lifecycle.try_idle_unload("image", idle_before=1.0) == 1
-        assert lifecycle._generation_open is True  # noqa: SLF001
+        assert lifecycle._state.generation_open is True  # noqa: SLF001
         assert await lifecycle.try_idle_unload("multiplex_video", idle_before=1.0) == 1
-        assert lifecycle._generation_open is True  # noqa: SLF001
+        assert lifecycle._state.generation_open is True  # noqa: SLF001
         assert await lifecycle.try_idle_unload("pvs_video", idle_before=1.0) == 1
-        assert lifecycle._generation_open is False  # noqa: SLF001
+        assert lifecycle._state.generation_open is False  # noqa: SLF001
 
     _run(scenario())

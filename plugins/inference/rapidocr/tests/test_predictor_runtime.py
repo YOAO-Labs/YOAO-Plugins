@@ -14,7 +14,7 @@ from engine_pool import EnginePool
 from predictor import (
     RapidOCRPredictor,
     _align_orientations,
-    _run_blocking_until_complete,
+    run_blocking_until_complete,
 )
 
 
@@ -299,6 +299,6 @@ async def test_cancelled_inner_executor_future_does_not_spin_forever(
 
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(
-            _run_blocking_until_complete(lambda: None),
+            run_blocking_until_complete(lambda: None),
             timeout=0.1,
         )

@@ -10,7 +10,7 @@ lines = [
 ]
 excluded = {
     "yoao-yolo-plugin",
-    "yoao-backend-runtime",
+    "yoao-plugin-sdk",
     "yoao-inference-contract",
     "yoao-lifecycle-contract",
     "yoao-protocol-v2",

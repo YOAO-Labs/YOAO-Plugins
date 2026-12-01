@@ -25,7 +25,7 @@ RUN python3 -m pip install --no-deps \
         /build/wheels/yoao_task_contract-*.whl \
         /build/wheels/yoao_protocol_v2-*.whl \
         /build/wheels/yoao_lifecycle_contract-*.whl \
-        /build/wheels/yoao_backend_runtime-*.whl \
+        /build/wheels/yoao_plugin_sdk-*.whl \
         /build/wheels/yoao_rapidocr_plugin-*.whl \
     && rm -rf /build
 ENV RAPIDOCR_MODEL_DIR=/var/lib/aap-plugin/models \

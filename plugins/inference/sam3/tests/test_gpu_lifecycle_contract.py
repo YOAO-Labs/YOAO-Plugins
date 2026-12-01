@@ -31,8 +31,11 @@ class _Model:
 
 
 def _domain(*, free_gpu_memory=None, **lifecycle_options):
-    from gpu_lifecycle import Sam3GpuLifecycle
-    from yoao_backend_runtime import BuildArtifact, ManagedLruPool
+    from yoao_plugin_sdk.inference.runtime import (
+        BuildArtifact,
+        ManagedGpuLifecycle,
+        ManagedLruPool,
+    )
     from pool_domain import Sam3Pools
 
     private_key = Ed25519PrivateKey.generate()
@@ -57,11 +60,25 @@ def _domain(*, free_gpu_memory=None, **lifecycle_options):
         lambda: None,
         build_timeout=1.0,
     )
-    lifecycle = Sam3GpuLifecycle(
-        Sam3Pools(pool, multiplex, pvs),
+    domain = Sam3Pools(pool, multiplex, pvs)
+
+    async def _legacy_unload_all():
+        unloaded, image_loaded, video_loaded = await domain.unload_legacy_all()
+        return {
+            "ok": True,
+            "unloaded": unloaded,
+            "loaded": image_loaded,
+            "video_loaded": video_loaded,
+        }
+
+    lifecycle_options.setdefault("expected_registry_id", "backend-1")
+    lifecycle_options.setdefault("expected_gpu_resource_id", "node-a/GPU-1")
+    lifecycle = ManagedGpuLifecycle(
+        pools={"image": pool, "multiplex_video": multiplex, "pvs_video": pvs},
         verify_keyring={"current": private_key.public_key()},
         evictable_verified=True,
         boot_id="boot-1",
+        legacy_unload_fn=_legacy_unload_all,
         **lifecycle_options,
     )
     return lifecycle, pool, private_key
@@ -160,7 +177,7 @@ async def _session_borrow(pool):
 
 @pytest.mark.asyncio
 async def test_idle_unload_retires_owned_pvs_session() -> None:
-    from yoao_backend_runtime import TrackerSessionLost, TrackerSessionManager
+    from yoao_plugin_sdk.inference.runtime import TrackerSessionLost, TrackerSessionManager
 
     sessions = TrackerSessionManager(ttl_seconds=300)
     lifecycle, _pool, _key = _domain(retire_sessions=sessions.shutdown)
@@ -176,13 +193,13 @@ async def test_idle_unload_retires_owned_pvs_session() -> None:
 
     session = await sessions.start(
         binding=("bound",),
-        borrow=lambda: _session_borrow(lifecycle._pool.pvs),  # noqa: SLF001
+        borrow=lambda: _session_borrow(lifecycle._pools["pvs_video"]),  # noqa: SLF001
         open_session=open_session,
         close_session=close_session,
     )
     assert await lifecycle.try_idle_unload("pvs_video", idle_before=time.monotonic() + 1) == 1
     assert closed == [True]
-    snapshot = await lifecycle._pool.pvs.snapshot()  # noqa: SLF001
+    snapshot = await lifecycle._pools["pvs_video"].snapshot()  # noqa: SLF001
     assert snapshot["current_size"] == 0
     assert snapshot["active_sessions"] == 0 and snapshot["borrowers"] == 0
     with pytest.raises(TrackerSessionLost):
@@ -192,7 +209,7 @@ async def test_idle_unload_retires_owned_pvs_session() -> None:
 
 @pytest.mark.asyncio
 async def test_terminal_drain_retires_idle_session_only_after_active_work_finishes() -> None:
-    from yoao_backend_runtime import TrackerSessionManager
+    from yoao_plugin_sdk.inference.runtime import TrackerSessionManager
 
     sessions = TrackerSessionManager(ttl_seconds=0)
     lifecycle, _pool, key = _domain(
@@ -216,7 +233,7 @@ async def test_terminal_drain_retires_idle_session_only_after_active_work_finish
     )
     await sessions.start(
         binding=("bound",),
-        borrow=lambda: _session_borrow(lifecycle._pool.pvs),  # noqa: SLF001
+        borrow=lambda: _session_borrow(lifecycle._pools["pvs_video"]),  # noqa: SLF001
         open_session=open_session,
         close_session=close_session,
     )
@@ -237,7 +254,7 @@ async def test_terminal_drain_retires_idle_session_only_after_active_work_finish
         result = await asyncio.wait_for(asyncio.shield(draining), timeout=0.5)
         assert closed.is_set()
         assert result["unloaded"] is True
-        assert (await lifecycle._pool.snapshot())["borrowers"] == 0  # noqa: SLF001
+        assert (await lifecycle.snapshot_and_residency())[0]["borrowers"] == 0
     finally:
         if not pending.done():
             pending.set_result(None)
@@ -247,7 +264,7 @@ async def test_terminal_drain_retires_idle_session_only_after_active_work_finish
 
 @pytest.mark.asyncio
 async def test_terminal_drain_waits_for_a_start_already_admitted() -> None:
-    from yoao_backend_runtime import TrackerSessionManager
+    from yoao_plugin_sdk.inference.runtime import TrackerSessionManager
 
     sessions = TrackerSessionManager(ttl_seconds=0)
     lifecycle, _pool, key = _domain(
@@ -272,7 +289,7 @@ async def test_terminal_drain_waits_for_a_start_already_admitted() -> None:
     async def start():
         try:
             return await sessions.start(
-                binding=("bound",), borrow=lambda: _session_borrow(lifecycle._pool.pvs),  # noqa: SLF001
+                binding=("bound",), borrow=lambda: _session_borrow(lifecycle._pools["pvs_video"]),  # noqa: SLF001
                 open_session=open_session, close_session=close_session,
             )
         finally:
@@ -298,7 +315,7 @@ async def test_terminal_drain_waits_for_a_start_already_admitted() -> None:
 
 @pytest.mark.asyncio
 async def test_terminal_drain_preserves_uncertain_session_cleanup() -> None:
-    from yoao_backend_runtime import TrackerSessionManager
+    from yoao_plugin_sdk.inference.runtime import TrackerSessionManager
 
     sessions = TrackerSessionManager(ttl_seconds=0)
     lifecycle, _pool, key = _domain(
@@ -315,14 +332,14 @@ async def test_terminal_drain_preserves_uncertain_session_cleanup() -> None:
         raise RuntimeError("session close failed")
 
     await sessions.start(
-        binding=("bound",), borrow=lambda: _session_borrow(lifecycle._pool.pvs),  # noqa: SLF001
+        binding=("bound",), borrow=lambda: _session_borrow(lifecycle._pools["pvs_video"]),  # noqa: SLF001
         open_session=open_session, close_session=close_session,
     )
     token = _token(lifecycle, key, AdmissionScope.DRAIN, generation="1", jti="drain-failed-close")
     with pytest.raises(LifecycleHTTPError) as exc:
         await asyncio.wait_for(lifecycle.terminal_drain_signed("1", generation_header="1", token=token), timeout=0.5)
     assert exc.value.detail["error_code"] == "gpu_unload_failed"
-    assert (await lifecycle._pool.snapshot())["cleanup_failed"] is True  # noqa: SLF001
+    assert (await lifecycle.snapshot_and_residency())[0]["cleanup_failed"] is True
 
 
 @pytest.mark.asyncio
@@ -915,8 +932,11 @@ async def test_cancelled_close_still_releases_active_operation() -> None:
 
 @pytest.mark.asyncio
 async def test_cancelled_legacy_unload_owner_recovers_without_keyring() -> None:
-    from gpu_lifecycle import Sam3GpuLifecycle
-    from yoao_backend_runtime import BuildArtifact, ManagedLruPool
+    from yoao_plugin_sdk.inference.runtime import (
+        BuildArtifact,
+        ManagedGpuLifecycle,
+        ManagedLruPool,
+    )
     from pool_domain import Sam3Pools
 
     cleanup_started = threading.Event()
@@ -945,10 +965,22 @@ async def test_cancelled_legacy_unload_owner_recovers_without_keyring() -> None:
         str,
         lambda: None,
     )
-    lifecycle = Sam3GpuLifecycle(
-        Sam3Pools(pool, multiplex, pvs),
+    domain = Sam3Pools(pool, multiplex, pvs)
+
+    async def _legacy_unload_all():
+        unloaded, image_loaded, video_loaded = await domain.unload_legacy_all()
+        return {
+            "ok": True,
+            "unloaded": unloaded,
+            "loaded": image_loaded,
+            "video_loaded": video_loaded,
+        }
+
+    lifecycle = ManagedGpuLifecycle(
+        pools={"image": pool, "multiplex_video": multiplex, "pvs_video": pvs},
         verify_keyring={},
         boot_id="boot-legacy",
+        legacy_unload_fn=_legacy_unload_all,
     )
     operation = await lifecycle.begin_workload(
         AdmissionScope.WARMUP,

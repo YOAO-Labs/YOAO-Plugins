@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  INFERENCE_MANIFEST_SHA256: 76890fba5dbe1c215b02d10e1d589bf704a0570949f951ea7f2128f6b54bb699
+  INFERENCE_MANIFEST_SHA256: 1abca983831f6560d6906a1988d7901bbcb498c8812a8d2caf1ba05240b6f051
 
 jobs:
   inference-wheels:
@@ -35,7 +35,6 @@ jobs:
           path: .sources/plugin-sdk
           sparse-checkout: |
             packages/inference/sdk
-            packages/inference/mask-utils
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -153,7 +152,7 @@ jobs:
       - uses: ./.github/actions/stage-inference-wheels
       - name: Prepare verified standalone inputs
         run: |
-          runtime=$(printf '%s\n' .artifacts/python/first-party/yoao_backend_runtime-*.whl)
+          runtime=$(printf '%s\n' .artifacts/python/first-party/yoao_plugin_sdk-*.whl)
           runtime_sha=$(sha256sum "$runtime" | cut -d ' ' -f1)
           python plugins/inference/rapidocr/build-inputs.py "$RUNNER_TEMP/rapidocr-inputs" \
             --manifest "$RUNNER_TEMP/inference-wheels/manifest.json" --manifest-sha256 "$INFERENCE_MANIFEST_SHA256" \
@@ -162,7 +161,7 @@ jobs:
         run: |
           uv pip install --python "$(command -v python)" --no-deps --require-hashes -r plugins/inference/rapidocr/requirements-cpu.txt
           uv pip install --python "$(command -v python)" --no-deps \
-            "$RUNNER_TEMP/rapidocr-inputs/wheels"/yoao_backend_runtime-*.whl \
+            "$RUNNER_TEMP/rapidocr-inputs/wheels"/yoao_plugin_sdk-*.whl \
             "$RUNNER_TEMP/rapidocr-inputs/wheels"/yoao_task_contract-*.whl \
             "$RUNNER_TEMP/rapidocr-inputs/wheels"/yoao_protocol_v2-*.whl \
             "$RUNNER_TEMP/rapidocr-inputs/wheels"/yoao_lifecycle_contract-*.whl
