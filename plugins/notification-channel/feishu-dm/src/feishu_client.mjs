@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import { performance } from "node:perf_hooks";
+
 const PERMANENT_FEISHU_CODES = new Set([
   230001, 230002, 230013, 230072, 99992351, 99992361,
 ]);
@@ -9,6 +12,21 @@ const TOKEN_EXPIRED_FEISHU_CODES = new Set([
 const RATE_LIMIT_FEISHU_CODES = new Set([99991400, 11232, 230020]);
 
 const APP_PERMISSION_FEISHU_CODES = new Set([230006, 230027, 99991672]);
+
+export function mapFeishuUuid(rawUuid) {
+  const text = String(rawUuid);
+  if (text.length <= 50) {
+    return text;
+  }
+  const digest = crypto.createHash("sha256").update(text, "utf8").digest("hex");
+  return `h:${digest.slice(0, 48)}`;
+}
+
+function makeTimeoutError() {
+  const err = new Error("feishu_request_timeout");
+  err.name = "AbortError";
+  return err;
+}
 
 function clampRetryAfter(raw, fallback = 30) {
   const n = Number.parseInt(String(raw ?? ""), 10);
@@ -62,7 +80,7 @@ export class FeishuClient {
     apiBaseUrl = "https://open.feishu.cn",
     httpTimeoutMs = 8000,
     fetchImpl = globalThis.fetch,
-    now = () => Date.now(),
+    now = () => performance.now(),
   }) {
     this._appId = appId;
     this._appSecret = appSecret;
@@ -73,42 +91,75 @@ export class FeishuClient {
     this._cachedToken = null;
     this._expiresAtMs = 0;
     this._inflightToken = null;
+    this._tokenEpoch = 0;
   }
 
   invalidateToken(expectedToken) {
     if (expectedToken === undefined || this._cachedToken === expectedToken) {
+      this._tokenEpoch += 1;
       this._cachedToken = null;
       this._expiresAtMs = 0;
     }
   }
 
+  _waitWithDeadline(promise, deadlineMs) {
+    if (deadlineMs === null) {
+      return promise;
+    }
+    const remainingMs = deadlineMs - this._now();
+    if (remainingMs <= 0) {
+      return Promise.reject(makeTimeoutError());
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(makeTimeoutError());
+      }, remainingMs);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      );
+    });
+  }
+
   async getTenantAccessToken({ failedToken = null, deadlineMs = null } = {}) {
     if (failedToken !== null && this._cachedToken === failedToken) {
+      this._tokenEpoch += 1;
       this._cachedToken = null;
       this._expiresAtMs = 0;
     }
     if (this._cachedToken && this._now() < this._expiresAtMs) {
       return this._cachedToken;
     }
-    if (this._inflightToken) {
-      return this._inflightToken;
+    if (deadlineMs !== null && deadlineMs - this._now() <= 0) {
+      throw makeTimeoutError();
     }
-    const timeoutMs =
-      deadlineMs === null
-        ? this._httpTimeoutMs
-        : Math.max(0, deadlineMs - this._now());
-    const promise = this._fetchTenantAccessToken(timeoutMs);
-    this._inflightToken = promise;
-    try {
-      return await promise;
-    } finally {
-      if (this._inflightToken === promise) {
-        this._inflightToken = null;
-      }
+    if (!this._inflightToken) {
+      const refreshEpoch = this._tokenEpoch;
+      const promise = this._fetchTenantAccessToken(
+        this._httpTimeoutMs,
+        refreshEpoch,
+      );
+      this._inflightToken = promise;
+      // Clear _inflightToken once settled and suppress unhandled rejection on the
+      // detached cleanup chain when every waiter hits its own deadline first.
+      promise
+        .finally(() => {
+          if (this._inflightToken === promise) {
+            this._inflightToken = null;
+          }
+        })
+        .catch(() => {});
     }
+    return this._waitWithDeadline(this._inflightToken, deadlineMs);
   }
 
-  async _fetchTenantAccessToken(timeoutMs) {
+  async _fetchTenantAccessToken(timeoutMs, refreshEpoch) {
     const url = `${this._apiBaseUrl}/open-apis/auth/v3/tenant_access_token/internal`;
     const res = await fetchJsonWithTimeout(
       this._fetch,
@@ -124,7 +175,13 @@ export class FeishuClient {
       timeoutMs,
     );
 
-    if (res.status === 429) {
+    const jsonCode =
+      res.json && typeof res.json === "object" ? res.json.code : undefined;
+
+    if (
+      res.status === 429 ||
+      (typeof jsonCode === "number" && RATE_LIMIT_FEISHU_CODES.has(jsonCode))
+    ) {
       const err = new Error("feishu_rate_limited");
       err.outcome = {
         status: "retryable",
@@ -163,9 +220,12 @@ export class FeishuClient {
       expireSec > 300
         ? expireSec - 300
         : Math.max(1, Math.floor(expireSec / 2));
-    this._cachedToken = res.json.tenant_access_token;
-    this._expiresAtMs = this._now() + ttlSec * 1000;
-    return this._cachedToken;
+    const freshToken = res.json.tenant_access_token;
+    if (refreshEpoch === this._tokenEpoch) {
+      this._cachedToken = freshToken;
+      this._expiresAtMs = this._now() + ttlSec * 1000;
+    }
+    return freshToken;
   }
 
   async sendInteractiveCard({ openId, card, uuid }) {
@@ -179,11 +239,13 @@ export class FeishuClient {
         uuid,
         timeoutMs: deadlineMs - this._now(),
       });
+      let activeToken = token;
       if (result._retryWithFreshToken) {
         const refreshed = await this.getTenantAccessToken({
           failedToken: token,
           deadlineMs,
         });
+        activeToken = refreshed;
         result = await this._postMessage({
           token: refreshed,
           openId,
@@ -193,6 +255,7 @@ export class FeishuClient {
         });
       }
       if (result._retryWithFreshToken) {
+        this.invalidateToken(activeToken);
         return {
           status: "retryable",
           reason: "feishu_token_rejected",
@@ -217,7 +280,7 @@ export class FeishuClient {
       receive_id: openId,
       msg_type: "interactive",
       content: JSON.stringify(card),
-      uuid: String(uuid).slice(0, 50),
+      uuid: mapFeishuUuid(uuid),
     };
     const res = await fetchJsonWithTimeout(
       this._fetch,

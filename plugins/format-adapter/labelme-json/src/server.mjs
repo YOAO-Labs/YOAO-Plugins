@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import http from "node:http";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadConfig } from "./config.mjs";
@@ -12,7 +13,20 @@ import {
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
+export const ServerState = Object.freeze({
+  RUNNING: "RUNNING",
+  DRAINING: "DRAINING",
+  STOPPED: "STOPPED",
+});
+
+function hasUnreadRequestBody(req) {
+  return Boolean(req.headers["content-length"] || req.headers["transfer-encoding"]);
+}
+
 function sendJson(res, statusCode, payload, { close = false } = {}) {
+  if (res.writableEnded || res.destroyed) {
+    return;
+  }
   const body = Buffer.from(JSON.stringify(payload), "utf8");
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
@@ -39,6 +53,12 @@ function isAuthorized(req, expectedToken) {
 }
 
 async function readJsonBody(req) {
+  const declaredLen = Number(req.headers["content-length"]);
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+    const err = new Error("request body exceeds 16 MiB");
+    err.statusCode = 413;
+    throw err;
+  }
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
@@ -60,9 +80,44 @@ async function readJsonBody(req) {
   }
 }
 
+export function attachGracefulShutdown(server, { onStopped } = {}) {
+  let state = ServerState.RUNNING;
+  let drainPromise = null;
+
+  const getState = () => state;
+
+  const shutdown = () => {
+    if (state === ServerState.STOPPED) {
+      return Promise.resolve();
+    }
+    if (state === ServerState.DRAINING && drainPromise) {
+      return drainPromise;
+    }
+    state = ServerState.DRAINING;
+    drainPromise = new Promise((resolve) => {
+      server.close(() => {
+        state = ServerState.STOPPED;
+        onStopped?.();
+        resolve();
+      });
+      server.closeIdleConnections?.();
+    });
+    return drainPromise;
+  };
+
+  return { getState, shutdown };
+}
+
 export function createServer(config) {
-  return http.createServer(async (req, res) => {
+  let lifecycle = null;
+
+  const server = http.createServer(async (req, res) => {
     try {
+      if (lifecycle && lifecycle.getState() !== ServerState.RUNNING) {
+        sendJson(res, 503, { error: "server_draining" }, { close: true });
+        return;
+      }
+
       const method = req.method || "GET";
       const pathname = new URL(req.url || "/", "http://localhost").pathname;
 
@@ -111,7 +166,12 @@ export function createServer(config) {
         return;
       }
 
-      sendJson(res, 404, { error: "not_found" });
+      sendJson(
+        res,
+        404,
+        { error: "not_found" },
+        { close: hasUnreadRequestBody(req) },
+      );
     } catch (err) {
       const status = err && Number.isInteger(err.statusCode) ? err.statusCode : 500;
       if (!res.headersSent) {
@@ -119,16 +179,28 @@ export function createServer(config) {
           res,
           status,
           { error: err && err.message ? err.message : "internal_error" },
-          { close: status === 413 },
+          { close: status === 413 || status === 500 },
         );
       } else {
         res.destroy();
       }
     }
   });
+
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 30_000;
+  server.keepAliveTimeout = 5_000;
+  lifecycle = attachGracefulShutdown(server);
+  server.getLifecycleState = lifecycle.getState;
+  server.gracefulShutdown = lifecycle.shutdown;
+  return server;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const isEntrypoint =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
   const config = loadConfig();
   const server = createServer(config);
   server.listen(config.port, config.host, () => {
@@ -141,4 +213,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       }),
     );
   });
+
+  const shutdown = () => {
+    void server.gracefulShutdown().then(() => process.exit(0));
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }

@@ -12,10 +12,12 @@ import {
   escapeLarkMd,
 } from "../src/cards.mjs";
 import { loadConfig } from "../src/config.mjs";
+import { FeishuClient, mapFeishuUuid } from "../src/feishu_client.mjs";
 import {
   createPluginServer,
   CHANNEL_ID,
   PROTOCOL_VERSION,
+  ServerState,
 } from "../src/server.mjs";
 
 const PLUGIN_ROOT = path.resolve(
@@ -673,4 +675,230 @@ test("manifest.json and Dockerfile io.yoao.plugin.manifest label stay identical"
     manifestRaw.extension.address_schema.additionalProperties,
     false,
   );
+});
+
+test("short-budget caller does not poison shared token refresh, epoch guards stale writeback, second rejection evicts cache, and JSON rate-limit on token endpoint is classified", async () => {
+  let tokenResolvers = [];
+  let tokenCalls = 0;
+  let msgCalls = 0;
+  let tokenJsonResponse = null;
+
+  const fakeFetch = async (url, opts) => {
+    if (url.includes("tenant_access_token")) {
+      tokenCalls += 1;
+      const callNum = tokenCalls;
+      if (tokenJsonResponse) {
+        const spec = tokenJsonResponse;
+        tokenJsonResponse = null;
+        return {
+          status: spec.status,
+          headers: new Headers(spec.headers ?? {}),
+          text: async () => JSON.stringify(spec.body),
+        };
+      }
+      return await new Promise((resolve, reject) => {
+        opts.signal?.addEventListener("abort", () => {
+          const e = new Error("aborted");
+          e.name = "AbortError";
+          reject(e);
+        });
+        tokenResolvers.push(() =>
+          resolve({
+            status: 200,
+            headers: new Headers(),
+            text: async () =>
+              JSON.stringify({
+                code: 0,
+                tenant_access_token: `tok-${callNum}`,
+                expire: 7200,
+              }),
+          }),
+        );
+      });
+    }
+    msgCalls += 1;
+    return {
+      status: 400,
+      headers: new Headers(),
+      text: async () => JSON.stringify({ code: 99991663, msg: "token expired" }),
+    };
+  };
+
+  let clock = 1000;
+  const client = new FeishuClient({
+    appId: "cli_a",
+    appSecret: "sec_a",
+    httpTimeoutMs: 5000,
+    fetchImpl: fakeFetch,
+    now: () => clock,
+  });
+
+  // Short-budget caller times out at 15ms while healthy caller waits 2000ms on the same refresh
+  const shortPromise = client.getTenantAccessToken({ deadlineMs: clock + 15 });
+  const healthyPromise = client.getTenantAccessToken({ deadlineMs: clock + 2000 });
+
+  await assert.rejects(shortPromise, (err) => err.name === "AbortError");
+  assert.equal(tokenCalls, 1);
+
+  // Resolve the underlying shared fetch after the short-budget caller already timed out
+  tokenResolvers.shift()();
+  const token = await healthyPromise;
+  assert.equal(token, "tok-1");
+  assert.equal(client._cachedToken, "tok-1");
+
+  // Stale refresh must not overwrite cache if invalidateToken bumped _tokenEpoch during flight
+  client.invalidateToken("tok-1");
+  const epochRefresh = client.getTenantAccessToken({ deadlineMs: clock + 2000 });
+  client.invalidateToken(); // bumps _tokenEpoch while fetch #2 is in flight
+  tokenResolvers.shift()();
+  await epochRefresh;
+  assert.equal(client._cachedToken, null);
+
+  // Token endpoint JSON rate-limit code (even with HTTP 200/400) classifies as feishu_rate_limited
+  tokenJsonResponse = {
+    status: 400,
+    headers: { "Retry-After": "18" },
+    body: { code: 99991400, msg: "rate limited" },
+  };
+  const rateLimited = await client.sendInteractiveCard({
+    openId: "ou_1",
+    card: { a: 1 },
+    uuid: "u-1",
+  });
+  assert.deepEqual(rateLimited, {
+    status: "retryable",
+    reason: "feishu_rate_limited",
+    retry_after_seconds: 18,
+  });
+
+  // Second consecutive token rejection must evict _cachedToken immediately
+  const sendPromise = client.sendInteractiveCard({
+    openId: "ou_1",
+    card: { a: 1 },
+    uuid: "u-2",
+  });
+  // Wait microtasks for first token fetch, resolve it, then resolve second refresh
+  await new Promise((r) => setTimeout(r, 10));
+  tokenResolvers.shift()();
+  await new Promise((r) => setTimeout(r, 10));
+  tokenResolvers.shift()();
+  const rejected = await sendPromise;
+  assert.equal(rejected.reason, "feishu_token_rejected");
+  assert.equal(client._cachedToken, null);
+  assert.equal(msgCalls, 2);
+});
+
+test("idempotency payload conflict returns 409, >50-char delivery_id maps cleanly, and double shutdown drains in-flight delivery safely", async () => {
+  const longPrefix = "a".repeat(52);
+  const idA = `${longPrefix}-suffix-A`;
+  const idB = `${longPrefix}-suffix-B`;
+  assert.ok(mapFeishuUuid(idA).length <= 50);
+  assert.ok(mapFeishuUuid(idB).length <= 50);
+  assert.notEqual(mapFeishuUuid(idA), mapFeishuUuid(idB));
+
+  let releaseInflight;
+  const inflightGate = new Promise((resolve) => {
+    releaseInflight = resolve;
+  });
+  let slowMode = false;
+  const sentCalls = [];
+  const stubClient = {
+    async sendInteractiveCard(args) {
+      sentCalls.push(args);
+      if (slowMode) {
+        await inflightGate;
+      }
+      return { status: "delivered", provider_message_id: `om_${sentCalls.length}` };
+    },
+  };
+
+  const config = loadConfig({
+    YOAO_CHANNEL_HOST: "127.0.0.1",
+    YOAO_CHANNEL_PORT: "0",
+    YOAO_CHANNEL_AUTH_TOKEN: "tok-409",
+    FEISHU_APP_ID: "cli_x",
+    FEISHU_APP_SECRET: "sec_x",
+  });
+  const server = createPluginServer({ config, feishuClient: stubClient });
+  const port = await listen(server);
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const headers = {
+    Authorization: "Bearer tok-409",
+    "Content-Type": "application/json",
+  };
+
+  const makeBody = (deliveryId, openId, taskDisplayId = "T-1") =>
+    JSON.stringify({
+      protocol_version: PROTOCOL_VERSION,
+      channel_id: CHANNEL_ID,
+      locale: "zh-CN",
+      recipient_address: { open_id: openId },
+      envelope: {
+        event_version: "1.0",
+        event: "task.approved",
+        delivery_id: deliveryId,
+        occurred_at: "2026-11-24T09:10:00Z",
+        data: {
+          target_type: "task",
+          target_id: "aaaa0000-0000-4000-8000-000000000001",
+          task_display_id: taskDisplayId,
+        },
+      },
+    });
+
+  // First delivery succeeds and caches digest
+  const r1 = await fetch(`${baseUrl}/deliver`, {
+    method: "POST",
+    headers,
+    body: makeBody(idA, "ou_user_1", "T-1"),
+  });
+  assert.equal(r1.status, 200);
+  // Distinct >50-char idB with same 50-char prefix does NOT collide with idA
+  const rB = await fetch(`${baseUrl}/deliver`, {
+    method: "POST",
+    headers,
+    body: makeBody(idB, "ou_user_1", "T-1"),
+  });
+  assert.equal(rB.status, 200);
+  assert.equal(sentCalls.length, 2);
+
+  // Same delivery_id with different recipient returns 409
+  const conflictRecipient = await fetch(`${baseUrl}/deliver`, {
+    method: "POST",
+    headers,
+    body: makeBody(idA, "ou_user_2", "T-1"),
+  });
+  assert.equal(conflictRecipient.status, 409);
+  assert.equal((await conflictRecipient.json()).reason, "idempotency_payload_conflict");
+
+  // Same delivery_id with different card content returns 409
+  const conflictCard = await fetch(`${baseUrl}/deliver`, {
+    method: "POST",
+    headers,
+    body: makeBody(idA, "ou_user_1", "T-999"),
+  });
+  assert.equal(conflictCard.status, 409);
+
+  // Double gracefulShutdown while a delivery is in-flight keeps delivery alive and ends STOPPED
+  slowMode = true;
+  assert.equal(server.getLifecycleState(), ServerState.RUNNING);
+  const inflightReq = fetch(`${baseUrl}/deliver`, {
+    method: "POST",
+    headers,
+    body: makeBody("cccc0000-0000-4000-8000-000000000099", "ou_user_1", "T-slow"),
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  const sd1 = server.gracefulShutdown();
+  const sd2 = server.gracefulShutdown(); // second SIGTERM must be idempotent
+  assert.equal(server.getLifecycleState(), ServerState.DRAINING);
+  assert.strictEqual(sd1, sd2);
+
+  releaseInflight();
+  const slowRes = await inflightReq;
+  assert.equal(slowRes.status, 200);
+  await slowRes.json();
+  await sd1;
+  assert.equal(server.getLifecycleState(), ServerState.STOPPED);
+  // Third shutdown after STOPPED also resolves cleanly
+  await server.gracefulShutdown();
 });

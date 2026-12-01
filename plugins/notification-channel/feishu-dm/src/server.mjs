@@ -2,11 +2,18 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 import { buildNotificationCard, buildVerifyAddressCard } from "./cards.mjs";
 import { loadConfig } from "./config.mjs";
-import { FeishuClient } from "./feishu_client.mjs";
+import { FeishuClient, mapFeishuUuid } from "./feishu_client.mjs";
+
+export const ServerState = Object.freeze({
+  RUNNING: "RUNNING",
+  DRAINING: "DRAINING",
+  STOPPED: "STOPPED",
+});
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MANIFEST = JSON.parse(
@@ -205,10 +212,45 @@ function closeHeadersIfBodyUnread(req) {
   return {};
 }
 
+function deliveryPayloadDigest({ openId, card }) {
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify({ open_id: openId, card }), "utf8")
+    .digest("hex");
+}
+
+export function attachGracefulShutdown(server, { onStopped } = {}) {
+  let state = ServerState.RUNNING;
+  let drainPromise = null;
+
+  const getState = () => state;
+
+  const shutdown = () => {
+    if (state === ServerState.STOPPED) {
+      return Promise.resolve();
+    }
+    if (state === ServerState.DRAINING && drainPromise) {
+      return drainPromise;
+    }
+    state = ServerState.DRAINING;
+    drainPromise = new Promise((resolve) => {
+      server.close(() => {
+        state = ServerState.STOPPED;
+        onStopped?.();
+        resolve();
+      });
+      server.closeIdleConnections?.();
+    });
+    return drainPromise;
+  };
+
+  return { getState, shutdown };
+}
+
 export function createPluginServer({
   config,
   feishuClient,
-  now = () => Date.now(),
+  now = () => performance.now(),
 }) {
   const expectedTokenDigest = sha256Digest(config.channelAuthToken);
   const client =
@@ -226,11 +268,22 @@ export function createPluginServer({
     now,
   });
   const inflight = new Map();
+  let lifecycle = null;
 
   const server = http.createServer((req, res) => {
     void (async () => {
       const method = req.method ?? "GET";
       const pathname = (req.url ?? "/").split("?")[0];
+
+      if (lifecycle && lifecycle.getState() !== ServerState.RUNNING) {
+        sendJson(
+          res,
+          503,
+          { status: "retryable", reason: "server_draining" },
+          { Connection: "close" },
+        );
+        return;
+      }
 
       if (method === "GET" && pathname === "/health") {
         sendJson(res, 200, { status: "ok" });
@@ -297,37 +350,56 @@ export function createPluginServer({
         }
 
         const deliveryId = envelope.delivery_id;
-        const cached = dedup.get(deliveryId);
+        const uuidKey = mapFeishuUuid(deliveryId);
+        const card = buildNotificationCard({
+          envelope,
+          locale: body.locale,
+          publicBaseUrl: config.publicBaseUrl,
+        });
+        const payloadDigest = deliveryPayloadDigest({ openId, card });
+
+        const cached = dedup.get(uuidKey);
         if (cached) {
-          sendJson(res, 200, cached);
+          if (cached.payloadDigest !== payloadDigest) {
+            sendJson(res, 409, {
+              status: "permanent",
+              reason: "idempotency_payload_conflict",
+            });
+            return;
+          }
+          sendJson(res, 200, cached.outcome);
           return;
         }
 
-        let pending = inflight.get(deliveryId);
-        if (!pending) {
-          const card = buildNotificationCard({
-            envelope,
-            locale: body.locale,
-            publicBaseUrl: config.publicBaseUrl,
-          });
-          pending = client.sendInteractiveCard({
+        let entry = inflight.get(uuidKey);
+        if (entry) {
+          if (entry.payloadDigest !== payloadDigest) {
+            sendJson(res, 409, {
+              status: "permanent",
+              reason: "idempotency_payload_conflict",
+            });
+            return;
+          }
+        } else {
+          const promise = client.sendInteractiveCard({
             openId,
             card,
-            uuid: deliveryId,
+            uuid: uuidKey,
           });
-          inflight.set(deliveryId, pending);
+          entry = { payloadDigest, promise };
+          inflight.set(uuidKey, entry);
         }
         let outcome;
         try {
-          outcome = await pending;
+          outcome = await entry.promise;
         } finally {
-          if (inflight.get(deliveryId) === pending) {
-            inflight.delete(deliveryId);
+          if (inflight.get(uuidKey) === entry) {
+            inflight.delete(uuidKey);
           }
         }
 
         if (outcome.status === "delivered") {
-          dedup.set(deliveryId, outcome);
+          dedup.set(uuidKey, { payloadDigest, outcome });
         }
         sendOutcome(res, outcome);
         return;
@@ -408,6 +480,9 @@ export function createPluginServer({
   server.headersTimeout = 10_000;
   server.requestTimeout = 15_000;
   server.keepAliveTimeout = 5_000;
+  lifecycle = attachGracefulShutdown(server);
+  server.getLifecycleState = lifecycle.getState;
+  server.gracefulShutdown = lifecycle.shutdown;
   return server;
 }
 
@@ -433,8 +508,7 @@ if (isEntrypoint) {
   });
 
   const shutdown = () => {
-    server.close(() => process.exit(0));
-    server.closeIdleConnections?.();
+    void server.gracefulShutdown().then(() => process.exit(0));
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
