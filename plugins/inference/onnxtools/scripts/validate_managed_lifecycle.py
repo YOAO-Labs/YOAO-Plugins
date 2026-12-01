@@ -32,13 +32,13 @@ from typing import Any
 import httpx
 import jwt
 import uvicorn
-from yoao_backend_runtime.backend_auth import backend_auth_headers
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime.backend_auth import backend_auth_headers
+from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
     exercise_lifecycle_fault_matrix,
 )
-from yoao_backend_runtime.gpu import observed_cuda_runtime_version
+from yoao_plugin_sdk.inference.runtime.gpu import observed_cuda_runtime_version
 from yoao_lifecycle_contract import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
 from yoao_protocol_v2.lifecycle import (
     AdmissionScope,
@@ -392,10 +392,15 @@ async def _provider_evidence(
 ) -> dict[str, list[dict[str, Any]]]:
     from predictor import inspect_handle_sessions
 
-    assert main_module._handle_pool is not None  # noqa: SLF001
+    pool = (
+        main_module.app.state.runtime.handle_pool
+        if hasattr(main_module, "app")
+        else main_module._handle_pool
+    )
+    assert pool is not None
     evidence: dict[str, list[dict[str, Any]]] = {}
     for name, expected_count in expected_sessions.items():
-        async with main_module._handle_pool.borrow(name) as lease:  # noqa: SLF001
+        async with pool.borrow(name) as lease:
             sessions = inspect_handle_sessions(name, lease.handle)
             if (
                 sessions is None
@@ -662,18 +667,20 @@ async def _run_with_authority(
     image_path = artifacts["fixtures"]["positive"]["path"]
 
     async with main.lifespan(main.app):
-        assert main._gpu_lifecycle is not None  # noqa: SLF001
-        assert main._handle_pool is not None  # noqa: SLF001
+        runtime = main.app.state.runtime
+        assert runtime.gpu_lifecycle is not None
+        assert runtime.handle_pool is not None
         # This loopback-only operator process measures the real lifecycle before
         # a report exists. Normal plugin startup never receives this authority.
-        main._gpu_lifecycle = main.OnnxToolsGpuLifecycle(  # noqa: SLF001
-            main._handle_pool,  # noqa: SLF001
+        runtime.gpu_lifecycle = main.ManagedGpuLifecycle(
+            runtime.handle_pool,
             verify_keyring=main.load_verify_keyring(keyring_file.read_text()),
             evictable_verified=True,
+            pool_ids=main.HANDLE_ORDER,
             **main.plugin_lifecycle_options(),
         )
-        main.app.state.lifecycle_verified = True
-        boot_id = main._gpu_lifecycle.boot_id  # noqa: SLF001
+        runtime.lifecycle_verified = True
+        boot_id = runtime.gpu_lifecycle.boot_id
 
         def token(
             scope: AdmissionScope,
@@ -877,7 +884,7 @@ async def _run_with_authority(
                 ),
                 file=sys.stderr,
             )
-            snapshot = await main._handle_pool.snapshot()  # noqa: SLF001
+            snapshot = await runtime.handle_pool.snapshot()
             assert snapshot["current_size"] == 3
             assert snapshot["session_count"] == 4
             assert snapshot["provider"] == "CUDAExecutionProvider"
@@ -942,7 +949,7 @@ async def _run_with_authority(
             progress["cycles"].append(first_cycle)
             _assert_unloaded(
                 residency=unloaded["residency"],
-                snapshot=await main._handle_pool.snapshot(),  # noqa: SLF001
+                snapshot=await runtime.handle_pool.snapshot(),
                 samples=memory["cycle_1_unloaded_mb"],
             )
             progress["stage"] = "second_load_and_faults"
@@ -988,11 +995,11 @@ async def _run_with_authority(
 
             warmup_body = {"model_id": "vehicle-detect"}
             drain_owner = "cycle-2"
-            async with main._handle_pool.borrow("pipeline") as lease:  # noqa: SLF001
+            async with runtime.handle_pool.borrow("pipeline") as lease:
                 contract_checks.update(
                     await exercise_lifecycle_fault_matrix(
                         client=client,
-                        lifecycle=main._gpu_lifecycle,  # noqa: SLF001
+                        lifecycle=runtime.gpu_lifecycle,
                         token=token,
                         workload_scope=AdmissionScope.WARMUP,
                         drain_scope=AdmissionScope.DRAIN,
@@ -1025,7 +1032,7 @@ async def _run_with_authority(
                 if (
                     busy_health["residency"]["active_requests"] != 0
                     or busy_health["residency"]["borrowers"] != 1
-                    or (await main._handle_pool.snapshot())["current_size"] != 3  # noqa: SLF001
+                    or (await runtime.handle_pool.snapshot())["current_size"] != 3
                 ):
                     raise AssertionError(
                         "busy unload did not preserve the borrowed handles"
@@ -1069,7 +1076,7 @@ async def _run_with_authority(
                 for name, sessions in second_providers.items()
             }
             progress["cycles"].append(second_cycle)
-            final_snapshot = await main._handle_pool.snapshot()  # noqa: SLF001
+            final_snapshot = await runtime.handle_pool.snapshot()
             _assert_unloaded(
                 residency=final_health["residency"],
                 snapshot=final_snapshot,

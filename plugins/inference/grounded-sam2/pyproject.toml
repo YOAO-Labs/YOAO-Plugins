@@ -5,11 +5,10 @@ description = "Grounded-SAM-2 inference plugin for YOAO"
 license = { file = "LICENSE" }
 requires-python = ">=3.10,<3.11"
 dependencies = [
-    "yoao-backend-runtime==0.1.0",
+    "yoao-plugin-sdk==0.1.0",
     "yoao-lifecycle-contract==0.1.0",
     "yoao-protocol-v2==0.2.0",
     "yoao-task-contract==0.1.0",
-    "yoao-mask-utils==0.1.0",
     "torch==2.3.1",
     "torchvision==0.18.1",
     "fastapi>=0.110",
@@ -46,7 +45,7 @@ requires = ["setuptools==70.3.0", "wheel==0.45.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["main", "predictor", "schemas", "embedding_cache", "observability", "model_pool", "video_predictor", "video_pool", "pool_domain", "gpu_lifecycle"]
+py-modules = ["main", "predictor", "schemas", "embedding_cache", "observability", "model_pool", "video_predictor", "video_pool", "pool_domain"]
 packages = ["scripts", "grounded_sam2_plugin"]
 
 [tool.setuptools.package-data]
@@ -58,8 +57,7 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 
 [tool.uv.sources]
-yoao-backend-runtime = { path = "../../../.artifacts/python/first-party/yoao_backend_runtime-0.1.0-py3-none-any.whl" }
-yoao-mask-utils = { path = "../../../.artifacts/python/first-party/yoao_mask_utils-0.1.0-py3-none-any.whl" }
+yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
 yoao-lifecycle-contract = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
 yoao-protocol-v2 = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }
 yoao-task-contract = { path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" }

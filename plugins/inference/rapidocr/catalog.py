@@ -276,7 +276,7 @@ def _e2e_params() -> dict:
     }
 
 
-def _det_entry() -> dict:
+def _det_entry(device: str | None = None) -> dict:
     return {
         "id": DET_MODEL_ID,
         "display_name": "RapidOCR · 文本检测（原子）",
@@ -292,11 +292,11 @@ def _det_entry() -> dict:
         "supported_variants": [_version_axis(_DET_COMBOS), _size_axis(_DET_COMBOS)],
         "variant_combinations": [list(c) for c in _DET_COMBOS],
         "default_variants": {"version": "v5", "size": "mobile"},
-        "resource_profile": {"device": _device(), "batchable": True},
+        "resource_profile": {"device": device or _device(), "batchable": True},
     }
 
 
-def _rec_entry() -> dict:
+def _rec_entry(device: str | None = None) -> dict:
     return {
         "id": REC_MODEL_ID,
         "display_name": "RapidOCR · 文本识别（原子）",
@@ -318,11 +318,11 @@ def _rec_entry() -> dict:
         ],
         "variant_combinations": [list(c) for c in _REC_COMBOS],
         "default_variants": {"version": "v5", "size": "mobile", "lang": "universal"},
-        "resource_profile": {"device": _device(), "batchable": True},
+        "resource_profile": {"device": device or _device(), "batchable": True},
     }
 
 
-def _e2e_entry() -> dict:
+def _e2e_entry(device: str | None = None) -> dict:
     return {
         "id": E2E_MODEL_ID,
         "display_name": "RapidOCR · 端到端 OCR",
@@ -344,13 +344,14 @@ def _e2e_entry() -> dict:
         ],
         "variant_combinations": [list(c) for c in _REC_COMBOS],
         "default_variants": {"version": "v5", "size": "mobile", "lang": "universal"},
-        "resource_profile": {"device": _device(), "batchable": True},
+        "resource_profile": {"device": device or _device(), "batchable": True},
     }
 
 
 def _device() -> str:
-    return os.environ.get("RAPIDOCR_DEVICE", "gpu")
+    raw = os.environ.get("RAPIDOCR_DEVICE", "gpu").strip().lower()
+    return "cpu" if raw == "cpu" else "gpu"
 
 
-def model_entries() -> list[dict]:
-    return [_det_entry(), _rec_entry(), _e2e_entry()]
+def model_entries(*, device: str | None = None) -> list[dict]:
+    return [_det_entry(device), _rec_entry(device), _e2e_entry(device)]

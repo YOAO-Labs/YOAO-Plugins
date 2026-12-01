@@ -363,9 +363,10 @@ def test_warmup_timeout_prevents_unload_until_real_builder_finishes(
         assert release.wait(timeout=5.0)
         return _Model()
 
-    assert main._model_pool is not None
-    main._model_pool._build_model = build  # noqa: SLF001
-    main._model_pool._build_timeout = 0.02  # noqa: SLF001
+    runtime = main.app.state.runtime
+    assert runtime.model_pool is not None
+    runtime.model_pool._build_model = build  # noqa: SLF001
+    runtime.model_pool._build_timeout = 0.02  # noqa: SLF001
     with ThreadPoolExecutor(max_workers=1) as executor:
         pending = executor.submit(
             client.post,
@@ -448,7 +449,18 @@ async def test_run_warmup_cancellation_tracks_real_builder(monkeypatch) -> None:
         return _Model()
 
     pool = ModelPool(1, build, lambda: None, build_timeout=1.0)
-    monkeypatch.setattr(main, "_model_pool", pool)
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cuda:0", strict_cuda=False),
+            model_pool=pool,
+            predictor=object(),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
 
     async def forbidden_builder_lookup(*_args):
         raise AssertionError("cancel handling must not yield before tracking builder")
@@ -488,8 +500,18 @@ async def test_run_predict_cancellation_tracks_real_builder(monkeypatch) -> None
         return _Model()
 
     pool = ModelPool(1, build, lambda: None, build_timeout=1.0)
-    monkeypatch.setattr(main, "_model_pool", pool)
-    monkeypatch.setattr(main, "_predictor", YoloPredictor(pool))
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cuda:0", strict_cuda=False),
+            model_pool=pool,
+            predictor=YoloPredictor(pool),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
 
     async def forbidden_builder_lookup(*_args):
         raise AssertionError("cancel handling must not yield before tracking builder")

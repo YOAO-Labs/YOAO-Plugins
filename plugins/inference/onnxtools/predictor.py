@@ -13,7 +13,6 @@ xyxy，这里 / image(W, H) × 100。
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Mapping, Sequence
 from functools import partial
@@ -21,7 +20,7 @@ from typing import Any
 
 import cv2
 import numpy as np
-from yoao_backend_runtime import fetch_image
+from yoao_plugin_sdk.inference.runtime import fetch_image, run_blocking_until_complete
 
 from handle_pool import HANDLE_SESSION_COUNTS
 
@@ -44,7 +43,7 @@ def load_image_bgr(file_path: str, *, http_timeout: float = 10.0) -> np.ndarray:
     """加载图像为 BGR ndarray（VehicleAttributePipeline 期望 cv2 BGR 输入）。
 
     下载/解码（``data:`` base64 / ``http(s)://`` presigned URL / 本地绝对路径）复用共享
-    :func:`yoao_backend_runtime.fetch_image`（出 RGB ``PIL.Image``）, 再转 cv2 BGR。
+    :func:`yoao_plugin_sdk.inference.runtime.fetch_image`（出 RGB ``PIL.Image``）, 再转 cv2 BGR。
 
     Args:
         file_path: 图像来源。
@@ -197,26 +196,6 @@ def inspect_handle_providers(name: str, handle: Any) -> list[list[str]] | None:
     return [_session_provider_chain(session) or [] for session in sessions]
 
 
-async def _run_blocking_until_complete(call: Any) -> Any:
-    """Keep a borrower active until the real executor future has finished."""
-
-    future = asyncio.get_running_loop().run_in_executor(None, call)
-    cancelled = False
-    while True:
-        try:
-            result = await asyncio.shield(future)
-        except asyncio.CancelledError:
-            cancelled = True
-            continue
-        except BaseException:
-            if cancelled:
-                raise asyncio.CancelledError() from None
-            raise
-        if cancelled:
-            raise asyncio.CancelledError
-        return result
-
-
 class VehicleAttributePredictor:
     """Run every ONNXTools handle access under a pool borrower and use lock."""
 
@@ -230,15 +209,15 @@ class VehicleAttributePredictor:
     ) -> tuple[list[dict[str, Any]], bool, int | None, int]:
         async with self._pool.borrow(handle_name) as lease:
             if handle_name == "va":
-                items, inference_ms = await _run_blocking_until_complete(
+                items, inference_ms = await run_blocking_until_complete(
                     partial(self._classify_sync, lease.handle, file_path)
                 )
             elif handle_name == "detector":
-                items, inference_ms = await _run_blocking_until_complete(
+                items, inference_ms = await run_blocking_until_complete(
                     partial(self._detect_sync, lease.handle, file_path)
                 )
             else:
-                items, inference_ms = await _run_blocking_until_complete(
+                items, inference_ms = await run_blocking_until_complete(
                     partial(self._pipeline_sync, lease.handle, file_path)
                 )
             return (

@@ -45,7 +45,12 @@ def _install_ort(monkeypatch, *, available, actual=None, error=None):
 
 
 def _reset_probe(monkeypatch) -> None:
-    monkeypatch.setattr(backend_main, "_provider_preference", None)
+    monkeypatch.setattr(
+        backend_main.app.state,
+        "runtime",
+        backend_main.AppRuntime(state=backend_main.AppState.STARTING),
+        raising=False,
+    )
 
 
 def test_probe_uses_cpu_when_cuda_is_not_listed(monkeypatch):
@@ -88,14 +93,14 @@ def test_probe_keeps_cuda_preference_only_after_cuda_session(monkeypatch):
 
 
 def test_missing_model_keeps_preference_without_claiming_effective(monkeypatch):
+    from fastapi import Response
+
     _reset_probe(monkeypatch)
     monkeypatch.setattr(backend_main.os.path, "exists", lambda _path: False)
     calls = _install_ort(
         monkeypatch,
         available=["CUDAExecutionProvider", "CPUExecutionProvider"],
     )
-    monkeypatch.setattr(backend_main, "_handle_pool", None)
-    monkeypatch.setattr(backend_main, "_gpu_lifecycle", None)
     monkeypatch.setattr(
         backend_main,
         "_available_providers",
@@ -104,11 +109,29 @@ def test_missing_model_keeps_preference_without_claiming_effective(monkeypatch):
 
     assert backend_main._probe_providers()[0] == "CUDAExecutionProvider"
     assert calls == []
-    assert asyncio.run(backend_main.health())["compute"] == {
+    # Missing weights must not latch optimistic CUDA preference.
+    assert backend_main.app.state.runtime.provider_preference is None
+    resp = Response()
+    health_payload = asyncio.run(backend_main.health(resp))
+    assert resp.status_code == 503
+    assert health_payload["ready"] is False
+    assert health_payload["ok"] is False
+    assert health_payload["compute"] == {
         "configured_device": "cuda",
         "effective_provider": None,
         "cpu_fallback_supported": True,
     }
+
+    # Once weights appear on disk, a subsequent probe runs and latches real CPU fallback.
+    monkeypatch.setattr(backend_main.os.path, "exists", lambda _path: True)
+    probe_calls = _install_ort(
+        monkeypatch,
+        available=["CUDAExecutionProvider", "CPUExecutionProvider"],
+        actual=["CPUExecutionProvider"],
+    )
+    assert backend_main._probe_providers() == ["CPUExecutionProvider"]
+    assert len(probe_calls) == 1
+    assert backend_main.app.state.runtime.provider_preference == ["CPUExecutionProvider"]
 
 
 def test_composite_routes_cpu_preference_to_both_business_sessions(monkeypatch):
@@ -204,17 +227,17 @@ async def test_plugin_profile_reports_factory_topology_and_enforces_device(
 
     registry = "bf7fcc5e-3be5-4ab0-a1d8-d009b4b2baaa"
     gpu_uuid = "GPU-78f02e07-08db-42cc-8758-68942a54443f"
-    monkeypatch.setenv("AAP_PLUGIN_TOKEN_FILE", str(tmp_path / "token"))
-    monkeypatch.setenv("AAP_PLUGIN_REGISTRY_ID", registry)
-    monkeypatch.setenv("AAP_ROUTE_REGISTRY_ID", registry)
-    monkeypatch.setenv("AAP_PLUGIN_DEVICE", device)
-    monkeypatch.setenv("AAP_PLUGIN_ID", "test")
-    monkeypatch.setenv("AAP_PLUGIN_VERSION", "test")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(tmp_path / "token"))
+    monkeypatch.setenv("YOAO_PLUGIN_REGISTRY_ID", registry)
+    monkeypatch.setenv("ROUTE_REGISTRY_ID", registry)
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", device)
+    monkeypatch.setenv("YOAO_PLUGIN_ID", "test")
+    monkeypatch.setenv("YOAO_PLUGIN_VERSION", "test")
     monkeypatch.setenv("NVIDIA_VISIBLE_DEVICES", "none")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
-    monkeypatch.delenv("AAP_PLUGIN_GPU_RESOURCE_ID", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_GPU_UUID", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_FILE", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_GPU_RESOURCE_ID", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_GPU_UUID", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_QUALIFICATION_FILE", raising=False)
     monkeypatch.setattr(backend_main, "MANAGED_LIFECYCLE_VERIFIED", True)
 
     def unexpected_probe(*_args, **_kwargs):
@@ -237,22 +260,12 @@ async def test_plugin_profile_reports_factory_topology_and_enforces_device(
         "_make_detector",
         lambda: SimpleNamespace(_onnx_session=_FakeSession(["CPUExecutionProvider"])),
     )
-    for name in (
-        "_handle_pool",
-        "_predictor",
-        "_gpu_lifecycle",
-        "_idle_task",
-        "_provider_preference",
-    ):
-        monkeypatch.setattr(backend_main, name, getattr(backend_main, name))
-    for name in (
-        "plugin_mode",
-        "strict_cuda",
-        "gpu_facts",
-        "runtime_versions",
-        "lifecycle_verified",
-    ):
-        monkeypatch.setattr(backend_main.app.state, name, None, raising=False)
+    monkeypatch.setattr(
+        backend_main.app.state,
+        "runtime",
+        backend_main.AppRuntime(state=backend_main.AppState.STARTING),
+        raising=False,
+    )
 
     if device == "cuda:0":
         key = Ed25519PrivateKey.generate()
@@ -260,9 +273,9 @@ async def test_plugin_profile_reports_factory_topology_and_enforces_device(
         keyring.write_text(
             '{"test": "' + encode_ed25519_public_key(key.public_key()) + '"}'
         )
-        monkeypatch.setenv("AAP_PLUGIN_GPU_KEYRING_FILE", str(keyring))
-        monkeypatch.setenv("AAP_PLUGIN_GPU_RESOURCE_ID", "test-resource")
-        monkeypatch.setenv("AAP_PLUGIN_GPU_UUID", gpu_uuid)
+        monkeypatch.setenv("YOAO_PLUGIN_GPU_KEYRING_FILE", str(keyring))
+        monkeypatch.setenv("YOAO_PLUGIN_GPU_RESOURCE_ID", "test-resource")
+        monkeypatch.setenv("YOAO_PLUGIN_GPU_UUID", gpu_uuid)
         monkeypatch.setenv("CUDA_VERSION", "12.8.1")
         monkeypatch.setattr(
             backend_main, "observed_cuda_runtime_version", lambda: "12.8.0"
@@ -277,8 +290,10 @@ async def test_plugin_profile_reports_factory_topology_and_enforces_device(
             },
         )
 
+    from fastapi import Response
+
     async with backend_main.lifespan(backend_main.app):
-        health = await backend_main.health()
+        health = await backend_main.health(Response())
         setup = backend_main.setup()
         counts = {"pipeline": 2, "detector": 1, "va": 1}
         assert "managed_lifecycle" not in setup
@@ -290,25 +305,34 @@ async def test_plugin_profile_reports_factory_topology_and_enforces_device(
             == setup["runtime_info"]["ort_session_counts"]
             == counts
         )
+        pool = backend_main.app.state.runtime.handle_pool
         if device == "cuda:0":
             with pytest.raises(backend_main.HandleDeviceError):
-                async with backend_main._handle_pool.borrow("detector"):
+                async with pool.borrow("detector"):
                     pytest.fail("CPU session must not be published in a CUDA plugin")
-            assert (await backend_main._handle_pool.snapshot())["current_size"] == 0
+            assert (await pool.snapshot())["current_size"] == 0
         else:
-            async with backend_main._handle_pool.borrow("detector"):
+            async with pool.borrow("detector"):
                 pass
-            assert (await backend_main.health())["compute"]["effective_device"] == "cpu"
+            assert (await backend_main.health(Response()))["compute"]["effective_device"] == "cpu"
+
+    # After lifespan exit, /health must return HTTP 503 with ready=False and ok=False.
+    stopped_response = Response()
+    stopped_health = await backend_main.health(stopped_response)
+    assert stopped_response.status_code == 503
+    assert stopped_health["ready"] is False
+    assert stopped_health["ok"] is False
+    assert stopped_health["runtime_state"] == "stopped"
 
 
 @pytest.mark.asyncio
 async def test_cuda_plugin_fails_closed_when_ort_has_no_cuda_provider(monkeypatch):
-    monkeypatch.setenv("AAP_PLUGIN_TOKEN_FILE", "/test/token")
-    monkeypatch.setenv("AAP_PLUGIN_REGISTRY_ID", "registry")
-    monkeypatch.setenv("AAP_ROUTE_REGISTRY_ID", "registry")
-    monkeypatch.setenv("AAP_PLUGIN_DEVICE", "cuda:0")
-    monkeypatch.setenv("AAP_PLUGIN_GPU_RESOURCE_ID", "resource")
-    monkeypatch.setenv("AAP_PLUGIN_GPU_UUID", "GPU-test")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", "/test/token")
+    monkeypatch.setenv("YOAO_PLUGIN_REGISTRY_ID", "registry")
+    monkeypatch.setenv("ROUTE_REGISTRY_ID", "registry")
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
+    monkeypatch.setenv("YOAO_PLUGIN_GPU_RESOURCE_ID", "resource")
+    monkeypatch.setenv("YOAO_PLUGIN_GPU_UUID", "GPU-test")
     monkeypatch.setenv("NVIDIA_VISIBLE_DEVICES", "none")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
     monkeypatch.setitem(

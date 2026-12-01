@@ -241,8 +241,18 @@ async def test_prediction_wire_retains_mask_objects_and_rejects_cross_task_recei
         current._segmentation_meta = metadata
         return items, False, None, 1
 
-    monkeypatch.setattr(main, "_model_pool", object())
-    monkeypatch.setattr(main, "_predictor", SimpleNamespace(predict_one=predict))
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cpu", strict_cuda=False),
+            model_pool=object(),
+            predictor=SimpleNamespace(predict_one=predict),
+            gpu_lifecycle=object(),
+        ),
+        raising=False,
+    )
     monkeypatch.setattr(main._managed_models, "receipt", lambda _: ref)
     request = BatchPredictRequest(
         tasks=[{"id": "owned", "file_path": "own"}], context=ctx

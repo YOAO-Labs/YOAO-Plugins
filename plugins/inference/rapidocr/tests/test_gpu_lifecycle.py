@@ -57,7 +57,7 @@ def _domain(
     evictable_verified: bool = True,
     build_engine=None,
 ):
-    from gpu_lifecycle import RapidOcrGpuLifecycle
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
     from engine_pool import EnginePool
 
     private_key = Ed25519PrivateKey.generate()
@@ -68,10 +68,13 @@ def _domain(
         strict_cleanup=free_gpu_memory or (lambda: None),
         build_timeout=1.0,
     )
-    lifecycle = RapidOcrGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={"current": private_key.public_key()},
         evictable_verified=evictable_verified,
+        pool_id="engines",
+        expected_registry_id="backend-1",
+        expected_gpu_resource_id="node-a/GPU-1",
         boot_id="boot-1",
     )
     return lifecycle, pool, private_key
@@ -130,7 +133,7 @@ async def test_cpu_terminal_drain_waits_for_borrower_and_survives_caller_cancel(
     None
 ):
     from engine_pool import EnginePool
-    from gpu_lifecycle import RapidOcrGpuLifecycle
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
 
     pool = EnginePool(
         1,
@@ -139,10 +142,11 @@ async def test_cpu_terminal_drain_waits_for_borrower_and_survives_caller_cancel(
             name: ["CPUExecutionProvider"] for name in ("det", "cls", "rec")
         },
     )
-    lifecycle = RapidOcrGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={},
         boot_id="boot-cpu",
+        pool_id="engines",
         expected_registry_id="backend-1",
         terminal_cpu_enabled=True,
     )
@@ -758,14 +762,14 @@ async def test_failed_builder_stays_active_until_owner_task_is_done(
         raise RuntimeError("build failed")
 
     lifecycle, pool, _key = _domain(build_engine=build)
-    original_commit = pool._commit_failed_build  # noqa: SLF001
+    original_commit = pool._pool._commit_failed_build  # noqa: SLF001
 
-    async def delayed_commit(key, current_task) -> None:
-        await original_commit(key, current_task)
+    async def delayed_commit(*args, **kwargs) -> None:
+        await original_commit(*args, **kwargs)
         commit_visible.set()
         await allow_commit_return.wait()
 
-    monkeypatch.setattr(pool, "_commit_failed_build", delayed_commit)
+    monkeypatch.setattr(pool._pool, "_commit_failed_build", delayed_commit)
     operation = await lifecycle.begin_workload(
         AdmissionScope.WARMUP,
         generation_header=None,
@@ -901,7 +905,7 @@ async def test_cancelled_close_still_releases_active_operation() -> None:
 
 @pytest.mark.asyncio
 async def test_cancelled_legacy_unload_owner_recovers_without_keyring() -> None:
-    from gpu_lifecycle import RapidOcrGpuLifecycle
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
     from engine_pool import EnginePool
 
     cleanup_started = threading.Event()
@@ -918,10 +922,11 @@ async def test_cancelled_legacy_unload_owner_recovers_without_keyring() -> None:
         strict_cleanup=cleanup,
         build_timeout=1.0,
     )
-    lifecycle = RapidOcrGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={},
         evictable_verified=True,
+        pool_id="engines",
         boot_id="boot-legacy",
     )
     operation = await lifecycle.begin_workload(

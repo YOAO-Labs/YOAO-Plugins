@@ -6,7 +6,7 @@ requires-python = ">=3.10"
 license = { file = "LICENSE" }
 
 dependencies = [
-    "yoao-backend-runtime==0.1.0",
+    "yoao-plugin-sdk==0.1.0",
     "yoao-lifecycle-contract",
     "yoao-protocol-v2==0.2.0",
     "yoao-task-contract==0.1.0",
@@ -36,7 +36,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["main", "predictor", "schemas", "catalog", "engine_pool", "gpu_lifecycle", "download_models", "plugin_assets", "pretrained_manifest"]
+py-modules = ["main", "predictor", "schemas", "catalog", "engine_pool", "download_models", "plugin_assets", "pretrained_manifest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,7 +46,7 @@ pythonpath = ["."]
 conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
 
 [tool.uv.sources]
-yoao-backend-runtime = { path = "../../../.artifacts/python/first-party/yoao_backend_runtime-0.1.0-py3-none-any.whl" }
+yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
 yoao-lifecycle-contract = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
 yoao-protocol-v2 = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }
 yoao-task-contract = { path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" }

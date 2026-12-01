@@ -16,20 +16,6 @@ def _stub_modules() -> None:
         "torch", MagicMock(cuda=MagicMock(is_available=MagicMock(return_value=False)))
     )
     sys.modules.setdefault("cv2", MagicMock())
-    mask_utils = ModuleType("mask_utils")
-    mask_utils.MultiPolygonRing = dict
-    mask_utils.PromptAdapterError = ValueError
-    mask_utils.encode_coco_rle = MagicMock(return_value={})
-    mask_utils.mask_prompt_to_low_res_logits = MagicMock()
-    mask_utils.mask_to_multi_polygon = MagicMock(return_value=[])
-    mask_utils.scribbles_to_point_prompts = MagicMock(return_value=([], []))
-    polygon = ModuleType("mask_utils.polygon")
-    polygon.mask_to_polygon = MagicMock(return_value=[])
-    rle = ModuleType("mask_utils.rle")
-    rle.encode_coco_rle = MagicMock(return_value={})
-    sys.modules.setdefault("mask_utils", mask_utils)
-    sys.modules.setdefault("mask_utils.polygon", polygon)
-    sys.modules.setdefault("mask_utils.rle", rle)
 
 
 def _run(coro):
@@ -96,7 +82,16 @@ class _PoolMissingWeight:
 def test_borrow_predictor_missing_weight_returns_503_retry_after(monkeypatch) -> None:
     import main
 
-    monkeypatch.setattr(main, "_pool", _PoolMissingWeight())
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cuda", strict_cuda=False),
+            pool=_PoolMissingWeight(),
+        ),
+        raising=False,
+    )
     with pytest.raises(Exception) as exc:
         _run(
             main._run_prompt(

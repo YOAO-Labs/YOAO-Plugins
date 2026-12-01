@@ -50,6 +50,8 @@ def managed_client(monkeypatch):
         {"current": encode_ed25519_public_key(private_key.public_key())}
     )
     monkeypatch.setenv("GPU_LIFECYCLE_VERIFY_KEYS_JSON", keyring)
+    monkeypatch.setenv("GPU_LIFECYCLE_REGISTRY_ID", "backend-onnx")
+    monkeypatch.setenv("GPU_LIFECYCLE_RESOURCE_ID", "node-a/GPU-1")
     monkeypatch.setenv("ONNXTOOLS_MANAGED_LIFECYCLE_VERIFIED", "1")
 
     import main
@@ -381,9 +383,10 @@ def test_warmup_timeout_keeps_active_until_real_builder_finishes(
         release.wait()
         return _Detector()
 
-    assert main._handle_pool is not None
-    main._handle_pool._factories["detector"] = build  # noqa: SLF001
-    main._handle_pool._build_timeout = 0.02  # noqa: SLF001
+    runtime = main.app.state.runtime
+    assert runtime.handle_pool is not None
+    runtime.handle_pool._factories["detector"] = build  # noqa: SLF001
+    runtime.handle_pool.build_timeout = 0.02
     with ThreadPoolExecutor(max_workers=1) as executor:
         response_future = executor.submit(
             client.post,
@@ -423,8 +426,8 @@ async def test_repeated_cancel_keeps_warmup_active_until_real_builder_finishes(
     monkeypatch,
 ) -> None:
     import main
-    from gpu_lifecycle import OnnxToolsGpuLifecycle
-    from handle_pool import HandlePool
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
+    from handle_pool import HANDLE_ORDER, HandlePool
 
     started = threading.Event()
     release = threading.Event()
@@ -443,13 +446,19 @@ async def test_repeated_cancel_keeps_warmup_active_until_real_builder_finishes(
         main.inspect_handle_providers,
         build_timeout=1.0,
     )
-    lifecycle = OnnxToolsGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={},
+        pool_ids=HANDLE_ORDER,
         boot_id="boot-cancel",
     )
-    monkeypatch.setattr(main, "_handle_pool", pool)
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    runtime = main.AppRuntime(
+        state=main.AppState.READY,
+        handle_pool=pool,
+        predictor=main.VehicleAttributePredictor(pool),
+        gpu_lifecycle=lifecycle,
+    )
+    monkeypatch.setattr(main.app.state, "runtime", runtime)
 
     async def forbidden_builder_lookup(_name: str):
         raise AssertionError(

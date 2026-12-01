@@ -43,16 +43,19 @@ import cv2  # opencv-python-headless, 已在镜像内
 import numpy as np
 import torch
 
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     effective_device,
     free_gpu_memory,
     is_device_error,
     latch_cpu,
 )
+from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_protocol_v2 import MaskPromptPayload
-from mask_utils import decode_coco_rle
-from mask_utils.polygon import mask_to_polygon  # 与图片栈共用的 mask→polygon 矢量化
-from mask_utils.rle import encode_coco_rle
+from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
+from yoao_plugin_sdk.inference.mask_utils.polygon import (
+    mask_to_polygon,  # 与图片栈共用的 mask→polygon 矢量化
+)
+from yoao_plugin_sdk.inference.mask_utils.rle import encode_coco_rle
 
 logger = logging.getLogger("grounded-sam2-backend.video")
 
@@ -103,7 +106,15 @@ class SAM2VideoTracker:
         self.sam_variant = sam_variant
         self.max_window_frames = max_window_frames
         self.max_context_frames = max_context_frames
-        plugin_device = os.environ.get("AAP_PLUGIN_DEVICE") if os.environ.get("AAP_PLUGIN_TOKEN_FILE") else None
+        token_file = migrated_value(
+            os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
+        )
+        plugin_device = (
+            migrated_value(os.environ, "YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
+            if token_file
+            else None
+        )
+        self._strict_cuda = bool(token_file) and plugin_device == "cuda:0"
         self.device = effective_device(plugin_device or "cuda")
         if plugin_device == "cuda:0" and self.device != "cuda:0":
             raise RuntimeError("CUDA plugin cannot fall back to CPU")
@@ -121,10 +132,16 @@ class SAM2VideoTracker:
             if not is_device_error(exc):
                 raise
             self.cleanup_uncertain = True
-            if os.environ.get("AAP_PLUGIN_TOKEN_FILE") and os.environ.get("AAP_PLUGIN_DEVICE") == "cuda:0":
+            if self._strict_cuda:
+                free_gpu_memory()
+                setattr(exc, "cleanup_uncertain", True)
                 raise
             free_gpu_memory()
-            predictor = self._build_for_device("cpu")
+            try:
+                predictor = self._build_for_device("cpu")
+            except Exception as cpu_exc:  # noqa: BLE001
+                setattr(cpu_exc, "cleanup_uncertain", True)
+                raise cpu_exc from exc
             self.device = "cpu"
             latch_cpu(
                 f"GPU video predictor build failed; CPU replacement committed: {exc}"

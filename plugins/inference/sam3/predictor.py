@@ -24,7 +24,7 @@ API 形态关键点 (与 SAM 2 / grounded-sam2 完全不同):
   6. bbox 输入: 归一化 cxcywh (中心 + 宽高), 用 vendor/sam3/sam3/model/box_ops.box_xywh_to_cxcywh
      转换. 我们对外协议用归一化 xyxy, 转换在 predictor 内部完成.
 
-Mask-to-polygon simplification uses yoao-mask-utils.
+Mask-to-polygon simplification uses yoao_plugin_sdk.inference.mask_utils.
 
 Idle unload 集成: __init__ 加载到 self.device; main.py 在 idle 后 del self._predictor +
 torch.cuda.empty_cache(); 重建是再调一次 __init__.
@@ -42,7 +42,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     DeviceUnavailableError,
     free_gpu_memory,
     is_device_error,
@@ -58,7 +58,7 @@ from yoao_protocol_v2 import (
     native_mask_candidate_id,
 )
 from embedding_cache import CacheEntry, EmbeddingCache
-from mask_utils import (
+from yoao_plugin_sdk.inference.mask_utils import (
     MultiPolygonRing,
     PromptAdapterError,
     encode_coco_rle,

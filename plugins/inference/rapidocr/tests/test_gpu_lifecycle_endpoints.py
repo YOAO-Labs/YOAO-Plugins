@@ -43,6 +43,9 @@ class _Engine:
 
 
 class _Factory:
+    def __init__(self, **_kwargs) -> None:
+        pass
+
     def build(self, _resolved) -> _Engine:
         return _Engine()
 
@@ -58,6 +61,8 @@ def managed_client(monkeypatch):
         {"current": encode_ed25519_public_key(private_key.public_key())}
     )
     monkeypatch.setenv("GPU_LIFECYCLE_VERIFY_KEYS_JSON", keyring)
+    monkeypatch.setenv("GPU_LIFECYCLE_REGISTRY_ID", "backend-rapidocr")
+    monkeypatch.setenv("GPU_LIFECYCLE_RESOURCE_ID", "node-a/GPU-1")
     monkeypatch.setenv("RAPIDOCR_MANAGED_LIFECYCLE_VERIFIED", "1")
 
     import main
@@ -456,9 +461,10 @@ def test_warmup_timeout_keeps_active_until_real_builder_finishes(
         release.wait()
         return _Engine()
 
-    assert main._engine_pool is not None
-    main._engine_pool._build_engine = build  # noqa: SLF001
-    main._engine_pool._build_timeout = 0.02  # noqa: SLF001
+    runtime = main.app.state.runtime
+    assert runtime.engine_pool is not None
+    runtime.engine_pool._build_engine = build  # noqa: SLF001
+    runtime.engine_pool.build_timeout = 0.02
     with ThreadPoolExecutor(max_workers=1) as executor:
         response_future = executor.submit(
             client.post,
@@ -498,7 +504,7 @@ async def test_repeated_cancel_keeps_warmup_active_until_real_builder_finishes(
     monkeypatch,
 ) -> None:
     import main
-    from gpu_lifecycle import RapidOcrGpuLifecycle
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
     from engine_pool import EnginePool
 
     started = threading.Event()
@@ -515,13 +521,19 @@ async def test_repeated_cancel_keeps_warmup_active_until_real_builder_finishes(
         main.inspect_engine_providers,
         build_timeout=1.0,
     )
-    lifecycle = RapidOcrGpuLifecycle(
+    lifecycle = ManagedGpuLifecycle(
         pool,
         verify_keyring={},
+        pool_id="engines",
         boot_id="boot-cancel",
     )
-    monkeypatch.setattr(main, "_engine_pool", pool)
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    runtime = main.AppRuntime(
+        state=main.AppState.READY,
+        engine_pool=pool,
+        predictor=main.RapidOCRPredictor(pool),
+        gpu_lifecycle=lifecycle,
+    )
+    monkeypatch.setattr(main.app.state, "runtime", runtime, raising=False)
 
     async def forbidden_builder_lookup(_resolved):
         raise AssertionError(

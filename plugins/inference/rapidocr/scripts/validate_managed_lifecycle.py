@@ -27,7 +27,7 @@ import httpx
 import jwt
 import uvicorn
 from PIL import Image, ImageDraw
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
     exercise_lifecycle_fault_matrix,
@@ -86,10 +86,10 @@ def _workload_headers(token: Any, scope: AdmissionScope, generation: str, *, con
 def _deployment_runtime_versions(runtime: dict[str, str], gpu: dict[str, Any], *, registry_id: str, resource_id: str) -> dict[str, str]:
     return {
         **runtime,
-        "plugin_id": os.environ["AAP_PLUGIN_ID"],
-        "plugin_version": os.environ["AAP_PLUGIN_VERSION"],
-        "artifact": os.environ["AAP_PLUGIN_OCI_ARTIFACT"],
-        "asset_manifest_sha256": os.environ["AAP_PLUGIN_ASSET_MANIFEST_SHA256"],
+        "plugin_id": os.environ["YOAO_PLUGIN_ID"],
+        "plugin_version": os.environ["YOAO_PLUGIN_VERSION"],
+        "artifact": os.environ["YOAO_PLUGIN_OCI_ARTIFACT"],
+        "asset_manifest_sha256": os.environ["YOAO_PLUGIN_ASSET_MANIFEST_SHA256"],
         "registry_id": registry_id,
         "gpu_resource_id": resource_id,
         "driver_version": gpu["driver_version"],
@@ -102,8 +102,8 @@ def _deployment_identity() -> tuple[str, str, str]:
     resource = _required_env("VALIDATION_GPU_RESOURCE_ID")
     gpu_uuid = _required_env("VALIDATION_GPU_UUID")
     image_id = _required_env("VALIDATION_IMAGE_ID")
-    artifact = _required_env("AAP_PLUGIN_OCI_ARTIFACT")
-    asset_digest = _required_env("AAP_PLUGIN_ASSET_MANIFEST_SHA256")
+    artifact = _required_env("YOAO_PLUGIN_OCI_ARTIFACT")
+    asset_digest = _required_env("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     if (
         re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) is None
         or re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", artifact) is None
@@ -111,17 +111,17 @@ def _deployment_identity() -> tuple[str, str, str]:
     ):
         raise RuntimeError("qualification requires immutable image and manifest identities")
     if (
-        _required_env("AAP_PLUGIN_REGISTRY_ID") != registry
-        or _required_env("AAP_ROUTE_REGISTRY_ID") != registry
-        or _required_env("AAP_PLUGIN_GPU_RESOURCE_ID") != resource
-        or _required_env("AAP_PLUGIN_GPU_UUID") != gpu_uuid
-        or _required_env("AAP_PLUGIN_DEVICE") != "cuda:0"
-        or _required_env("AAP_PLUGIN_IMAGE_ID") != image_id
+        _required_env("YOAO_PLUGIN_REGISTRY_ID") != registry
+        or _required_env("ROUTE_REGISTRY_ID") != registry
+        or _required_env("YOAO_PLUGIN_GPU_RESOURCE_ID") != resource
+        or _required_env("YOAO_PLUGIN_GPU_UUID") != gpu_uuid
+        or _required_env("YOAO_PLUGIN_DEVICE") != "cuda:0"
+        or _required_env("YOAO_PLUGIN_IMAGE_ID") != image_id
     ):
         raise RuntimeError("qualification and plugin deployment identities differ")
-    for name in ("AAP_PLUGIN_ID", "AAP_PLUGIN_VERSION", "AAP_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_DATA_DIR"):
+    for name in ("YOAO_PLUGIN_ID", "YOAO_PLUGIN_VERSION", "YOAO_PLUGIN_TOKEN_FILE", "YOAO_PLUGIN_DATA_DIR"):
         _required_env(name)
-    if os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE") or os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256"):
+    if os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE") or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256"):
         raise RuntimeError("qualification cannot reuse an existing report")
     return registry, resource, gpu_uuid
 
@@ -140,7 +140,7 @@ async def _http_client(app: Any):
                 await task
                 raise RuntimeError("qualification HTTP server exited before startup")
             await asyncio.sleep(0.01)
-        bearer = Path(os.environ["AAP_PLUGIN_TOKEN_FILE"]).read_text().strip()
+        bearer = Path(os.environ["YOAO_PLUGIN_TOKEN_FILE"]).read_text().strip()
         async with httpx.AsyncClient(
             headers={"Authorization": f"Bearer {bearer}"},
             base_url=f"http://127.0.0.1:{sock.getsockname()[1]}",
@@ -402,7 +402,7 @@ async def _run() -> dict[str, Any]:
     route_file = private_path / "route-token"
     route_file.write_text(route_secret)
     route_file.chmod(0o600)
-    os.environ["AAP_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
+    os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
     os.environ.pop("ROUTE_CONTROL_TOKEN", None)
     os.environ["ROUTE_CONTROL_TOKEN_FILE"] = str(route_file)
     os.environ["RAPIDOCR_BUILD_TIMEOUT"] = "300"
@@ -412,7 +412,7 @@ async def _run() -> dict[str, Any]:
     app_root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(app_root))
     import catalog  # noqa: PLC0415
-    model_dir = Path(os.environ["AAP_PLUGIN_DATA_DIR"]) / "models"
+    model_dir = Path(os.environ["YOAO_PLUGIN_DATA_DIR"]) / "models"
     relative_paths = sorted({
         str(Path(path).relative_to(catalog.MODELS_DIR))
         for model_id, variants in POOL_TARGETS
@@ -424,7 +424,7 @@ async def _run() -> dict[str, Any]:
     })
     approved_weights = _approved_weights(model_dir=model_dir, relative_paths=relative_paths, approval_ref=model_approval_ref)
     from plugin_assets import verify_assets  # noqa: PLC0415
-    installed_weights = verify_assets(Path(os.environ["AAP_PLUGIN_DATA_DIR"]), os.environ["AAP_PLUGIN_ASSET_MANIFEST_SHA256"])
+    installed_weights = verify_assets(Path(os.environ["YOAO_PLUGIN_DATA_DIR"]), os.environ["YOAO_PLUGIN_ASSET_MANIFEST_SHA256"])
     if {(item["sha256"], item["size_bytes"]) for item in installed_weights} != {(item["sha256"], item["size_bytes"]) for item in approved_weights}:
         raise RuntimeError("installed assets do not match the exact approved qualifier weights")
     import main  # noqa: PLC0415
@@ -452,7 +452,7 @@ async def _run() -> dict[str, Any]:
         claims = AdmissionTokenClaims(
             backend_registry_id=registry_id,
             gpu_resource_id=resource_id,
-            boot_id=main._gpu_lifecycle.boot_id,  # type: ignore[union-attr] # noqa: SLF001
+            boot_id=main.app.state.runtime.gpu_lifecycle.boot_id,  # type: ignore[union-attr]
             generation=generation,
             control_epoch=control_epoch,
             scope=scope,
@@ -481,17 +481,19 @@ async def _run() -> dict[str, Any]:
 
     try:
         async with main.lifespan(main.app):
-            assert main._gpu_lifecycle is not None  # noqa: SLF001
-            assert main._engine_pool is not None  # noqa: SLF001
+            runtime = main.app.state.runtime
+            assert runtime.gpu_lifecycle is not None
+            assert runtime.engine_pool is not None
             # Qualification-only authority: production startup remains unverified
             # until this exact deployment has passed and its evidence is approved.
-            main._gpu_lifecycle = main.RapidOcrGpuLifecycle(
-                main._engine_pool,
+            runtime.gpu_lifecycle = main.ManagedGpuLifecycle(
+                runtime.engine_pool,
                 verify_keyring=main.load_verify_keyring(keyring_file.read_text()),
                 evictable_verified=True,
+                pool_id="engines",
                 **main.plugin_lifecycle_options(),
             )
-            main._plugin_managed_lifecycle_verified = True
+            runtime.lifecycle_verified = True
             async with _http_client(main.app) as client:
                 await _bind_operator_routes(client, registry_id=registry_id, route_secret=route_secret)
                 await checked_post(
@@ -666,7 +668,7 @@ async def _run() -> dict[str, Any]:
                 contract_checks.update(
                     await exercise_lifecycle_fault_matrix(
                         client=client,
-                        lifecycle=main._gpu_lifecycle,  # noqa: SLF001
+                        lifecycle=runtime.gpu_lifecycle,
                         token=token,
                         workload_scope=AdmissionScope.WARMUP,
                         drain_scope=AdmissionScope.DRAIN,

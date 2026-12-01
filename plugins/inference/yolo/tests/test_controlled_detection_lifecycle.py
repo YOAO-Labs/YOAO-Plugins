@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import httpx
 import numpy as np
 import pytest
-from yoao_backend_runtime import exercise_lifecycle_fault_matrix
-from yoao_backend_runtime.backend_auth import backend_auth_headers
+from yoao_plugin_sdk.inference.runtime import exercise_lifecycle_fault_matrix
+from yoao_plugin_sdk.inference.runtime.backend_auth import backend_auth_headers
 from yoao_protocol_v2.lifecycle import (
     AdmissionScope,
     AdmissionTokenClaims,
@@ -378,7 +378,7 @@ async def test_real_managed_routes_and_fault_matrix_keep_exact_detection_identit
     # immutable installation, request parsing, pool ownership, and fault routes
     # run their production code; this remains a CPU tool contract test.
     import main
-    from yoao_backend_runtime.gpu_lifecycle import ManagedGpuLifecycle
+    from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
     from model_pool import ModelPool
     from predictor import model_key_for_context
 
@@ -406,9 +406,20 @@ async def test_real_managed_routes_and_fault_matrix_keep_exact_detection_identit
     monkeypatch.setattr(
         main, "_managed_models", ManagedModelStore(tmp_path / "managed")
     )
-    monkeypatch.setattr(main, "_model_pool", pool)
-    monkeypatch.setattr(main, "_predictor", Predictor())
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(
+                configured_device="cuda:0", strict_cuda=False
+            ),
+            model_pool=pool,
+            predictor=Predictor(),
+            gpu_lifecycle=lifecycle,
+        ),
+        raising=False,
+    )
 
     def token(scope, *, generation=None, jti=None, operation="validation"):
         control = scope in {

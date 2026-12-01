@@ -1446,39 +1446,6 @@ wheels = [
 ]
 
 [[package]]
-name = "yoao-backend-runtime"
-version = "0.1.0"
-source = { path = "../../../.artifacts/python/first-party/yoao_backend_runtime-0.1.0-py3-none-any.whl" }
-dependencies = [
-    { name = "cryptography" },
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "pillow" },
-    { name = "yoao-lifecycle-contract" },
-    { name = "yoao-protocol-v2" },
-]
-wheels = [
-    { filename = "yoao_backend_runtime-0.1.0-py3-none-any.whl", hash = "sha256:96b10ea815c56eec1fe5fa747101226a283ea06781ca6649f92ac54c72d439f2" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cryptography", specifier = ">=43.0.0" },
-    { name = "fastapi", specifier = ">=0.110" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "pillow", specifier = ">=10.0" },
-    { name = "pyjwt", marker = "extra == 'qualification'", specifier = ">=2.8,<3" },
-    { name = "pyjwt", marker = "extra == 'test'", specifier = ">=2.8,<3" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0" },
-    { name = "pytest-asyncio", marker = "extra == 'test'", specifier = ">=0.24" },
-    { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
-    { name = "uvicorn", marker = "extra == 'test'", specifier = ">=0.29" },
-    { name = "yoao-lifecycle-contract" },
-    { name = "yoao-protocol-v2" },
-]
-provides-extras = ["qualification", "test"]
-
-[[package]]
 name = "yoao-grounded-sam2-plugin"
 version = "0.10.1"
 source = { editable = "." }
@@ -1509,9 +1476,8 @@ dependencies = [
     { name = "transformers" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "yapf" },
-    { name = "yoao-backend-runtime" },
     { name = "yoao-lifecycle-contract" },
-    { name = "yoao-mask-utils" },
+    { name = "yoao-plugin-sdk" },
     { name = "yoao-protocol-v2" },
     { name = "yoao-task-contract" },
 ]
@@ -1552,9 +1518,8 @@ requires-dist = [
     { name = "transformers", specifier = ">=4.40,<5" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27" },
     { name = "yapf" },
-    { name = "yoao-backend-runtime", path = "../../../.artifacts/python/first-party/yoao_backend_runtime-0.1.0-py3-none-any.whl" },
     { name = "yoao-lifecycle-contract", path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" },
-    { name = "yoao-mask-utils", path = "../../../.artifacts/python/first-party/yoao_mask_utils-0.1.0-py3-none-any.whl" },
+    { name = "yoao-plugin-sdk", path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" },
     { name = "yoao-protocol-v2", path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" },
     { name = "yoao-task-contract", path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" },
 ]
@@ -1569,26 +1534,43 @@ wheels = [
 ]
 
 [[package]]
-name = "yoao-mask-utils"
+name = "yoao-plugin-sdk"
 version = "0.1.0"
-source = { path = "../../../.artifacts/python/first-party/yoao_mask_utils-0.1.0-py3-none-any.whl" }
+source = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
 dependencies = [
-    { name = "numpy" },
-    { name = "opencv-python-headless" },
-    { name = "shapely" },
+    { name = "pydantic" },
 ]
 wheels = [
-    { filename = "yoao_mask_utils-0.1.0-py3-none-any.whl", hash = "sha256:a424d1f5ddc9287de93c27352eb4807b3d5cc1407800263c64282b1f42f8ee93" },
+    { filename = "yoao_plugin_sdk-0.1.0-py3-none-any.whl", hash = "sha256:dc358e5af3d5bec7c77f144af8e30b31557337a3e26e1ac421ee3a237b7fb551" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "numpy", specifier = ">=1.24" },
-    { name = "opencv-python-headless", specifier = ">=4.8" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0" },
-    { name = "shapely", specifier = ">=2.0" },
+    { name = "build", marker = "extra == 'dev'", specifier = ">=1.2,<2" },
+    { name = "cryptography", marker = "extra == 'inference'", specifier = ">=43.0.0" },
+    { name = "cryptography", marker = "extra == 'inference-runtime'", specifier = ">=43.0.0" },
+    { name = "fastapi", marker = "extra == 'inference'", specifier = ">=0.115" },
+    { name = "fastapi", marker = "extra == 'inference-runtime'", specifier = ">=0.110" },
+    { name = "httpx", marker = "extra == 'inference'", specifier = ">=0.27" },
+    { name = "httpx", marker = "extra == 'inference-runtime'", specifier = ">=0.27" },
+    { name = "httpx", marker = "extra == 'notification'", specifier = ">=0.27" },
+    { name = "numpy", marker = "extra == 'mask'", specifier = ">=1.24" },
+    { name = "opencv-python-headless", marker = "extra == 'mask'", specifier = ">=4.8" },
+    { name = "pillow", marker = "extra == 'inference'", specifier = ">=10.0" },
+    { name = "pillow", marker = "extra == 'inference-runtime'", specifier = ">=10.0" },
+    { name = "pydantic", specifier = ">=2.5" },
+    { name = "pyjwt", marker = "extra == 'dev'", specifier = ">=2.8,<3" },
+    { name = "pyjwt", marker = "extra == 'qualification'", specifier = ">=2.8,<3" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
+    { name = "shapely", marker = "extra == 'mask'", specifier = ">=2.0" },
+    { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
+    { name = "uvicorn", marker = "extra == 'inference'", specifier = ">=0.30" },
+    { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'" },
 ]
-provides-extras = ["test"]
+provides-extras = ["inference-runtime", "inference", "mask", "qualification", "notification", "format", "trainer", "dev"]
 
 [[package]]
 name = "yoao-protocol-v2"

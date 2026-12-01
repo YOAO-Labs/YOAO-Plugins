@@ -25,26 +25,36 @@ def _load_main():
         MagicMock(cuda=MagicMock(is_available=MagicMock(return_value=False))),
     )
     sys.modules.setdefault("cv2", MagicMock())
-    if "mask_utils" not in sys.modules:
-        mask_utils = ModuleType("mask_utils")
-        mask_utils.MultiPolygonRing = dict
-        mask_utils.PromptAdapterError = ValueError
-        mask_utils.decode_coco_rle = MagicMock(return_value=[])
-        mask_utils.encode_coco_rle = MagicMock(return_value={})
-        mask_utils.mask_prompt_to_low_res_logits = MagicMock()
-        mask_utils.mask_to_multi_polygon = MagicMock(return_value=[])
-        mask_utils.mask_to_preview_polygon = MagicMock(return_value=[])
-        mask_utils.scribbles_to_point_prompts = MagicMock(return_value=([], []))
-        polygon = ModuleType("mask_utils.polygon")
-        polygon.mask_to_polygon = MagicMock(return_value=[])
-        rle = ModuleType("mask_utils.rle")
-        rle.encode_coco_rle = MagicMock(return_value={})
-        sys.modules["mask_utils"] = mask_utils
-        sys.modules["mask_utils.polygon"] = polygon
-        sys.modules["mask_utils.rle"] = rle
     import main
 
     return main
+
+
+def _mount_runtime(
+    main,
+    monkeypatch,
+    *,
+    lifecycle=None,
+    image_pool=None,
+    multiplex_pool=None,
+    pvs_pool=None,
+    pvs_sessions=None,
+    state=None,
+):
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=state or main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cuda:0"),
+            image_pool=image_pool if image_pool is not None else _Pool(),
+            multiplex_pool=multiplex_pool if multiplex_pool is not None else _Pool(),
+            pvs_pool=pvs_pool if pvs_pool is not None else _Pool(),
+            pvs_sessions=pvs_sessions,
+            gpu_lifecycle=lifecycle if lifecycle is not None else _Lifecycle(),
+        ),
+        raising=False,
+    )
 
 
 class _Operation:
@@ -63,6 +73,7 @@ class _Operation:
 class _Lifecycle:
     def __init__(self, *, deny: bool = False) -> None:
         self.deny = deny
+        self._allow_legacy_workloads = True
         self.events: list[str] = []
 
     async def begin_workload(self, scope, **_headers):
@@ -78,6 +89,29 @@ class _Lifecycle:
             "loaded": False,
             "video_loaded": False,
         }
+
+    async def snapshot_and_residency(self):
+        from types import SimpleNamespace
+
+        empty = {
+            "cap": 1,
+            "current_size": 0,
+            "loaded_keys": [],
+            "last_evict": None,
+            "device": None,
+            "active_sessions": 0,
+        }
+        return (
+            {
+                "current_size": 0,
+                "pools": {
+                    "image": empty,
+                    "multiplex_video": empty,
+                    "pvs_video": empty,
+                },
+            },
+            SimpleNamespace(model_dump=lambda mode="json": {}),
+        )
 
 
 class _Pool:
@@ -102,7 +136,9 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def test_health_echoes_only_exact_gpu_challenge() -> None:
+def test_health_echoes_only_exact_gpu_challenge(monkeypatch) -> None:
+    main = _load_main()
+    _mount_runtime(main, monkeypatch)
     challenge = "ab" * 32
     response = _run(
         _request(
@@ -133,7 +169,7 @@ def test_health_echoes_only_exact_gpu_challenge() -> None:
 def test_typed_warmup_admits_before_malformed_json(monkeypatch) -> None:
     main = _load_main()
     lifecycle = _Lifecycle()
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
     response = _run(
         _request(
             "POST",
@@ -149,7 +185,7 @@ def test_typed_warmup_admits_before_malformed_json(monkeypatch) -> None:
 def test_admission_denial_wins_over_invalid_body(monkeypatch) -> None:
     main = _load_main()
     lifecycle = _Lifecycle(deny=True)
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
     response = _run(
         _request(
             "POST",
@@ -168,7 +204,7 @@ def test_legacy_wire_rejects_partial_duplicate_and_bodyless_managed_headers(
 ) -> None:
     main = _load_main()
     lifecycle = _Lifecycle()
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
     workload_headers = [
         [(GPU_GENERATION_HEADER, "1")],
         [(GPU_ADMISSION_TOKEN_HEADER, "signed-token")],
@@ -206,7 +242,7 @@ def test_legacy_wire_rejects_partial_duplicate_and_bodyless_managed_headers(
 def test_predict_keeps_legacy_malformed_json_400(monkeypatch) -> None:
     main = _load_main()
     lifecycle = _Lifecycle()
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
     response = _run(
         _request(
             "POST",
@@ -222,7 +258,7 @@ def test_predict_keeps_legacy_malformed_json_400(monkeypatch) -> None:
 def test_predict_rejects_oversized_body_before_gpu_admission(monkeypatch) -> None:
     main = _load_main()
     lifecycle = _Lifecycle()
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
 
     response = _run(
         _request(
@@ -243,8 +279,7 @@ def test_predict_rejects_oversized_body_before_gpu_admission(monkeypatch) -> Non
 def test_reload_success_wire_is_unchanged(monkeypatch) -> None:
     main = _load_main()
     lifecycle = _Lifecycle()
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
-    monkeypatch.setattr(main, "_image_pool", _Pool())
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
     response = _run(_request("POST", "/reload"))
     assert response.status_code == 200
     assert response.json() == {"ok": True, "loaded": True, "reloaded": True}
@@ -254,7 +289,7 @@ def test_reload_success_wire_is_unchanged(monkeypatch) -> None:
 def test_bodyless_unload_keeps_full_pool_legacy_wire(monkeypatch) -> None:
     main = _load_main()
     lifecycle = _Lifecycle()
-    monkeypatch.setattr(main, "_gpu_lifecycle", lifecycle)
+    _mount_runtime(main, monkeypatch, lifecycle=lifecycle)
     response = _run(_request("POST", "/unload"))
     assert response.status_code == 200
     assert response.json() == {
@@ -269,7 +304,7 @@ def test_cancelled_image_inference_holds_lease_until_thread_finishes(
     monkeypatch,
 ) -> None:
     main = _load_main()
-    from yoao_backend_runtime import BuildArtifact, ManagedLruPool, ManagedPoolBusyError
+    from yoao_plugin_sdk.inference.runtime import BuildArtifact, ManagedLruPool, ManagedPoolBusyError
 
     started = threading.Event()
     release = threading.Event()
@@ -290,7 +325,7 @@ def test_cancelled_image_inference_holds_lease_until_thread_finishes(
             str,
             lambda: None,
         )
-        monkeypatch.setattr(main, "_image_pool", pool)
+        _mount_runtime(main, monkeypatch, image_pool=pool)
         monkeypatch.setattr(main, "fetch_image", lambda *_args, **_kwargs: object())
         main._cache.clear()
         operation = _Operation([])
@@ -324,7 +359,7 @@ def test_cancelled_video_keeps_source_and_borrower_until_thread_finishes(
     kind: str,
 ) -> None:
     main = _load_main()
-    from yoao_backend_runtime import BuildArtifact, ManagedLruPool, ManagedPoolBusyError
+    from yoao_plugin_sdk.inference.runtime import BuildArtifact, ManagedLruPool, ManagedPoolBusyError
 
     started = threading.Event()
     release = threading.Event()
@@ -353,7 +388,7 @@ def test_cancelled_video_keeps_source_and_borrower_until_thread_finishes(
         monkeypatch.setattr(main, "_video_local_path", lambda _path: str(local_path))
         operation = _Operation([])
         if kind == "multiplex":
-            monkeypatch.setattr(main, "_multiplex_pool", pool)
+            _mount_runtime(main, monkeypatch, multiplex_pool=pool)
             target = main._run_video_tracker
             ctx = {
                 "from_frame": 0,
@@ -361,7 +396,7 @@ def test_cancelled_video_keeps_source_and_borrower_until_thread_finishes(
                 "text": "car",
             }
         else:
-            monkeypatch.setattr(main, "_pvs_pool", pool)
+            _mount_runtime(main, monkeypatch, pvs_pool=pool)
             target = main._run_pvs_video_tracker
             ctx = {
                 "from_frame": 0,
@@ -411,7 +446,7 @@ def test_deployment_gate_controls_declaration_and_rejects_invalid_value(
 
 @pytest.mark.parametrize("evict", [False, True])
 def test_pvs_session_windows_release_borrow_and_retire_state(monkeypatch, evict):
-    from yoao_backend_runtime import BuildArtifact, ManagedLruPool, TrackerSessionManager
+    from yoao_plugin_sdk.inference.runtime import BuildArtifact, ManagedLruPool, TrackerSessionManager
     from fastapi import HTTPException
 
     main = _load_main()
@@ -441,8 +476,7 @@ def test_pvs_session_windows_release_borrow_and_retire_state(monkeypatch, evict)
     async def scenario():
         pool = ManagedLruPool(1, lambda _key: BuildArtifact(Tracker()), str, lambda: None)
         sessions = TrackerSessionManager(ttl_seconds=300)
-        monkeypatch.setattr(main, "_pvs_pool", pool)
-        monkeypatch.setattr(main, "_pvs_sessions", sessions)
+        _mount_runtime(main, monkeypatch, pvs_pool=pool, pvs_sessions=sessions)
         monkeypatch.setattr(main, "_video_local_path", lambda path: path)
         control = {"action": "start", "job_id": "job", "direction": "forward",
                    "span_start_frame": 0, "span_end_frame": 9}
@@ -479,3 +513,64 @@ def test_pvs_session_windows_release_borrow_and_retire_state(monkeypatch, evict)
         await pool.shutdown()
 
     _run(scenario())
+
+
+def test_lifespan_health_503_after_shutdown_and_independent_session_ttl(monkeypatch) -> None:
+    from fastapi.responses import Response
+
+    main = _load_main()
+    monkeypatch.setattr(main, "IDLE_UNLOAD_SECONDS", 0.0)
+    monkeypatch.setattr(main, "init_perfhud_collectors", lambda: None)
+    monkeypatch.setattr(main, "shutdown_perfhud_collectors", lambda: None)
+
+    async def scenario() -> None:
+        async with main.lifespan(main.app):
+            runtime = main.app.state.runtime
+            assert runtime.state is main.AppState.READY
+            assert runtime.idle_task is None
+            # Independent 300s PVS session TTL expiry loop must still be running!
+            assert runtime.pvs_sessions is not None
+            assert runtime.pvs_sessions._expiry_task is not None  # noqa: SLF001
+            assert not runtime.pvs_sessions._expiry_task.done()  # noqa: SLF001
+
+            ok_resp = Response()
+            ok_payload = await main.health(ok_resp)
+            assert ok_resp.status_code == 200
+            assert ok_payload["ok"] is True
+            assert ok_payload["ready"] is True
+            assert ok_payload["loaded"] is False
+
+        stopped_resp = Response()
+        stopped_payload = await main.health(stopped_resp)
+        assert stopped_resp.status_code == 503
+        assert stopped_payload["ok"] is False
+        assert stopped_payload["ready"] is False
+        assert stopped_payload["runtime_state"] == "stopped"
+
+    _run(scenario())
+
+
+def test_nvml_perfhud_rolls_back_shutdown_on_handle_failure() -> None:
+    from yoao_plugin_sdk.inference.runtime import CollectorState, NvmlPerfHudCollector
+
+    events: list[str] = []
+
+    class _FailingNvml:
+        def nvmlInit(self) -> None:
+            events.append("init")
+
+        def nvmlDeviceGetHandleByIndex(self, _idx: int):
+            events.append("handle")
+            raise RuntimeError("no device")
+
+        def nvmlShutdown(self) -> None:
+            events.append("shutdown")
+
+    collector = NvmlPerfHudCollector(
+        gpu_index=0, include_system=False, environ={}, nvml_module=_FailingNvml()
+    )
+    collector.sample_snapshot()
+    assert collector.state is CollectorState.UNAVAILABLE
+    assert events == ["init", "handle", "shutdown"]
+    collector.close()
+    assert events == ["init", "handle", "shutdown"]

@@ -14,7 +14,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="new directory for independent image inputs")
 parser.add_argument("--manifest", required=True, help="contract manifest path or URL")
 parser.add_argument("--manifest-sha256", required=True, help="contract manifest SHA256")
-parser.add_argument("--runtime-wheel", required=True, type=Path, help="local yoao-backend-runtime wheel")
+parser.add_argument("--runtime-wheel", required=True, type=Path, help="local yoao-plugin-sdk wheel")
 parser.add_argument("--runtime-sha256", required=True, help="runtime wheel SHA256")
 args = parser.parse_args()
 out = args.output.resolve()
@@ -33,8 +33,8 @@ subprocess.run(
     ],
     check=True,
 )
-if not args.runtime_wheel.name.startswith("yoao_backend_runtime-") or args.runtime_wheel.suffix != ".whl":
-    raise ValueError("expected a yoao-backend-runtime wheel")
+if not args.runtime_wheel.name.startswith("yoao_plugin_sdk-") or args.runtime_wheel.suffix != ".whl":
+    raise ValueError("expected a yoao-plugin-sdk wheel")
 runtime = args.runtime_wheel.read_bytes()
 if hashlib.sha256(runtime).hexdigest() != args.runtime_sha256:
     raise ValueError("backend runtime artifact hash mismatch")

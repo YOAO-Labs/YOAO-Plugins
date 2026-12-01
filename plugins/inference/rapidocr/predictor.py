@@ -18,7 +18,6 @@ orientation 必须**在 build_final_output 之后**按 ``final.txts`` ↔ ``rec_
 
 from __future__ import annotations
 
-import asyncio
 import gc
 import logging
 import os
@@ -28,7 +27,10 @@ from functools import partial
 from typing import Any
 
 import numpy as np
-from yoao_backend_runtime import is_device_error
+from yoao_plugin_sdk.inference.runtime import (
+    is_device_error,
+    run_blocking_until_complete,
+)
 from rapidocr import OCRVersion, RapidOCR
 
 import catalog as catalog_mod
@@ -151,10 +153,20 @@ class RapidOCREngineBuildError(RuntimeError):
 class RapidOCREngineFactory:
     """Process-wide, monotonic CUDA preference used only by admitted builders."""
 
-    def __init__(self, *, strict_cuda: bool = False) -> None:
-        self._configured_cuda = (
-            os.environ.get("RAPIDOCR_DEVICE", "gpu").lower() == "gpu"
-        )
+    def __init__(
+        self,
+        *,
+        configured_device: str | None = None,
+        strict_cuda: bool = False,
+    ) -> None:
+        if configured_device is not None:
+            normalized = configured_device.strip().lower()
+            self._configured_cuda = normalized in {"gpu", "cuda", "cuda:0"}
+        else:
+            self._configured_cuda = (
+                os.environ.get("RAPIDOCR_DEVICE", "gpu").strip().lower()
+                in {"gpu", "cuda", "cuda:0"}
+            )
         self._cuda_allowed = self._configured_cuda and _soft_ort_cuda_use()
         self._strict_cuda = strict_cuda
         self._state_lock = threading.Lock()
@@ -287,29 +299,6 @@ def _align_orientations(det_res, cls_res, rec_res, final) -> list[str] | None:
     return orientations
 
 
-async def _run_blocking_until_complete(call: Any) -> Any:
-    """Keep the borrower active until the real executor future has finished."""
-
-    future = asyncio.get_running_loop().run_in_executor(None, call)
-    cancelled = False
-    while not future.done():
-        try:
-            await asyncio.shield(future)
-        except asyncio.CancelledError:
-            cancelled = True
-        except BaseException:
-            break
-    try:
-        result = future.result()
-    except BaseException as exc:
-        if cancelled and not isinstance(exc, asyncio.CancelledError):
-            raise asyncio.CancelledError from exc
-        raise
-    if cancelled:
-        raise asyncio.CancelledError
-    return result
-
-
 class RapidOCRPredictor:
     """Run every composite engine access under a pool borrower and use lock."""
 
@@ -324,7 +313,7 @@ class RapidOCRPredictor:
         params: dict[str, Any] | None = None,
     ) -> tuple[list[dict[str, Any]], bool, int | None, int]:
         async with self._pool.borrow(resolved) as lease:
-            items, inference_ms = await _run_blocking_until_complete(
+            items, inference_ms = await run_blocking_until_complete(
                 partial(
                     self._predict_sync,
                     lease.engine,

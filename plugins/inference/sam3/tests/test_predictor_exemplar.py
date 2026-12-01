@@ -452,7 +452,7 @@ def _fake_inst_output(num: int):
 
 
 def _interactive_mask_prompt(width: int = 640, height: int = 480) -> dict:
-    from mask_utils import encode_coco_rle
+    from yoao_plugin_sdk.inference.mask_utils import encode_coco_rle
 
     pixels = [int(x < width // 2) for _y in range(height) for x in range(width)]
     rle = encode_coco_rle(pixels, width, height)
@@ -614,7 +614,7 @@ def test_interactive_empty_when_no_mask(predictor_with_mocks, fake_image):
 
 
 def test_interactive_native_mask_preserves_pixels(predictor_with_mocks, fake_image):
-    from mask_utils import decode_coco_rle
+    from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 
     inst = predictor_with_mocks
     inst._processor.set_image = MagicMock(return_value=_fake_state_after_set_image())
@@ -665,7 +665,7 @@ def test_interactive_box_native_mask_output(predictor_with_mocks, fake_image):
 @pytest.mark.parametrize("output", ["mask", "both"])
 def test_exemplars_native_mask_output(predictor_with_mocks, fake_image, output):
     from yoao_protocol_v2 import CocoRlePayload, native_mask_candidate_id
-    from mask_utils import decode_coco_rle
+    from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 
     inst = predictor_with_mocks
     state = _fake_state_after_set_image()

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2
 
-from yoao_backend_runtime import artifact_evidence
+from yoao_plugin_sdk.inference.runtime import artifact_evidence
 from scripts.open_vocabulary_validation import MIN_GEOMETRY_IOU, _iou_box
 
 INPUTS = {

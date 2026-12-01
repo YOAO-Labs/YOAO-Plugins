@@ -8,15 +8,9 @@ det/cls/rec 三条 ORT session；single-flight builder、borrower、per-entry us
     GET  /health、/setup、/versions
     POST /predict、/warmup、/unload
     POST /drain、/drain/cancel、/lifecycle/mode、/lifecycle/reset
-
-端口 8005（compose profile gpu-rapidocr）。
 """
 
 from __future__ import annotations
-
-from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
-from yoao_task_contract import normalize_task
 
 import asyncio
 import logging
@@ -24,15 +18,33 @@ import os
 import platform
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from enum import Enum
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from yoao_backend_runtime import (
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from pydantic import ValidationError
+from yoao_plugin_sdk.inference.runtime import (
+    ManagedGpuLifecycle,
+    WorkloadOperation,
     deployment_verified_flag,
     physical_gpu_identity,
     validate_single_gpu_device_set,
     versions_payload,
+)
+from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
+from yoao_plugin_sdk.inference.runtime.environment import migrated_value
+from yoao_plugin_sdk.inference.runtime.gpu import (
+    observed_cuda_runtime_version,
+    observed_single_nvidia_gpu,
+)
+from yoao_plugin_sdk.inference.runtime.plugin_service import (
+    install_plugin_service,
+    plugin_lifecycle_options,
+    plugin_setup_fields,
+    plugin_verified_lifecycle,
 )
 from yoao_protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
@@ -57,19 +69,9 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_admission_header_values,
     parse_gpu_control_token_header_values,
 )
-from yoao_backend_runtime.backend_auth import install_backend_auth
-from yoao_backend_runtime.gpu import (
-    observed_cuda_runtime_version,
-    observed_single_nvidia_gpu,
-)
-from yoao_backend_runtime.plugin_service import (
-    install_plugin_service,
-    plugin_lifecycle_options,
-    plugin_setup_fields,
-    plugin_verified_lifecycle,
-)
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from pydantic import ValidationError
+from yoao_protocol_v2.predict import normalize_context_task
+from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
+from yoao_task_contract import normalize_task
 
 import catalog
 from engine_pool import (
@@ -79,7 +81,6 @@ from engine_pool import (
     EnginePool,
     EnginePoolBusyError,
 )
-from gpu_lifecycle import RapidOcrGpuLifecycle, WorkloadOperation
 from plugin_assets import verify_assets
 from predictor import (
     RapidOCREngineBuildError,
@@ -103,24 +104,104 @@ POOL_CAP = int(os.environ.get("RAPIDOCR_POOL_CAP", "3"))
 BUILD_TIMEOUT = float(os.environ.get("RAPIDOCR_BUILD_TIMEOUT", "30"))
 IDLE_UNLOAD_SECONDS = float(os.environ.get("RAPIDOCR_IDLE_UNLOAD_SECONDS", "600"))
 IDLE_CHECK_INTERVAL = float(os.environ.get("RAPIDOCR_IDLE_CHECK_INTERVAL", "60"))
-# 受管代码路径与部署物理验证解耦：在满池实卡 load→unload 回落完成前，
-# 不对外声明 managed_lifecycle，也不允许进入 enforce gate。
 MANAGED_LIFECYCLE_VERIFIED = deployment_verified_flag(
     "RAPIDOCR_MANAGED_LIFECYCLE_VERIFIED"
 )
 
-_engine_factory: RapidOCREngineFactory | None = None
-_engine_pool: EnginePool | None = None
-_predictor: RapidOCRPredictor | None = None
-_gpu_lifecycle: RapidOcrGpuLifecycle | None = None
-_idle_task: asyncio.Task[None] | None = None
-_strict_cuda_enforced = False
-_plugin_gpu_facts: dict[str, Any] | None = None
-_cuda_runtime: str | None = None
-_plugin_managed_lifecycle_verified = False
+
+def _plugin_env(name: str, retired_name: str) -> str | None:
+    return migrated_value(os.environ, name, retired_name)
 
 
-def _plugin_runtime_versions() -> dict[str, str]:
+class AppState(str, Enum):
+    STARTING = "starting"
+    READY = "ready"
+    STOPPING = "stopping"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True, slots=True)
+class DevicePolicy:
+    """Single source of truth for RapidOCR compute device and resource profile."""
+
+    plugin_mode: bool
+    strict_cuda: bool
+    configured_device: str
+    cpu_fallback_supported: bool
+    resource_profile_device: str
+
+    @classmethod
+    def resolve(
+        cls,
+        plugin_options: dict[str, Any] | None = None,
+    ) -> DevicePolicy:
+        options = plugin_lifecycle_options() if plugin_options is None else plugin_options
+        if options:
+            plugin_device = (
+                _plugin_env("YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE") or "cpu"
+            ).strip().lower()
+            strict_cuda = plugin_device == "cuda:0"
+            return cls(
+                plugin_mode=True,
+                strict_cuda=strict_cuda,
+                configured_device="cuda:0" if strict_cuda else "cpu",
+                cpu_fallback_supported=not strict_cuda,
+                resource_profile_device="gpu" if strict_cuda else "cpu",
+            )
+        raw = os.environ.get("RAPIDOCR_DEVICE", "gpu").strip().lower()
+        use_gpu = raw in {"gpu", "cuda", "cuda:0"}
+        return cls(
+            plugin_mode=False,
+            strict_cuda=False,
+            configured_device="cuda" if use_gpu else "cpu",
+            cpu_fallback_supported=True,
+            resource_profile_device="gpu" if use_gpu else "cpu",
+        )
+
+
+@dataclass
+class AppRuntime:
+    state: AppState = AppState.STARTING
+    device_policy: DevicePolicy = field(
+        default_factory=lambda: DevicePolicy(
+            plugin_mode=False,
+            strict_cuda=False,
+            configured_device="cpu",
+            cpu_fallback_supported=True,
+            resource_profile_device="cpu",
+        )
+    )
+    engine_factory: RapidOCREngineFactory | None = None
+    engine_pool: EnginePool | None = None
+    predictor: RapidOCRPredictor | None = None
+    gpu_lifecycle: ManagedGpuLifecycle | None = None
+    idle_task: asyncio.Task[None] | None = None
+    plugin_gpu_facts: dict[str, Any] | None = None
+    cuda_runtime: str | None = None
+    lifecycle_verified: bool = False
+
+
+def _runtime() -> AppRuntime:
+    runtime = getattr(app.state, "runtime", None)
+    if runtime is None:
+        runtime = AppRuntime()
+        app.state.runtime = runtime
+    return runtime
+
+
+def _require_ready_runtime() -> AppRuntime:
+    runtime = _runtime()
+    if (
+        runtime.state is not AppState.READY
+        or runtime.gpu_lifecycle is None
+        or runtime.engine_pool is None
+        or runtime.predictor is None
+    ):
+        raise HTTPException(status_code=503, detail="backend not ready")
+    return runtime
+
+
+def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
     import onnxruntime
 
     result = {
@@ -130,23 +211,27 @@ def _plugin_runtime_versions() -> dict[str, str]:
         "rapidocr": version("rapidocr"),
         "backend": BACKEND_VERSION,
     }
-    if _cuda_runtime is not None:
-        result["cuda"] = _cuda_runtime
+    if cuda_runtime is not None:
+        result["cuda"] = cuda_runtime
         if image_cuda := os.environ.get("CUDA_VERSION"):
             result["cuda_image"] = image_cuda
     return result
 
 
-async def _idle_watcher() -> None:
+async def _idle_watcher(runtime: AppRuntime) -> None:
     """整池空闲超时时经同一 lifecycle/pool 所有权边界卸载。"""
 
-    while True:
+    while runtime.state is AppState.READY:
         try:
             await asyncio.sleep(IDLE_CHECK_INTERVAL)
-            if IDLE_UNLOAD_SECONDS <= 0 or _gpu_lifecycle is None:
+            if (
+                IDLE_UNLOAD_SECONDS <= 0
+                or runtime.state is not AppState.READY
+                or runtime.gpu_lifecycle is None
+            ):
                 continue
             idle_before = time.monotonic() - IDLE_UNLOAD_SECONDS
-            count = await _gpu_lifecycle.try_idle_unload(idle_before=idle_before)
+            count = await runtime.gpu_lifecycle.try_idle_unload(idle_before=idle_before)
             if count:
                 logger.info("idle unloaded %d RapidOCR engines", count)
         except asyncio.CancelledError:
@@ -156,22 +241,25 @@ async def _idle_watcher() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    global _engine_factory, _engine_pool, _predictor, _gpu_lifecycle, _idle_task
-    global _strict_cuda_enforced, _plugin_gpu_facts, _cuda_runtime
-    global _plugin_managed_lifecycle_verified
-
+async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
+    policy = DevicePolicy.resolve(plugin_options)
+    runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
+    app.state.runtime = runtime
+
     weights = []
-    if plugin_options:
-        weights = verify_assets(
-            Path(os.environ["AAP_PLUGIN_DATA_DIR"]),
-            os.environ["AAP_PLUGIN_ASSET_MANIFEST_SHA256"],
-        )
-        catalog.MODELS_DIR = str(Path(os.environ["AAP_PLUGIN_DATA_DIR"]) / "models")
+    if policy.plugin_mode:
+        data_dir = Path(_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "")
+        asset_sha = _plugin_env(
+            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
+        ) or ""
+        weights = verify_assets(data_dir, asset_sha)
+        catalog.MODELS_DIR = str(data_dir / "models")
     keyring_file = (
-        os.environ.get("AAP_PLUGIN_GPU_KEYRING_FILE") if plugin_options else None
+        _plugin_env("YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE")
+        if policy.plugin_mode
+        else None
     )
     raw_keyring = (
         Path(keyring_file).read_text(encoding="utf-8").strip()
@@ -179,80 +267,90 @@ async def lifespan(_app: FastAPI):
         else os.environ.get("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
     )
     verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
-    strict_cuda = bool(plugin_options) and os.environ["AAP_PLUGIN_DEVICE"] == "cuda:0"
-    _plugin_gpu_facts = (
-        observed_single_nvidia_gpu(os.environ["AAP_PLUGIN_GPU_UUID"])
-        if strict_cuda
+    runtime.plugin_gpu_facts = (
+        observed_single_nvidia_gpu(
+            _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
+        )
+        if policy.strict_cuda
         else None
     )
-    _cuda_runtime = observed_cuda_runtime_version() if strict_cuda else None
-    _plugin_managed_lifecycle_verified = (
+    runtime.cuda_runtime = observed_cuda_runtime_version() if policy.strict_cuda else None
+    plugin_verified = (
         plugin_verified_lifecycle(
             pool_topology={"engines": {"cap": POOL_CAP}},
-            runtime_versions=_plugin_runtime_versions(),
-            gpu_facts=_plugin_gpu_facts or {},
+            runtime_versions=_plugin_runtime_versions(runtime.cuda_runtime),
+            gpu_facts=runtime.plugin_gpu_facts or {},
             expected_weights=weights,
             session_counts={"engines": len(COMPONENTS) * POOL_CAP},
         )
-        if plugin_options
+        if policy.plugin_mode
         else False
     )
-    managed_verified = (
-        _plugin_managed_lifecycle_verified
-        if plugin_options
-        else MANAGED_LIFECYCLE_VERIFIED
+    runtime.lifecycle_verified = (
+        plugin_verified if policy.plugin_mode else MANAGED_LIFECYCLE_VERIFIED
     )
-    _engine_factory = (
-        RapidOCREngineFactory(strict_cuda=True)
-        if strict_cuda
-        else RapidOCREngineFactory()
+    runtime.engine_factory = RapidOCREngineFactory(
+        configured_device=policy.configured_device,
+        strict_cuda=policy.strict_cuda,
     )
-    _engine_pool = EnginePool(
+    runtime.engine_pool = EnginePool(
         POOL_CAP,
-        _engine_factory.build,
+        runtime.engine_factory.build,
         inspect_engine_providers,
         build_timeout=BUILD_TIMEOUT,
-        **({"validate_engine": strict_cuda_engine_error} if strict_cuda else {}),
+        validate_engine=strict_cuda_engine_error if policy.strict_cuda else None,
     )
-    _predictor = RapidOCRPredictor(_engine_pool)
-    _gpu_lifecycle = RapidOcrGpuLifecycle(
-        _engine_pool,
+    runtime.predictor = RapidOCRPredictor(runtime.engine_pool)
+    runtime.gpu_lifecycle = ManagedGpuLifecycle(
+        runtime.engine_pool,
         verify_keyring=verify_keyring,
-        evictable_verified=managed_verified,
-        **plugin_options,
+        evictable_verified=runtime.lifecycle_verified,
+        pool_id="engines",
+        **(
+            plugin_options
+            or {
+                "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID")
+                or None,
+                "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID")
+                or None,
+            }
+        ),
     )
-    _strict_cuda_enforced = strict_cuda
-    _idle_task = asyncio.create_task(_idle_watcher())
+    runtime.state = AppState.READY
+    runtime.idle_task = asyncio.create_task(_idle_watcher(runtime))
     logger.info(
         "yoao-rapidocr-plugin ready (lazy): model_dir=%s cap=%d configured_device=%s "
         "idle_unload=%.0fs managed_verified=%s",
         catalog.MODELS_DIR,
         POOL_CAP,
-        _engine_factory.configured_device(),
+        policy.configured_device,
         IDLE_UNLOAD_SECONDS,
-        managed_verified,
+        runtime.lifecycle_verified,
     )
     try:
         yield
     finally:
-        _strict_cuda_enforced = False
-        _plugin_gpu_facts = None
-        _cuda_runtime = None
-        _plugin_managed_lifecycle_verified = False
-        if _idle_task is not None:
-            _idle_task.cancel()
+        runtime.state = AppState.STOPPING
+        if runtime.idle_task is not None:
+            runtime.idle_task.cancel()
             try:
-                await _idle_task
+                await runtime.idle_task
             except BaseException:
                 pass
-        if _gpu_lifecycle is not None:
-            await _gpu_lifecycle.shutdown()
+            runtime.idle_task = None
+        if runtime.gpu_lifecycle is not None:
+            await runtime.gpu_lifecycle.shutdown()
+        runtime.plugin_gpu_facts = None
+        runtime.cuda_runtime = None
+        runtime.lifecycle_verified = False
+        runtime.state = AppState.STOPPED
 
 
 app = FastAPI(title="yoao-rapidocr-plugin", version=BACKEND_VERSION, lifespan=lifespan)
+app.state.runtime = AppRuntime(state=AppState.STARTING)
 install_backend_routing_controller(app)
 
-if not install_plugin_service(app, lambda: _gpu_lifecycle):
+if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
     install_backend_auth(app, "rapidocr")
 
 
@@ -274,9 +372,13 @@ def _pool_status(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.get("/health", dependencies=[Depends(_echo_gpu_health_challenge)])
-async def health() -> dict[str, Any]:
-    if _gpu_lifecycle is not None:
-        pool_snapshot, residency = await _gpu_lifecycle.snapshot_and_residency()
+async def health(response: Response) -> dict[str, Any]:
+    runtime = _runtime()
+    ready = runtime.state is AppState.READY and runtime.engine_pool is not None
+    if not ready:
+        response.status_code = 503
+    if runtime.gpu_lifecycle is not None:
+        pool_snapshot, residency = await runtime.gpu_lifecycle.snapshot_and_residency()
         residency_payload = residency.model_dump(mode="json")
     else:
         pool_snapshot = {
@@ -287,33 +389,32 @@ async def health() -> dict[str, Any]:
             "provider": None,
         }
         residency_payload = None
-    payload = {
-        "status": "ok",
+    policy = runtime.device_policy if ready else DevicePolicy.resolve()
+    payload: dict[str, Any] = {
+        "ok": ready,
+        "status": "ok" if ready else "unavailable",
         "service": "rapidocr-backend",
         "version": BACKEND_VERSION,
         "model_version": MODEL_VERSION,
-        "ready": _engine_pool is not None,
+        "ready": ready,
+        "runtime_state": runtime.state.value,
         "loaded_engines": pool_snapshot["current_size"],
         "pool": _pool_status(pool_snapshot),
-        # effective_provider 只来自已加载引擎的 det/cls/rec 业务 session；
-        # 空池、私有所有权链不可读或 provider 混合时为 None。
         "compute": {
-            "configured_device": (
-                _engine_factory.configured_device()
-                if _engine_factory is not None
-                else "cpu"
-            ),
+            "configured_device": policy.configured_device,
             "effective_provider": pool_snapshot["provider"],
-            "cpu_fallback_supported": not _strict_cuda_enforced,
+            "cpu_fallback_supported": policy.cpu_fallback_supported,
         },
-        "gpu_info": _plugin_gpu_facts or physical_gpu_identity() or None,
+        "gpu_info": (
+            runtime.plugin_gpu_facts
+            if policy.plugin_mode
+            else (physical_gpu_identity() or None)
+        ),
         "residency": residency_payload,
     }
-    if plugin_lifecycle_options():
-        if payload["compute"]["configured_device"] == "cuda":
-            payload["compute"]["configured_device"] = "cuda:0"
+    if policy.plugin_mode:
         payload["pool_topology"] = {"engines": {"cap": pool_snapshot["cap"]}}
-        if _strict_cuda_enforced:
+        if policy.strict_cuda:
             payload["ort_session_counts"] = {
                 "engines": len(COMPONENTS) * pool_snapshot["cap"]
             }
@@ -322,7 +423,13 @@ async def health() -> dict[str, Any]:
 
 @app.get("/setup")
 def setup() -> dict[str, Any]:
-    payload = {
+    runtime = _runtime()
+    policy = (
+        runtime.device_policy
+        if runtime.state is AppState.READY
+        else DevicePolicy.resolve()
+    )
+    payload: dict[str, Any] = {
         "protocol_version": PROTOCOL_VERSION,
         "task_contract_revision": 1,
         "compat_protocol_versions": COMPAT_PROTOCOL_VERSIONS,
@@ -334,26 +441,30 @@ def setup() -> dict[str, Any]:
         "supported_geometric_outputs": ["polygon"],
         "infra": "onnx",
         "warmup_endpoint": True,
-        "models": catalog.model_entries(),
+        "models": catalog.model_entries(device=policy.resource_profile_device),
     }
-    if plugin_lifecycle_options():
+    if policy.plugin_mode:
         payload.update(
             plugin_setup_fields(
-                {"engines": {"cap": POOL_CAP}}, _plugin_runtime_versions()
+                {"engines": {"cap": POOL_CAP}},
+                _plugin_runtime_versions(runtime.cuda_runtime),
             )
         )
-        if _strict_cuda_enforced:
+        if policy.strict_cuda and runtime.plugin_gpu_facts is not None:
             payload["runtime_info"].update(
-                driver_version=_plugin_gpu_facts["driver_version"],
-                total_memory_mb=_plugin_gpu_facts["total_memory_mb"],
-                cuda_build=_cuda_runtime,
+                driver_version=runtime.plugin_gpu_facts["driver_version"],
+                total_memory_mb=runtime.plugin_gpu_facts["total_memory_mb"],
+                cuda_build=runtime.cuda_runtime,
             )
             payload["runtime_info"]["ort_session_counts"] = {
                 "engines": len(COMPONENTS) * POOL_CAP
             }
-    if _plugin_managed_lifecycle_verified or (
-        MANAGED_LIFECYCLE_VERIFIED and not plugin_lifecycle_options()
-    ):
+    lifecycle_verified = (
+        runtime.lifecycle_verified
+        if runtime.state is AppState.READY
+        else (False if policy.plugin_mode else MANAGED_LIFECYCLE_VERIFIED)
+    )
+    if lifecycle_verified:
         payload["managed_lifecycle"] = ManagedLifecycleCapabilities().model_dump(
             mode="json"
         )
@@ -396,8 +507,6 @@ async def _optional_request_json(request: Request) -> dict[str, Any]:
 
 
 def _warmup_target(body: dict[str, Any]) -> tuple[str, dict[str, str] | None]:
-    """同时接受旧 ``context`` wire 与模型市场的 ``task/variants`` wire。"""
-
     context = body.get("context")
     if context is not None and not isinstance(context, dict):
         raise HTTPException(status_code=422, detail="context must be an object")
@@ -442,8 +551,6 @@ def _warmup_target(body: dict[str, Any]) -> tuple[str, dict[str, str] | None]:
 
 
 def _extract_params(context: dict[str, Any]) -> dict[str, Any]:
-    """读取结构化 ``context.params``，并兼容历史 flat 阈值。"""
-
     params = context.get("params")
     out: dict[str, Any] = dict(params) if isinstance(params, dict) else {}
     for key in ("text_score", "box_thresh", "unclip_ratio"):
@@ -478,9 +585,9 @@ async def _begin_workload(
     scope: AdmissionScope,
 ) -> WorkloadOperation:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
-    operation = await _gpu_lifecycle.begin_workload(
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
+    operation = await runtime.gpu_lifecycle.begin_workload(
         scope,
         generation_header=generation_header,
         token=token,
@@ -502,15 +609,15 @@ def _track_operation_future(operation: WorkloadOperation, future: Any) -> None:
 async def warmup(request: Request) -> WarmupResponse:
     """在 lifecycle admission 之后预加载一个 composite engine。"""
 
-    if _engine_pool is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.engine_pool is not None
     operation = await _begin_workload(request, AdmissionScope.WARMUP)
     resolved = None
     try:
         model_id, variants = _warmup_target(await _optional_request_json(request))
         try:
             resolved = catalog.resolve(model_id, variants)
-            cache_hit, load_ms, evicted = await _engine_pool.warmup(resolved)
+            cache_hit, load_ms, evicted = await runtime.engine_pool.warmup(resolved)
         except (ValueError, FileNotFoundError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except EngineBuildTimeout as exc:
@@ -523,7 +630,7 @@ async def warmup(request: Request) -> WarmupResponse:
         except asyncio.CancelledError:
             if resolved is not None:
                 _track_operation_future(
-                    operation, _engine_pool.builder_for_now(resolved)
+                    operation, runtime.engine_pool.builder_for_now(resolved)
                 )
             raise
         return WarmupResponse(
@@ -541,8 +648,8 @@ async def _run_predict(
     *,
     operation: WorkloadOperation,
 ) -> BatchPredictResponse:
-    if _predictor is None or _engine_pool is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.predictor is not None and runtime.engine_pool is not None
 
     model_id = req.context.get("model_id", catalog.E2E_MODEL_ID)
     try:
@@ -573,7 +680,7 @@ async def _run_predict(
     results: list[PredictionResult] = []
     for task in req.tasks:
         try:
-            items, cache_hit, load_ms, inference_ms = await _predictor.predict_one(
+            items, cache_hit, load_ms, inference_ms = await runtime.predictor.predict_one(
                 model_id,
                 resolved,
                 task.file_path,
@@ -599,7 +706,9 @@ async def _run_predict(
         except RapidOCREngineBuildError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except asyncio.CancelledError:
-            _track_operation_future(operation, _engine_pool.builder_for_now(resolved))
+            _track_operation_future(
+                operation, runtime.engine_pool.builder_for_now(resolved)
+            )
             raise
         except HTTPException:
             raise
@@ -624,17 +733,18 @@ async def unload(request: Request) -> dict[str, Any]:
     """无 body 保持 legacy wire；generation body 进入受管全池卸载。"""
 
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
+    runtime = _runtime()
+    if runtime.state is not AppState.READY or runtime.gpu_lifecycle is None:
         if generation_header is not None:
             raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
-        return {"ok": True, "unloaded": 0}
+        raise HTTPException(status_code=503, detail="backend not ready")
     raw_body = await request.body()
     if not raw_body.strip():
         if generation_header is not None:
             raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
-        return await _gpu_lifecycle.legacy_unload()
+        return await runtime.gpu_lifecycle.legacy_unload()
     body = _validate_body(GenerationTransitionRequest, await _request_json(request))
-    response = await _gpu_lifecycle.managed_unload(
+    response = await runtime.gpu_lifecycle.managed_unload(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -645,10 +755,10 @@ async def unload(request: Request) -> dict[str, Any]:
 @app.post("/drain")
 async def drain(request: Request) -> dict[str, Any]:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(GenerationTransitionRequest, await _request_json(request))
-    response = await _gpu_lifecycle.drain(
+    response = await runtime.gpu_lifecycle.drain(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -659,10 +769,10 @@ async def drain(request: Request) -> dict[str, Any]:
 @app.post("/drain/cancel")
 async def cancel_drain(request: Request) -> dict[str, Any]:
     generation_header, token = _managed_lifecycle_headers(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(GenerationTransitionRequest, await _request_json(request))
-    response = await _gpu_lifecycle.cancel_drain(
+    response = await runtime.gpu_lifecycle.cancel_drain(
         body.generation,
         generation_header=generation_header,
         token=token,
@@ -673,10 +783,10 @@ async def cancel_drain(request: Request) -> dict[str, Any]:
 @app.post("/lifecycle/mode")
 async def lifecycle_mode(request: Request) -> dict[str, Any]:
     token = _managed_control_token(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(LifecycleModeRequest, await _request_json(request))
-    response = await _gpu_lifecycle.set_mode(
+    response = await runtime.gpu_lifecycle.set_mode(
         body,
         token=token,
     )
@@ -686,10 +796,10 @@ async def lifecycle_mode(request: Request) -> dict[str, Any]:
 @app.post("/lifecycle/reset")
 async def lifecycle_reset(request: Request) -> dict[str, Any]:
     token = _managed_control_token(request)
-    if _gpu_lifecycle is None:
-        raise HTTPException(status_code=503, detail="backend not ready")
+    runtime = _require_ready_runtime()
+    assert runtime.gpu_lifecycle is not None
     body = _validate_body(LifecycleResetRequest, await _request_json(request))
-    response = await _gpu_lifecycle.reset(
+    response = await runtime.gpu_lifecycle.reset(
         body,
         token=token,
     )

@@ -15,8 +15,10 @@ import video_predictor as video_mod
     (video_mod, video_mod.SAM2VideoTracker, "_build_for_device"),
 ])
 def test_cuda_plugin_never_rebuilds_on_cpu(monkeypatch, module, klass, builder):
-    monkeypatch.setenv("AAP_PLUGIN_TOKEN_FILE", "/configured-token")
-    monkeypatch.setenv("AAP_PLUGIN_DEVICE", "cuda:0")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", "/configured-token")
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
+    monkeypatch.delenv("AAP_PLUGIN_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("AAP_PLUGIN_DEVICE", raising=False)
     monkeypatch.setattr(module, "effective_device", lambda _device: "cuda:0")
     calls = []
 
@@ -35,8 +37,10 @@ def test_cuda_plugin_never_rebuilds_on_cpu(monkeypatch, module, klass, builder):
     (video_mod, video_mod.SAM2VideoTracker),
 ])
 def test_cuda_plugin_rejects_initial_cpu_device(monkeypatch, module, klass):
-    monkeypatch.setenv("AAP_PLUGIN_TOKEN_FILE", "/configured-token")
-    monkeypatch.setenv("AAP_PLUGIN_DEVICE", "cuda:0")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", "/configured-token")
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
+    monkeypatch.delenv("AAP_PLUGIN_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("AAP_PLUGIN_DEVICE", raising=False)
     monkeypatch.setattr(module, "effective_device", lambda _device: "cpu")
     with pytest.raises(RuntimeError, match="cannot fall back"):
         klass()
@@ -177,11 +181,42 @@ def test_video_replacement_commits_latch_only_after_cpu_build(monkeypatch) -> No
 
 
 def test_health_survives_cuda_runtime_failure(monkeypatch) -> None:
+    from fastapi.responses import Response
     import main
 
     def _broken_cuda_check():
         raise RuntimeError("CUDA error: unknown error")
 
+    class _DummyLifecycle:
+        async def snapshot_and_residency(self):
+            from types import SimpleNamespace
+
+            return (
+                {
+                    "current_size": 0,
+                    "pools": {
+                        "image": {"cap": 1, "current_size": 0, "loaded_keys": [], "last_evict": None, "device": None},
+                        "video": {"cap": 1, "current_size": 0, "loaded_keys": [], "last_evict": None, "active_sessions": 0, "idle_seconds": 0.0, "idle_unload_seconds": 600.0, "device": None},
+                    },
+                },
+                SimpleNamespace(model_dump=lambda mode="json": {}),
+            )
+
+    class _DummyPool:
+        async def aggregate_cache_stats(self):
+            return {"size": 0, "hits": 0, "misses": 0, "hit_rate": 0.0, "buckets": {}}
+
+    monkeypatch.setattr(
+        main.app.state,
+        "runtime",
+        main.AppRuntime(
+            state=main.AppState.READY,
+            device_policy=main.DevicePolicy(configured_device="cuda", strict_cuda=False),
+            pool=_DummyPool(),
+            gpu_lifecycle=_DummyLifecycle(),
+        ),
+        raising=False,
+    )
     monkeypatch.setattr(main.torch.cuda, "is_available", _broken_cuda_check)
     monkeypatch.setattr(
         main,
@@ -195,8 +230,10 @@ def test_health_survives_cuda_runtime_failure(monkeypatch) -> None:
         },
     )
 
-    payload = asyncio.run(main.health())
+    resp = Response()
+    payload = asyncio.run(main.health(resp))
 
+    assert resp.status_code == 200
     assert payload["ok"] is True
     assert payload["gpu"] is False
     assert payload["gpu_info"] is None
@@ -280,6 +317,7 @@ def test_managed_cleanup_does_not_initialize_unused_cuda(monkeypatch) -> None:
 
 
 def test_health_keeps_process_latch_separate_from_pool_devices(monkeypatch) -> None:
+    from fastapi.responses import Response
     import main
 
     monkeypatch.setattr(main, "effective_device_value", lambda: "cpu")
@@ -295,7 +333,33 @@ def test_health_keeps_process_latch_separate_from_pool_devices(monkeypatch) -> N
         },
     )
 
-    payload = asyncio.run(main.health())
+    payload = asyncio.run(main.health(Response()))
 
     assert payload["compute"]["effective_device"] == "cpu"
     assert payload["compute"]["pool_devices"] == {"image": None, "video": None}
+
+
+def test_predictor_init_preserves_cleanup_uncertain_when_dino_fails_after_sam_gpu_alloc(
+    monkeypatch,
+) -> None:
+    cleaned: list[bool] = []
+    monkeypatch.setattr(predictor_mod, "effective_device", lambda _configured: "cuda")
+    monkeypatch.setattr(
+        predictor_mod, "free_gpu_memory", lambda: cleaned.append(True)
+    )
+    monkeypatch.setattr(
+        predictor_mod.GroundedSAM2Predictor,
+        "_build_sam",
+        lambda _self, device: f"sam-{device}",
+    )
+
+    def _fail_dino(_self, _device: str):
+        raise ValueError("corrupted dino checkpoint")
+
+    monkeypatch.setattr(predictor_mod.GroundedSAM2Predictor, "_build_dino", _fail_dino)
+
+    with pytest.raises(ValueError, match="corrupted dino checkpoint") as exc_info:
+        predictor_mod.GroundedSAM2Predictor()
+
+    assert getattr(exc_info.value, "cleanup_uncertain", False) is True
+    assert cleaned == [True]

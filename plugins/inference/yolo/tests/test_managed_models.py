@@ -85,7 +85,7 @@ def download(monkeypatch, raw, *, declared=None):
         )
     )
     monkeypatch.setattr(
-        "yoao_backend_runtime.managed_models.httpx.AsyncClient",
+        "yoao_plugin_sdk.inference.runtime.managed_models.httpx.AsyncClient",
         lambda **kwargs: original(transport=transport, **kwargs),
     )
 

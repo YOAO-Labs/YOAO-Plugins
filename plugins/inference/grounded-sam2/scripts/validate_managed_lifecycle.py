@@ -24,7 +24,7 @@ import cv2
 import httpx
 import numpy as np
 from PIL import Image, ImageDraw
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
     exercise_lifecycle_fault_matrix,
@@ -236,10 +236,10 @@ async def _run() -> dict[str, Any]:
     global REGISTRY_ID, RESOURCE_ID
     REGISTRY_ID = _required_env("VALIDATION_BACKEND_REGISTRY_ID")
     RESOURCE_ID = _required_env("VALIDATION_GPU_RESOURCE_ID")
-    plugin_id = _required_env("AAP_PLUGIN_ID")
-    plugin_version = _required_env("AAP_PLUGIN_VERSION")
-    artifact = _required_env("AAP_PLUGIN_OCI_ARTIFACT")
-    asset_manifest_sha256 = _required_env("AAP_PLUGIN_ASSET_MANIFEST_SHA256")
+    plugin_id = _required_env("YOAO_PLUGIN_ID")
+    plugin_version = _required_env("YOAO_PLUGIN_VERSION")
+    artifact = _required_env("YOAO_PLUGIN_OCI_ARTIFACT")
+    asset_manifest_sha256 = _required_env("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     git_commit = _required_env("VALIDATION_GIT_COMMIT")
     image_id = _required_env("VALIDATION_IMAGE_ID")
     model_approval_ref = _required_env("VALIDATION_MODEL_APPROVAL_REF")
@@ -248,16 +248,16 @@ async def _run() -> dict[str, Any]:
         re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", artifact) is None
         or re.fullmatch(r"[0-9a-f]{64}", asset_manifest_sha256) is None
         or re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) is None
-        or _required_env("AAP_PLUGIN_REGISTRY_ID") != REGISTRY_ID
-        or _required_env("AAP_ROUTE_REGISTRY_ID") != REGISTRY_ID
-        or _required_env("AAP_PLUGIN_GPU_RESOURCE_ID") != RESOURCE_ID
-        or _required_env("AAP_PLUGIN_DEVICE") != "cuda:0"
-        or _required_env("AAP_PLUGIN_GPU_UUID") != _required_env("VALIDATION_GPU_UUID")
-        or _required_env("AAP_PLUGIN_IMAGE_ID") != image_id
+        or _required_env("YOAO_PLUGIN_REGISTRY_ID") != REGISTRY_ID
+        or _required_env("ROUTE_REGISTRY_ID") != REGISTRY_ID
+        or _required_env("YOAO_PLUGIN_GPU_RESOURCE_ID") != RESOURCE_ID
+        or _required_env("YOAO_PLUGIN_DEVICE") != "cuda:0"
+        or _required_env("YOAO_PLUGIN_GPU_UUID") != _required_env("VALIDATION_GPU_UUID")
+        or _required_env("YOAO_PLUGIN_IMAGE_ID") != image_id
     ):
         raise RuntimeError("qualification and plugin deployment identities differ")
-    _required_env("AAP_PLUGIN_TOKEN_FILE")
-    if os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE") or os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256"):
+    _required_env("YOAO_PLUGIN_TOKEN_FILE")
+    if os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE") or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256"):
         raise RuntimeError("qualification cannot reuse an existing report")
 
     private_root = tempfile.TemporaryDirectory(prefix="gsam2-qualification-authority-")
@@ -270,7 +270,7 @@ async def _run() -> dict[str, Any]:
     route_file = private_path / "route-token"
     route_file.write_text(route_secret)
     route_file.chmod(0o600)
-    os.environ["AAP_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
+    os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
     os.environ["ROUTE_CONTROL_TOKEN_FILE"] = str(route_file)
     os.environ["IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["VIDEO_IDLE_UNLOAD_SECONDS"] = "0"
@@ -279,7 +279,7 @@ async def _run() -> dict[str, Any]:
 
     app_root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(app_root))
-    from yoao_backend_runtime.qualification_http import http_client, bind_operator_routes
+    from yoao_plugin_sdk.inference.runtime.qualification_http import http_client, bind_operator_routes
     import main  # noqa: PLC0415
 
     # Verify every image-pool asset before allocating a GPU or loading models.
@@ -302,22 +302,26 @@ async def _run() -> dict[str, Any]:
     memory: dict[str, Any] = {"gpu_total_mb": gpu["total_memory_mb"]}
     contract_checks = {name: False for name in REQUIRED_CONTRACT_CHECKS}
 
+    lifespan_cm = main.lifespan(main.app)
     try:
-        await main._load_models()  # noqa: SLF001
-        assert main._gpu_lifecycle is not None  # noqa: SLF001
-        assert main._pool_domain is not None  # noqa: SLF001
+        await lifespan_cm.__aenter__()
+        runtime = main.app.state.runtime
+        assert runtime.gpu_lifecycle is not None
+        assert runtime.pool is not None and runtime.video_pool is not None
+        assert runtime.pool_domain is not None
         # The operator-only process uses ephemeral authority to generate
         # evidence; normal plugin startup never marks an unverified pool valid.
-        main._gpu_lifecycle = main.GroundedSam2GpuLifecycle(
-            main._pool_domain, verify_keyring=main.load_verify_keyring(keyring_file.read_text()),
-            evictable_verified=True, retire_sessions=main._video_sessions.shutdown,
+        runtime.gpu_lifecycle = main.ManagedGpuLifecycle(
+            pools={"image": runtime.pool, "video": runtime.video_pool},
+            verify_keyring=main.load_verify_keyring(keyring_file.read_text()),
+            evictable_verified=True,
             **main.plugin_lifecycle_options(),
         )
-        main._plugin_lifecycle_verified = True
-        boot_id = main._gpu_lifecycle.boot_id  # noqa: SLF001
+        runtime.plugin_lifecycle_verified = True
+        boot_id = runtime.gpu_lifecycle.boot_id
     except BaseException:
         try:
-            await main._shutdown()  # noqa: SLF001
+            await lifespan_cm.__aexit__(None, None, None)
         finally:
             shutil.rmtree(validation_root, ignore_errors=True)
         raise
@@ -449,7 +453,7 @@ async def _run() -> dict[str, Any]:
                         ),
                     },
                 )
-            primed_snapshot = await main._pool_domain.snapshot()  # noqa: SLF001
+            primed_snapshot = await runtime.pool_domain.snapshot()
             if primed_snapshot["current_size"] != 0:
                 raise AssertionError(
                     "Grounded-SAM2 context priming did not empty both pools"
@@ -524,7 +528,7 @@ async def _run() -> dict[str, Any]:
             memory["cycle_1_unloaded_mb"] = _gpu_memory_samples(target_uuid)
             _assert_unloaded(
                 first_unload["residency"],
-                await main._pool_domain.snapshot(),  # noqa: SLF001
+                await runtime.pool_domain.snapshot(),
             )
 
             image_warmup = {
@@ -553,7 +557,7 @@ async def _run() -> dict[str, Any]:
             contract_checks.update(
                 await exercise_lifecycle_fault_matrix(
                     client=client,
-                    lifecycle=main._gpu_lifecycle,  # noqa: SLF001
+                    lifecycle=runtime.gpu_lifecycle,
                     token=token,
                     workload_scope=AdmissionScope.WARMUP,
                     drain_scope=AdmissionScope.DRAIN,
@@ -581,7 +585,7 @@ async def _run() -> dict[str, Any]:
             )
             final_health = (await client.get("/health")).json()
             memory["cycle_2_unloaded_mb"] = _gpu_memory_samples(target_uuid)
-            final_snapshot = await main._pool_domain.snapshot()  # noqa: SLF001
+            final_snapshot = await runtime.pool_domain.snapshot()
             _assert_unloaded(final_health["residency"], final_snapshot)
             if second_unload["unloaded_count"] != 2:
                 raise AssertionError("managed unload did not clear both pools")
@@ -613,7 +617,7 @@ async def _run() -> dict[str, Any]:
                 ),
             ]
         )
-        gpu["runtime_version"] = main._plugin_cuda_runtime
+        gpu["runtime_version"] = runtime.plugin_cuda_runtime
         cycles = [
             memory_cycle_evidence(
                 cycle=1,
@@ -641,7 +645,7 @@ async def _run() -> dict[str, Any]:
                 "git_commit": git_commit,
                 "image_id": image_id,
                 "runtime_versions": {
-                    **main._plugin_runtime_versions(),
+                    **main._plugin_runtime_versions(runtime.plugin_cuda_runtime),
                     "plugin_id": plugin_id,
                     "plugin_version": plugin_version,
                     "artifact": artifact,
@@ -665,7 +669,7 @@ async def _run() -> dict[str, Any]:
         )
     finally:
         try:
-            await main._shutdown()  # noqa: SLF001
+            await lifespan_cm.__aexit__(None, None, None)
         finally:
             shutil.rmtree(validation_root, ignore_errors=True)
             private_root.cleanup()

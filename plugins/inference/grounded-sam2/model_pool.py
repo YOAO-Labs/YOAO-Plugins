@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from yoao_backend_runtime import (
+from yoao_plugin_sdk.inference.runtime import (
     BuildArtifact,
     ManagedBuildTimeout,
     ManagedLruPool,

@@ -44,7 +44,7 @@ RUN --mount=type=bind,source=.,target=/source,readonly \
         --find-links "$FIRSTPARTY_FIND_LINKS" -r /build/requirements-firstparty.txt
 COPY plugins/inference/onnxtools/pyproject.toml plugins/inference/onnxtools/LICENSE plugins/inference/onnxtools/main.py \
      plugins/inference/onnxtools/predictor.py plugins/inference/onnxtools/schemas.py plugins/inference/onnxtools/attribute_schema.py \
-     plugins/inference/onnxtools/handle_pool.py plugins/inference/onnxtools/gpu_lifecycle.py /build/yoao-onnxtools-plugin/
+     plugins/inference/onnxtools/handle_pool.py /build/yoao-onnxtools-plugin/
 COPY plugins/inference/onnxtools/pretrained-model-assets.json /build/yoao-onnxtools-plugin/
 COPY plugins/inference/onnxtools/scripts/create_plugin_manifest.py /build/yoao-onnxtools-plugin/scripts/
 COPY plugins/inference/onnxtools/scripts/validate_managed_lifecycle.py /build/yoao-onnxtools-plugin/scripts/

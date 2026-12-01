@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from yoao_backend_runtime import ManagedLruPool
+from yoao_plugin_sdk.inference.runtime import ManagedLruPool
 
 PoolId = Literal["image", "multiplex_video", "pvs_video"]
 
