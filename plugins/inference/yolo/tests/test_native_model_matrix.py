@@ -91,6 +91,8 @@ def test_controlled_prediction_and_sample_profiles_observe_the_expected_native_b
     spec = model_spec("ultralytics", base_model)
     model = YOLO(spec.yaml_filename)
     ref = expected(spec, [model.names[index] for index in range(len(model.names))])
+    from schemas import resolve_predict_plan
+
     ctx = Context(
         task=spec.task,
         model_id=f"trained:{ref['model_version_id']}",
@@ -99,15 +101,16 @@ def test_controlled_prediction_and_sample_profiles_observe_the_expected_native_b
         },
         params={"conf": 0.99, "max_det": 3},
     )
-    ctx._managed_receipt = ref
     monkeypatch.setattr("predictor.fetch_image", lambda _: Image.new("RGB", (160, 96)))
-    YoloPredictor._predict_closed_sync(model, "fixture", ctx)
+    execution = YoloPredictor._predict_closed_sync(
+        model, "fixture", resolve_predict_plan(ctx, managed_receipt=ref)
+    )
     assert bool(model.predictor.model.end2end) == spec.end2end
     assert model.predictor.args.nms is (False if spec.end2end else None)
     profile = qualification_profile("cpu", uuid.uuid4(), base_model=base_model)
     assert profile["options"] == model_options(base_model)
     if spec.task == "segment":
-        assert ctx._segmentation_meta["segmentation"]["dimensions"] == [96, 160]
+        assert execution.segmentation_meta["segmentation"]["dimensions"] == [96, 160]
     if spec.end2end:
         with pytest.raises(ValueError, match="inference branch"):
             verify_inference_branch(

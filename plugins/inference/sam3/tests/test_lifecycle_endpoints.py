@@ -327,7 +327,6 @@ def test_cancelled_image_inference_holds_lease_until_thread_finishes(
         )
         _mount_runtime(main, monkeypatch, image_pool=pool)
         monkeypatch.setattr(main, "fetch_image", lambda *_args, **_kwargs: object())
-        main._cache.clear()
         operation = _Operation([])
         task = asyncio.create_task(
             main._run_prompt(

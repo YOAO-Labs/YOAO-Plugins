@@ -16,7 +16,9 @@ cls（方向）语言/版本无关，仅按 size 选 mobile/server 档，被 rec
 from __future__ import annotations
 
 import os
+from collections.abc import Collection
 from dataclasses import dataclass
+from pathlib import Path
 
 MODELS_DIR = os.environ.get("RAPIDOCR_MODEL_DIR", "/app/models")
 
@@ -95,16 +97,86 @@ def _abs(rel: str) -> str:
     return os.path.join(MODELS_DIR, rel)
 
 
-def resolve(model_id: str, variants: dict[str, str] | None) -> ResolvedEngine:
+def required_assets(version: str, size: str, rec_lang: str) -> tuple[str, str, str]:
+    """Return the three relative ONNX asset paths required by a composite engine."""
+    return (
+        _DET[(version, size)],
+        _CLS[_CLS_FOR_SIZE[size]],
+        _REC[(version, size, rec_lang)],
+    )
+
+
+def discover_installed_assets(
+    models_dir: str | Path | None = None,
+) -> frozenset[str] | None:
+    """Return installed relative .onnx paths when the models directory exists."""
+    root = Path(MODELS_DIR if models_dir is None else models_dir)
+    if not root.is_dir():
+        return None
+    return frozenset(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*.onnx")
+        if path.is_file()
+    )
+
+
+def _installed_det_combos(
+    installed_assets: Collection[str] | None,
+) -> list[tuple[str, str]]:
+    if installed_assets is None:
+        return list(_DET_COMBOS)
+    available = set(installed_assets)
+    return [
+        combo
+        for combo in _DET_COMBOS
+        if set(required_assets(combo[0], combo[1], "universal")) <= available
+    ]
+
+
+def _installed_rec_combos(
+    installed_assets: Collection[str] | None,
+) -> list[tuple[str, str, str]]:
+    if installed_assets is None:
+        return list(_REC_COMBOS)
+    available = set(installed_assets)
+    return [
+        combo
+        for combo in _REC_COMBOS
+        if set(required_assets(combo[0], combo[1], combo[2])) <= available
+    ]
+
+
+def preflight_engine(resolved: ResolvedEngine) -> None:
+    """Verify all three ONNX model files exist before allocating an engine build."""
+    for path in (resolved.det_path, resolved.cls_path, resolved.rec_path):
+        if not os.path.isfile(path):
+            raise ValueError(f"RapidOCR model asset is not installed: {path}")
+
+
+def resolve(
+    model_id: str,
+    variants: dict[str, str] | None,
+    *,
+    installed_assets: Collection[str] | None = None,
+) -> ResolvedEngine:
     """把 (model_id, model_variants) 解析为引擎配置。缺省 variant 用各能力默认档。"""
     v = variants or {}
-    version = v.get("version", "v5")
-    size = v.get("size", "mobile")
-    lang = v.get("lang", "universal")
 
     if model_id == DET_MODEL_ID:
+        installed = _installed_det_combos(installed_assets)
+        default_combo = (
+            ("v5", "mobile")
+            if ("v5", "mobile") in installed
+            else (installed[0] if installed else ("v5", "mobile"))
+        )
+        version = v.get("version", default_combo[0])
+        size = v.get("size", default_combo[1])
         if (version, size) not in _DET:
             raise ValueError(f"未知 det variant: version={version} size={size}")
+        if installed_assets is not None and (version, size) not in installed:
+            raise ValueError(
+                f"det variant 未安装: version={version} size={size}"
+            )
         # det 原子只用 det，但 RapidOCR 构造需三件套 → cls/rec 取同档默认（不参与运行）。
         rec_lang = "universal"
         return _build(
@@ -112,9 +184,22 @@ def resolve(model_id: str, variants: dict[str, str] | None) -> ResolvedEngine:
         )
 
     if model_id in (REC_MODEL_ID, E2E_MODEL_ID):
+        installed_rec = _installed_rec_combos(installed_assets)
+        default_rec = (
+            ("v5", "mobile", "universal")
+            if ("v5", "mobile", "universal") in installed_rec
+            else (installed_rec[0] if installed_rec else ("v5", "mobile", "universal"))
+        )
+        version = v.get("version", default_rec[0])
+        size = v.get("size", default_rec[1])
+        lang = v.get("lang", default_rec[2])
         if (version, size, lang) not in _REC:
             raise ValueError(
                 f"未知 rec/e2e variant: version={version} size={size} lang={lang}"
+            )
+        if installed_assets is not None and (version, size, lang) not in installed_rec:
+            raise ValueError(
+                f"rec/e2e variant 未安装: version={version} size={size} lang={lang}"
             )
         if model_id == REC_MODEL_ID:
             # rec 原子吃 crop：跳过 det（构造仍需 det 路径，不运行），跑 cls+rec。
@@ -186,14 +271,20 @@ def _size_axis(combos: list[tuple]) -> dict:
     }
 
 
-def _lang_axis() -> dict:
+def _lang_axis(combos: list[tuple[str, str, str]] | None = None) -> dict:
+    all_options = [
+        {"value": "universal", "label": "通用(中英)"},
+        {"value": "en", "label": "英文"},
+    ]
+    if combos is None:
+        variants = all_options
+    else:
+        present = {c[2] for c in combos}
+        variants = [opt for opt in all_options if opt["value"] in present]
     return {
         "key": "lang",
         "title": "语言",
-        "variants": [
-            {"value": "universal", "label": "通用(中英)"},
-            {"value": "en", "label": "英文"},
-        ],
+        "variants": variants,
     }
 
 
@@ -276,7 +367,12 @@ def _e2e_params() -> dict:
     }
 
 
-def _det_entry(device: str | None = None) -> dict:
+def _det_entry(
+    device: str | None = None,
+    combos: list[tuple[str, str]] | None = None,
+) -> dict:
+    active = _DET_COMBOS if combos is None else combos
+    default = ("v5", "mobile") if ("v5", "mobile") in active else active[0]
     return {
         "id": DET_MODEL_ID,
         "display_name": "RapidOCR · 文本检测（原子）",
@@ -289,14 +385,23 @@ def _det_entry(device: str | None = None) -> dict:
         "supported_inputs": ["full_image"],
         "supported_geometric_outputs": ["polygon"],
         "params": _det_params(),
-        "supported_variants": [_version_axis(_DET_COMBOS), _size_axis(_DET_COMBOS)],
-        "variant_combinations": [list(c) for c in _DET_COMBOS],
-        "default_variants": {"version": "v5", "size": "mobile"},
+        "supported_variants": [_version_axis(active), _size_axis(active)],
+        "variant_combinations": [list(c) for c in active],
+        "default_variants": {"version": default[0], "size": default[1]},
         "resource_profile": {"device": device or _device(), "batchable": True},
     }
 
 
-def _rec_entry(device: str | None = None) -> dict:
+def _rec_entry(
+    device: str | None = None,
+    combos: list[tuple[str, str, str]] | None = None,
+) -> dict:
+    active = _REC_COMBOS if combos is None else combos
+    default = (
+        ("v5", "mobile", "universal")
+        if ("v5", "mobile", "universal") in active
+        else active[0]
+    )
     return {
         "id": REC_MODEL_ID,
         "display_name": "RapidOCR · 文本识别（原子）",
@@ -312,17 +417,30 @@ def _rec_entry(device: str | None = None) -> dict:
         "output_attribute_schema": [_ATTR_TEXT, _ATTR_ORIENT, _ATTR_LANG],
         # rec 原子无可调阈值：text_score 在 rec-only 路径是 no-op（见上方注释）。
         "supported_variants": [
-            _version_axis(_REC_COMBOS),
-            _size_axis(_REC_COMBOS),
-            _lang_axis(),
+            _version_axis(active),
+            _size_axis(active),
+            _lang_axis(active),
         ],
-        "variant_combinations": [list(c) for c in _REC_COMBOS],
-        "default_variants": {"version": "v5", "size": "mobile", "lang": "universal"},
+        "variant_combinations": [list(c) for c in active],
+        "default_variants": {
+            "version": default[0],
+            "size": default[1],
+            "lang": default[2],
+        },
         "resource_profile": {"device": device or _device(), "batchable": True},
     }
 
 
-def _e2e_entry(device: str | None = None) -> dict:
+def _e2e_entry(
+    device: str | None = None,
+    combos: list[tuple[str, str, str]] | None = None,
+) -> dict:
+    active = _REC_COMBOS if combos is None else combos
+    default = (
+        ("v5", "mobile", "universal")
+        if ("v5", "mobile", "universal") in active
+        else active[0]
+    )
     return {
         "id": E2E_MODEL_ID,
         "display_name": "RapidOCR · 端到端 OCR",
@@ -338,12 +456,16 @@ def _e2e_entry(device: str | None = None) -> dict:
         "output_attribute_schema": [_ATTR_TEXT, _ATTR_ORIENT, _ATTR_LANG],
         "params": _e2e_params(),
         "supported_variants": [
-            _version_axis(_REC_COMBOS),
-            _size_axis(_REC_COMBOS),
-            _lang_axis(),
+            _version_axis(active),
+            _size_axis(active),
+            _lang_axis(active),
         ],
-        "variant_combinations": [list(c) for c in _REC_COMBOS],
-        "default_variants": {"version": "v5", "size": "mobile", "lang": "universal"},
+        "variant_combinations": [list(c) for c in active],
+        "default_variants": {
+            "version": default[0],
+            "size": default[1],
+            "lang": default[2],
+        },
         "resource_profile": {"device": device or _device(), "batchable": True},
     }
 
@@ -353,5 +475,17 @@ def _device() -> str:
     return "cpu" if raw == "cpu" else "gpu"
 
 
-def model_entries(*, device: str | None = None) -> list[dict]:
-    return [_det_entry(device), _rec_entry(device), _e2e_entry(device)]
+def model_entries(
+    *,
+    device: str | None = None,
+    installed_assets: Collection[str] | None = None,
+) -> list[dict]:
+    det_combos = _installed_det_combos(installed_assets)
+    rec_combos = _installed_rec_combos(installed_assets)
+    entries: list[dict] = []
+    if det_combos:
+        entries.append(_det_entry(device, det_combos))
+    if rec_combos:
+        entries.append(_rec_entry(device, rec_combos))
+        entries.append(_e2e_entry(device, rec_combos))
+    return entries

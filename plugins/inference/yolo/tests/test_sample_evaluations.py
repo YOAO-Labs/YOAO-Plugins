@@ -530,9 +530,10 @@ async def test_lost_response_is_recovered_from_receipt_without_another_native_ca
         raising=False,
     )
 
-    async def native(batch, *, operation):
+    async def native(
+        batch, *, operation, evaluation_profile=None, resolved_key_out=None
+    ):
         calls.append("native")
-        batch.context._evaluation_meta = {"width": 8, "height": 4}
         return [
             PredictionResult(
                 task="sample",
@@ -542,7 +543,11 @@ async def test_lost_response_is_recovered_from_receipt_without_another_native_ca
                     "trained_model": batch.context.frozen_model_ref.model_dump(
                         mode="json"
                     ),
-                    "sample_evaluation": {"profile_digest": profile["profile_digest"]},
+                    "sample_evaluation": {
+                        "profile_digest": profile["profile_digest"],
+                        "width": 8,
+                        "height": 4,
+                    },
                 },
             )
         ]

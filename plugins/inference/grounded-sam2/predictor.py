@@ -22,8 +22,9 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from importlib.resources import files
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 
@@ -169,8 +170,16 @@ class GroundedSAM2Predictor:
             raise RuntimeError("CUDA plugin cannot fall back to CPU")
         self.embedding_cache = embedding_cache
         self.cleanup_uncertain = False
+        self._lock = threading.Lock()
 
         self._sam_predictor, self._dino_model = self._load_models()
+
+    def _predictor_lock(self) -> threading.Lock:
+        lock = getattr(self, "_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._lock = lock
+        return lock
 
     # ---------- 模型加载 ----------
 
@@ -276,6 +285,7 @@ class GroundedSAM2Predictor:
         points: list[list[float]],
         labels: list[int],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         scribbles: Sequence[Mapping[str, Any]] | None = None,
         multimask_output: bool = False,
         mask_input: str | None = None,
@@ -292,32 +302,33 @@ class GroundedSAM2Predictor:
         mask_input (上一轮 256×256 low-res logits, base64) 回灌; multimask=False
         的单 mask 精修阶段把本轮 low-res 编码回 mask_input_next 供下一次回传。
         """
-        w, h, hit = self._prime_sam(image, cache_key)
-        if scribbles is not None:
-            if points:
-                raise PromptAdapterError("points and scribbles are mutually exclusive")
-            points, labels = scribbles_to_point_prompts(
-                scribbles,
-                image_size=(w, h),
-                max_rasterized_pixels=MAX_SCRIBBLE_RASTERIZED_PIXELS,
+        with self._predictor_lock():
+            w, h, hit = self._prime_sam(image, cache_key, image_loader=image_loader)
+            if scribbles is not None:
+                if points:
+                    raise PromptAdapterError("points and scribbles are mutually exclusive")
+                points, labels = scribbles_to_point_prompts(
+                    scribbles,
+                    image_size=(w, h),
+                    max_rasterized_pixels=MAX_SCRIBBLE_RASTERIZED_PIXELS,
+                )
+            px = np.array([[p[0] * w, p[1] * h] for p in points], dtype=np.float32)
+            lab = np.array(labels, dtype=np.int32)
+            kwargs: dict[str, Any] = {}
+            dense_prompt = _resolve_mask_input(
+                mask_input,
+                mask_prompt,
+                width=w,
+                height=h,
             )
-        px = np.array([[p[0] * w, p[1] * h] for p in points], dtype=np.float32)
-        lab = np.array(labels, dtype=np.int32)
-        kwargs: dict[str, Any] = {}
-        dense_prompt = _resolve_mask_input(
-            mask_input,
-            mask_prompt,
-            width=w,
-            height=h,
-        )
-        if dense_prompt is not None:
-            kwargs["mask_input"] = dense_prompt
-        masks, scores, low_res = self._sam_predictor.predict(
-            point_coords=px,
-            point_labels=lab,
-            multimask_output=multimask_output,
-            **kwargs,
-        )
+            if dense_prompt is not None:
+                kwargs["mask_input"] = dense_prompt
+            masks, scores, low_res = self._sam_predictor.predict(
+                point_coords=px,
+                point_labels=lab,
+                multimask_output=multimask_output,
+                **kwargs,
+            )
         results = self._masks_to_results(
             masks,
             scores,
@@ -342,6 +353,7 @@ class GroundedSAM2Predictor:
         image: Image.Image | None,
         bbox: list[float],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         multimask_output: bool = False,
         mask_input: str | None = None,
         mask_prompt: Mapping[str, Any] | None = None,
@@ -355,25 +367,26 @@ class GroundedSAM2Predictor:
 
         框是单发 prompt (前端不链式精修), 第 3 项 mask_input_next 恒 None。
         """
-        w, h, hit = self._prime_sam(image, cache_key)
-        x1, y1, x2, y2 = bbox
-        box_px = np.array([x1 * w, y1 * h, x2 * w, y2 * h], dtype=np.float32)
-        kwargs: dict[str, Any] = {}
-        dense_prompt = _resolve_mask_input(
-            mask_input,
-            mask_prompt,
-            width=w,
-            height=h,
-        )
-        if dense_prompt is not None:
-            kwargs["mask_input"] = dense_prompt
-        masks, scores, low_res = self._sam_predictor.predict(
-            point_coords=None,
-            point_labels=None,
-            box=box_px[None, :],
-            multimask_output=multimask_output,
-            **kwargs,
-        )
+        with self._predictor_lock():
+            w, h, hit = self._prime_sam(image, cache_key, image_loader=image_loader)
+            x1, y1, x2, y2 = bbox
+            box_px = np.array([x1 * w, y1 * h, x2 * w, y2 * h], dtype=np.float32)
+            kwargs: dict[str, Any] = {}
+            dense_prompt = _resolve_mask_input(
+                mask_input,
+                mask_prompt,
+                width=w,
+                height=h,
+            )
+            if dense_prompt is not None:
+                kwargs["mask_input"] = dense_prompt
+            masks, scores, low_res = self._sam_predictor.predict(
+                point_coords=None,
+                point_labels=None,
+                box=box_px[None, :],
+                multimask_output=multimask_output,
+                **kwargs,
+            )
         results = self._masks_to_results(
             masks,
             scores,
@@ -400,6 +413,7 @@ class GroundedSAM2Predictor:
         image: Image.Image | None,
         mask_prompt: Mapping[str, Any],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         mask_input: str | None = None,
         cache_key: str | None = None,
         simplify_tolerance: float | None = None,
@@ -408,20 +422,21 @@ class GroundedSAM2Predictor:
     ) -> tuple[list[dict[str, Any]], bool, str | None]:
         """Refine an authorized Mask seed without an additional sparse prompt."""
 
-        w, h, hit = self._prime_sam(image, cache_key)
-        dense_prompt = _resolve_mask_input(
-            mask_input,
-            mask_prompt,
-            width=w,
-            height=h,
-        )
-        assert dense_prompt is not None
-        masks, scores, low_res = self._sam_predictor.predict(
-            point_coords=None,
-            point_labels=None,
-            mask_input=dense_prompt,
-            multimask_output=False,
-        )
+        with self._predictor_lock():
+            w, h, hit = self._prime_sam(image, cache_key, image_loader=image_loader)
+            dense_prompt = _resolve_mask_input(
+                mask_input,
+                mask_prompt,
+                width=w,
+                height=h,
+            )
+            assert dense_prompt is not None
+            masks, scores, low_res = self._sam_predictor.predict(
+                point_coords=None,
+                point_labels=None,
+                mask_input=dense_prompt,
+                multimask_output=False,
+            )
         results = self._masks_to_results(
             masks,
             scores,
@@ -446,6 +461,7 @@ class GroundedSAM2Predictor:
         image: Image.Image | None,
         boxes: list[tuple[list[float], int]],
         *,
+        image_loader: Callable[[], Image.Image] | None = None,
         cache_key: str | None = None,
         simplify_tolerance: float | None = None,
     ) -> tuple[list[dict[str, Any]], bool]:
@@ -464,26 +480,31 @@ class GroundedSAM2Predictor:
             (协议 result 数组, embedding 命中标志)。每条 result 带 ``parent_box_idx``,
             供平台 merge 回对应父框。
         """
-        w, h, hit = self._prime_sam(image, cache_key)
         out: list[dict[str, Any]] = []
-        for bbox, parent_idx in boxes:
-            x1, y1, x2, y2 = bbox
-            box_px = np.array([x1 * w, y1 * h, x2 * w, y2 * h], dtype=np.float32)
-            masks, scores, _ = self._sam_predictor.predict(
-                point_coords=None,
-                point_labels=None,
-                box=box_px[None, :],
-                multimask_output=False,
-            )
-            for entry in self._masks_to_results(
-                masks, scores, w, h, simplify_tolerance
-            ):
-                entry["parent_box_idx"] = parent_idx
-                out.append(entry)
+        with self._predictor_lock():
+            w, h, hit = self._prime_sam(image, cache_key, image_loader=image_loader)
+            for bbox, parent_idx in boxes:
+                x1, y1, x2, y2 = bbox
+                box_px = np.array([x1 * w, y1 * h, x2 * w, y2 * h], dtype=np.float32)
+                masks, scores, _ = self._sam_predictor.predict(
+                    point_coords=None,
+                    point_labels=None,
+                    box=box_px[None, :],
+                    multimask_output=False,
+                )
+                for entry in self._masks_to_results(
+                    masks, scores, w, h, simplify_tolerance
+                ):
+                    entry["parent_box_idx"] = parent_idx
+                    out.append(entry)
         return out, hit
 
     def _prime_sam(
-        self, image: Image.Image | None, cache_key: str | None
+        self,
+        image: Image.Image | None,
+        cache_key: str | None,
+        *,
+        image_loader: Callable[[], Image.Image] | None = None,
     ) -> tuple[int, int, bool]:
         """命中: restore state, 返回 (w, h, True). 未命中: set_image + put, 返回 (w, h, False).
 
@@ -494,6 +515,8 @@ class GroundedSAM2Predictor:
             if entry is not None:
                 self._restore_sam(entry)
                 return entry.wh[0], entry.wh[1], True
+        if image is None and image_loader is not None:
+            image = image_loader()
         if image is None:
             raise ValueError("image is required when cache miss")
         np_img, w, h = self._to_numpy(image)
@@ -573,19 +596,23 @@ class GroundedSAM2Predictor:
 
         # mask / both 共享 SAM image embedding + mask 推理路径.
         # 注意 text 路径 image 永远不为 None(DINO 要原图), 这里不会触发 ValueError.
-        hit = False
-        if cache_key and self.embedding_cache is not None:
-            entry = self.embedding_cache.get(cache_key)
-            if entry is not None:
-                self._restore_sam(entry)
-                hit = True
-        if not hit:
-            self._sam_predictor.set_image(np_img)
+        with self._predictor_lock():
+            hit = False
             if cache_key and self.embedding_cache is not None:
-                self.embedding_cache.put(cache_key, self._snapshot_sam(w, h))
-        masks, scores, _ = self._sam_predictor.predict(
-            point_coords=None, point_labels=None, box=boxes_xyxy, multimask_output=False
-        )
+                entry = self.embedding_cache.get(cache_key)
+                if entry is not None:
+                    self._restore_sam(entry)
+                    hit = True
+            if not hit:
+                self._sam_predictor.set_image(np_img)
+                if cache_key and self.embedding_cache is not None:
+                    self.embedding_cache.put(cache_key, self._snapshot_sam(w, h))
+            masks, scores, _ = self._sam_predictor.predict(
+                point_coords=None,
+                point_labels=None,
+                box=boxes_xyxy,
+                multimask_output=False,
+            )
         # masks shape: (N, 1, H, W) 或 (N, H, W); 统一展平
         if masks.ndim == 4:
             masks = masks[:, 0]

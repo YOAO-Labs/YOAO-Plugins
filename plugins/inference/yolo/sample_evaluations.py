@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import fcntl
@@ -14,7 +15,7 @@ import re
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -278,8 +279,15 @@ def verify_input(file_path, request):
         ) from exc
 
 
-def observed_inference(model, ctx, width, height):
-    expected_options = ctx._evaluation_profile["options"]
+def observed_inference(model, plan, width, height):
+    profile = getattr(plan, "evaluation_profile", None)
+    if profile is None:
+        raise error(
+            409,
+            "evaluation_profile_changed",
+            "Frozen inference runtime profile is unavailable",
+        )
+    expected_options = profile["options"]
     args = model.predictor.args
     actual = {
         key: getattr(args, key, None) for key in expected_options if key != "stream"
@@ -289,7 +297,7 @@ def observed_inference(model, ctx, width, height):
         actual["imgsz"] = 640
     if (
         actual != expected_options
-        or str(model.device) != ctx._evaluation_profile["effective_device"]
+        or str(model.device) != profile["effective_device"]
     ):
         raise error(
             409,
@@ -304,7 +312,7 @@ def observed_inference(model, ctx, width, height):
             "evaluation_options_differ",
             "Effective input size or precision differs from the frozen profile",
         )
-    request = ctx.sample_evaluation
+    request = plan.sample_evaluation
     return {
         "request_id": str(request.request_id),
         "binding_digest": request.binding_digest,
@@ -317,8 +325,8 @@ def observed_inference(model, ctx, width, height):
         "height": height,
         "effective_device": str(model.device),
         "options": actual,
-        "conf": ctx.params.conf,
-        "nms_iou": ctx.params.iou,
+        "conf": plan.params.conf,
+        "nms_iou": plan.params.iou,
         "end2end": bool(getattr(model.predictor.model, "end2end", False)),
     }
 
@@ -361,22 +369,37 @@ class EvaluationRequestStore:
                 "The frozen evaluation request store has changed",
             )
 
+    def _acquire_lock(self, name):
+        self.root.mkdir(parents=True, exist_ok=True)
+        stream = (self.root / f"lock-{name}").open("a+b")
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            stream.close()
+            raise error(
+                409,
+                "evaluation_request_busy",
+                "Evaluation request is still running or being sealed",
+            ) from exc
+        except BaseException:
+            stream.close()
+            raise
+        return stream
+
+    @staticmethod
+    def _release_lock(stream) -> None:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+        finally:
+            stream.close()
+
     @contextmanager
     def _lock(self, name):
-        self.root.mkdir(parents=True, exist_ok=True)
-        with (self.root / f"lock-{name}").open("a+b") as stream:
-            try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise error(
-                    409,
-                    "evaluation_request_busy",
-                    "Evaluation request is still running or being sealed",
-                ) from exc
-            try:
-                yield
-            finally:
-                fcntl.flock(stream, fcntl.LOCK_UN)
+        stream = self._acquire_lock(name)
+        try:
+            yield
+        finally:
+            self._release_lock(stream)
 
     def _stripe(self, request_id):
         return uuid.UUID(str(request_id)).int % LOCK_STRIPES
@@ -528,11 +551,11 @@ class EvaluationRequestStore:
             except FileNotFoundError:
                 continue
 
-    @contextmanager
-    def execution(self, request):
+    def _acquire_execution(self, request):
         self._assert_storage(request.storage_identity)
         stripe = self._stripe(request.request_id)
-        with self._lock(stripe):
+        stream = self._acquire_lock(stripe)
+        try:
             record = self._read(request.request_id)
             if record:
                 self._binding_matches(record, request)
@@ -556,7 +579,43 @@ class EvaluationRequestStore:
                     "evaluation_request_sealed",
                     "Evaluation request was sealed and cannot start late native work",
                 )
+            return stream, record
+        except BaseException:
+            self._release_lock(stream)
+            raise
+
+    @contextmanager
+    def execution(self, request):
+        stream, record = self._acquire_execution(request)
+        try:
             yield record
+        finally:
+            self._release_lock(stream)
+
+    @asynccontextmanager
+    async def execution_async(self, request):
+        stream, record = await asyncio.to_thread(self._acquire_execution, request)
+        try:
+            yield record
+        finally:
+            await asyncio.to_thread(self._release_lock, stream)
+
+    async def storage_identity_async(self):
+        return await asyncio.to_thread(lambda: self.storage_identity)
+
+    async def publish_async(self, request, record, response):
+        await asyncio.to_thread(self.publish, request, record, response)
+
+    async def receipt_async(self, request_id, *, binding_digest, storage_identity):
+        return await asyncio.to_thread(
+            self.receipt,
+            request_id,
+            binding_digest=binding_digest,
+            storage_identity=storage_identity,
+        )
+
+    async def seal_async(self, request_id, request):
+        return await asyncio.to_thread(self.seal, request_id, request)
 
     def publish(self, request, record, response):
         persisted = self._read(request.request_id)

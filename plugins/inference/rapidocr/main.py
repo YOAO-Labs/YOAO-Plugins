@@ -81,7 +81,7 @@ from engine_pool import (
     EnginePool,
     EnginePoolBusyError,
 )
-from plugin_assets import verify_assets
+from plugin_assets import verify_assets, verify_assets_inventory
 from predictor import (
     RapidOCREngineBuildError,
     RapidOCREngineFactory,
@@ -179,6 +179,7 @@ class AppRuntime:
     plugin_gpu_facts: dict[str, Any] | None = None
     cuda_runtime: str | None = None
     lifecycle_verified: bool = False
+    installed_assets: frozenset[str] | None = None
 
 
 def _runtime() -> AppRuntime:
@@ -254,8 +255,10 @@ async def lifespan(app: FastAPI):
         asset_sha = _plugin_env(
             "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
         ) or ""
-        weights = verify_assets(data_dir, asset_sha)
+        weights, runtime.installed_assets = verify_assets_inventory(data_dir, asset_sha)
         catalog.MODELS_DIR = str(data_dir / "models")
+    else:
+        runtime.installed_assets = catalog.discover_installed_assets(catalog.MODELS_DIR)
     keyring_file = (
         _plugin_env("YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE")
         if policy.plugin_mode
@@ -297,6 +300,9 @@ async def lifespan(app: FastAPI):
         POOL_CAP,
         runtime.engine_factory.build,
         inspect_engine_providers,
+        preflight_engine=(
+            catalog.preflight_engine if runtime.installed_assets is not None else None
+        ),
         build_timeout=BUILD_TIMEOUT,
         validate_engine=strict_cuda_engine_error if policy.strict_cuda else None,
     )
@@ -441,7 +447,10 @@ def setup() -> dict[str, Any]:
         "supported_geometric_outputs": ["polygon"],
         "infra": "onnx",
         "warmup_endpoint": True,
-        "models": catalog.model_entries(device=policy.resource_profile_device),
+        "models": catalog.model_entries(
+            device=policy.resource_profile_device,
+            installed_assets=runtime.installed_assets,
+        ),
     }
     if policy.plugin_mode:
         payload.update(
@@ -616,9 +625,13 @@ async def warmup(request: Request) -> WarmupResponse:
     try:
         model_id, variants = _warmup_target(await _optional_request_json(request))
         try:
-            resolved = catalog.resolve(model_id, variants)
+            resolved = catalog.resolve(
+                model_id,
+                variants,
+                installed_assets=runtime.installed_assets,
+            )
             cache_hit, load_ms, evicted = await runtime.engine_pool.warmup(resolved)
-        except (ValueError, FileNotFoundError) as exc:
+        except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except EngineBuildTimeout as exc:
             _track_operation_future(operation, exc.builder)
@@ -673,7 +686,11 @@ async def _run_predict(
             detail="model_variants must be a string-to-string object",
         )
     try:
-        resolved = catalog.resolve(model_id, variants)
+        resolved = catalog.resolve(
+            model_id,
+            variants,
+            installed_assets=runtime.installed_assets,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -698,6 +715,8 @@ async def _run_predict(
                     model_load_ms=load_ms,
                 )
             )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except EngineBuildTimeout as exc:
             _track_operation_future(operation, exc.builder)
             raise HTTPException(status_code=503, detail=str(exc)) from exc

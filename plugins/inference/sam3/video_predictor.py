@@ -60,6 +60,14 @@ DEFAULT_MAX_WINDOW_FRAMES = int(os.getenv("SAM3_VIDEO_MAX_WINDOW_FRAMES", "16"))
 _POLYGON_TOLERANCE = 1.0
 
 
+def _is_cuda_failure(exc: BaseException) -> bool:
+    return (
+        is_device_error(exc)
+        or isinstance(exc, torch.cuda.OutOfMemoryError)
+        or "cuda" in f"{type(exc).__name__}: {exc}".lower()
+    )
+
+
 class SAM3MultiplexVideoTracker:
     """SAM 3.1 multiplex video predictor 封装 (单模型, 无变体维)。
 
@@ -104,11 +112,18 @@ class SAM3MultiplexVideoTracker:
                 )
         except Exception as exc:  # noqa: BLE001
             if is_device_error(exc):
+                self.cleanup_uncertain = True
                 free_gpu_memory()
-                raise DeviceUnavailableError(
+                err = DeviceUnavailableError(
                     "SAM3 multiplex video model requires a healthy CUDA device; "
                     "CPU fallback is not supported"
-                ) from exc
+                )
+                setattr(err, "cleanup_uncertain", True)
+                raise err from exc
+            if _is_cuda_failure(exc):
+                self.cleanup_uncertain = True
+                free_gpu_memory()
+                setattr(exc, "cleanup_uncertain", True)
             raise
         _patch_init_state_kwargs(predictor)
         return predictor
@@ -296,6 +311,10 @@ class SAM3MultiplexVideoTracker:
                         }
                     )
             return results
+        except BaseException as exc:
+            if (session_id is None and self.device != "cpu") or _is_cuda_failure(exc):
+                self.cleanup_uncertain = True
+            raise
         finally:
             if session_id is not None:
                 try:

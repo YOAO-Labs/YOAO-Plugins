@@ -35,6 +35,7 @@ from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 
 import asyncio
 import functools
+import inspect
 import logging
 import math
 import os
@@ -486,7 +487,6 @@ async def _value_error_to_400(_request: Request, exc: ValueError):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
-_cache = EmbeddingCache(capacity=EMBEDDING_CACHE_SIZE, sam_variant=MODEL_VERSION)
 _POOL_KEY: str = MODEL_VERSION  # opaque key, 协议 §4.3 sam3 用 model_variant 字符串
 _MULTIPLEX_KEY = "sam3_video"
 _PVS_KEY = "sam3_video_interactive"
@@ -527,8 +527,11 @@ def _qualification_weights(*, required: bool = False) -> list[dict[str, Any]]:
     return weights
 
 
-def _build_predictor(_key: str = _POOL_KEY) -> SAM3Predictor:
-    return SAM3Predictor(embedding_cache=_cache)
+def _build_predictor(
+    _key: str = _POOL_KEY,
+    cache: EmbeddingCache | None = None,
+) -> SAM3Predictor:
+    return SAM3Predictor(embedding_cache=cache)
 
 
 def _build_video_tracker(_key: str = _MULTIPLEX_KEY) -> SAM3MultiplexVideoTracker:
@@ -556,18 +559,95 @@ def _cleanup_image_attachments(attachments: tuple[Any, ...]) -> None:
 
 
 def _image_artifact(key: str) -> BuildArtifact[SAM3Predictor]:
+    cache = EmbeddingCache(capacity=EMBEDDING_CACHE_SIZE, sam_variant=MODEL_VERSION)
+    params = inspect.signature(_build_predictor).parameters
+    accepts_cache = "cache" in params or any(
+        param.kind is inspect.Parameter.VAR_KEYWORD
+        or param.kind is inspect.Parameter.VAR_POSITIONAL
+        for param in params.values()
+    ) or len(params) >= 2
+    predictor = (
+        _build_predictor(key, cache) if accepts_cache else _build_predictor(key)
+    )
+    if getattr(predictor, "embedding_cache", None) is None:
+        try:
+            predictor.embedding_cache = cache
+        except AttributeError:
+            pass
     return BuildArtifact(
-        resource=_build_predictor(key),
-        attachments=(_cache,),
+        resource=predictor,
+        attachments=(cache,),
+        cleanup_uncertain=(getattr(predictor, "cleanup_uncertain", False) is True),
     )
 
 
 def _multiplex_artifact(key: str) -> BuildArtifact[SAM3MultiplexVideoTracker]:
-    return BuildArtifact(resource=_build_video_tracker(key))
+    tracker = _build_video_tracker(key)
+    return BuildArtifact(
+        resource=tracker,
+        cleanup_uncertain=(getattr(tracker, "cleanup_uncertain", False) is True),
+    )
 
 
 def _pvs_artifact(key: str) -> BuildArtifact[SAM3PVSVideoTracker]:
-    return BuildArtifact(resource=_build_pvs_tracker(key))
+    tracker = _build_pvs_tracker(key)
+    return BuildArtifact(
+        resource=tracker,
+        cleanup_uncertain=(getattr(tracker, "cleanup_uncertain", False) is True),
+    )
+
+
+def _empty_cache_stats() -> dict[str, Any]:
+    return {
+        "size": 0,
+        "capacity": EMBEDDING_CACHE_SIZE,
+        "hits": 0,
+        "misses": 0,
+        "hit_rate": 0.0,
+        "variant": MODEL_VERSION,
+    }
+
+
+async def _image_cache_stats(runtime: AppRuntime) -> dict[str, Any]:
+    inspect_entries = getattr(runtime.image_pool, "inspect_entries", None)
+    if inspect_entries is None:
+        return _empty_cache_stats()
+    entries = await inspect_entries(
+        lambda _key, _predictor, attachments: next(
+            (item.stats() for item in attachments if isinstance(item, EmbeddingCache)),
+            None,
+        )
+    )
+    stats = [item for item in entries if item is not None]
+    if not stats:
+        return _empty_cache_stats()
+    if len(stats) == 1:
+        return stats[0]
+    total_size = sum(item["size"] for item in stats)
+    total_capacity = sum(item["capacity"] for item in stats)
+    total_hits = sum(item["hits"] for item in stats)
+    total_misses = sum(item["misses"] for item in stats)
+    total = total_hits + total_misses
+    return {
+        "size": total_size,
+        "capacity": total_capacity,
+        "hits": total_hits,
+        "misses": total_misses,
+        "hit_rate": round(total_hits / total, 4) if total else 0.0,
+        "variant": MODEL_VERSION,
+    }
+
+
+async def _image_cache_size(runtime: AppRuntime) -> int:
+    inspect_entries = getattr(runtime.image_pool, "inspect_entries", None)
+    if inspect_entries is None:
+        return 0
+    sizes = await inspect_entries(
+        lambda _key, _predictor, attachments: sum(
+            item.size() for item in attachments if isinstance(item, EmbeddingCache)
+        )
+    )
+    return sum(sizes)
 
 
 def _require_checkpoint(filename: str) -> None:
@@ -843,7 +923,7 @@ async def health(response: Response) -> dict:
         "gpu": available,
         "gpu_info": gpu_info,
         "host": host,
-        "cache": _cache.stats(),
+        "cache": await _image_cache_stats(runtime),
         "model_version": MODEL_VERSION,
         "loaded": total_loaded > 0,
         "pool": _legacy_image_pool_status(image_snapshot),
@@ -1140,14 +1220,14 @@ def versions() -> dict:
 
 
 @app.get("/metrics", include_in_schema=False)
-def metrics() -> Response:
-    update_cache_size(_cache.size())
+async def metrics() -> Response:
+    update_cache_size(await _image_cache_size(_runtime()))
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/cache/stats")
-def cache_stats() -> dict:
-    return _cache.stats()
+async def cache_stats() -> dict:
+    return await _image_cache_stats(_runtime())
 
 
 def _validate_body(model_type: Any, body: Any) -> Any:
@@ -1528,14 +1608,13 @@ def _run_prompt_sync(
         points = [list(point) for point in mask_context.points]
         labels = list(mask_context.labels or [1] * len(points))
         multimask = mask_context.multimask_output
-        image = (
-            None
-            if _cache.peek(cache_key)
-            else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             return p.predict_interactive(
-                image,
+                None,
+                image_loader=image_loader,
                 points=points,
                 labels=labels,
                 multimask_output=multimask,
@@ -1562,14 +1641,13 @@ def _run_prompt_sync(
         # inst 单框单 mask (≠ exemplar 的全图相似; bbox prompt 已退役).
         box = list(mask_context.bbox)
         multimask = mask_context.multimask_output
-        image = (
-            None
-            if _cache.peek(cache_key)
-            else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             return p.predict_interactive(
-                image,
+                None,
+                image_loader=image_loader,
                 box=box,
                 multimask_output=multimask,
                 mask_input=mask_context.mask_input,
@@ -1595,17 +1673,13 @@ def _run_prompt_sync(
                 },
             )
         output_geometry, prompt_revision = _coerce_interactive_output(ctx)
-        image = (
-            None
-            if _cache.peek(cache_key)
-            else fetch_image(
-                file_path,
-                timeout=IMAGE_DOWNLOAD_TIMEOUT,
-            )
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             return p.predict_interactive(
-                image,
+                None,
+                image_loader=image_loader,
                 mask_input=mask_context.mask_input,
                 mask_prompt=mask_prompt,
                 cache_key=cache_key,
@@ -1629,17 +1703,13 @@ def _run_prompt_sync(
                     "message": "scribbles are required",
                 },
             )
-        image = (
-            None
-            if _cache.peek(cache_key)
-            else fetch_image(
-                file_path,
-                timeout=IMAGE_DOWNLOAD_TIMEOUT,
-            )
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         try:
             return p.predict_interactive(
-                image,
+                None,
+                image_loader=image_loader,
                 scribbles=[
                     stroke.model_dump(mode="json") for stroke in mask_context.scribbles
                 ],
@@ -1666,14 +1736,13 @@ def _run_prompt_sync(
         output_mode = _coerce_output(ctx)
         # SAM 3 PCS text 走 image predictor + 缓存; 与 grounded-sam2 (DINO 原图必拉) 不同,
         # 缓存命中时可省 fetch_image. text/exemplar 不回灌 mask_input → 第 3 项恒 None.
-        image = (
-            None
-            if _cache.peek(cache_key)
-            else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         results, hit = p.predict_text(
-            image,
+            None,
             text,
+            image_loader=image_loader,
             output=output_mode,
             cache_key=cache_key,
             simplify_tolerance=simplify_tol,
@@ -1687,14 +1756,13 @@ def _run_prompt_sync(
         exemplars = _coerce_exemplars(ctx)
         text = (ctx.get("text") or "").strip() or None
         output_mode = _coerce_output(ctx)
-        image = (
-            None
-            if _cache.peek(cache_key)
-            else fetch_image(file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT)
+        image_loader = functools.partial(
+            fetch_image, file_path, timeout=IMAGE_DOWNLOAD_TIMEOUT
         )
         results, hit = p.predict_exemplars(
-            image,
+            None,
             exemplars,
+            image_loader=image_loader,
             text=text,
             output=output_mode,
             cache_key=cache_key,
@@ -1747,12 +1815,12 @@ async def _run_prompt(
         raise
 
 
-def _observe(prompt_type: str, hit: bool, started: float) -> int:
+async def _observe(prompt_type: str, hit: bool, started: float) -> int:
     elapsed = time.perf_counter() - started
     cache_status = "hit" if hit else "miss"
     record_cache(prompt_type, hit)
     record_inference(prompt_type, cache_status, elapsed)
-    update_cache_size(_cache.size())
+    update_cache_size(await _image_cache_size(_runtime()))
     return int(elapsed * 1000)
 
 
@@ -2129,7 +2197,10 @@ async def _run_pvs_video_tracker(
                         status_code=422,
                         detail="sam3_video_interactive tracker requires a seed",
                     )
-                local_path = _video_local_path(file_path)
+                local_path = await _run_executor_to_completion(
+                    functools.partial(_video_local_path, file_path),
+                    operation,
+                )
                 cleanup = local_path != file_path
                 try:
                     token = await pvs_sessions.start(
@@ -2150,9 +2221,28 @@ async def _run_pvs_video_tracker(
                             functools.partial(lease.resource.close_session, state), None
                         ),
                     )
+                except ManagedBuildTimeout as exc:
+                    if operation is not None:
+                        _track_operation_future(operation, exc.builder)
+                    raise ModelUnavailableError(_PVS_KEY, str(exc)) from exc
+                except (
+                    ManagedPoolBusyError,
+                    DeviceUnavailableError,
+                    FileNotFoundError,
+                ) as exc:
+                    raise ModelUnavailableError(_PVS_KEY, str(exc)) from exc
+                except asyncio.CancelledError:
+                    if operation is not None:
+                        _track_operation_future(
+                            operation, pvs_pool.builder_for_now(_PVS_KEY)
+                        )
+                    raise
                 finally:
                     if cleanup:
-                        os.unlink(local_path)
+                        try:
+                            os.unlink(local_path)
+                        except OSError:
+                            pass
             else:
                 token = control.token or ""
             result = await pvs_sessions.call(
@@ -2276,7 +2366,7 @@ async def predict(request: Request):
         result, hit, mask_input_next, pool_cache_hit, model_load_ms = await _run_prompt(
             task["file_path"], ctx, operation
         )
-        elapsed_ms = _observe(ctx.get("type") or "unknown", hit, started)
+        elapsed_ms = await _observe(ctx.get("type") or "unknown", hit, started)
         return PredictionResult(
             result=result,
             score=max((r.get("score") or 0.0) for r in result) if result else None,
@@ -2336,7 +2426,7 @@ async def predict(request: Request):
             except Exception as exc:  # noqa: BLE001
                 logger.exception("predict failed for task=%s: %s", t.get("id"), exc)
                 result, hit = [], False
-            elapsed_ms = _observe(ctx.get("type") or "unknown", hit, t_started)
+            elapsed_ms = await _observe(ctx.get("type") or "unknown", hit, t_started)
             results.append(
                 PredictionResult(
                     task=t.get("id"),
