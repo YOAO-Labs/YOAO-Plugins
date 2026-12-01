@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import logging
 import os
 from pathlib import Path
@@ -174,15 +175,37 @@ class LibreYOLOAttemptTrainer:
             logger.removeHandler(handler)
 
         best_src = output / "framework/weights/best.pt"
-        if not best_src.is_file() or callbacks.checkpoint is None:
+        if (
+            not callbacks.started
+            or callbacks.completed_epochs < 1
+            or callbacks.latest_new_checkpoint is None
+            or not best_src.is_file()
+        ):
             raise RuntimeError(
-                "Native training did not commit required weights and checkpoint"
+                "Native training did not complete a new epoch with required weights and checkpoint"
             )
         final_best_blob = load_checkpoint_safe(best_src)
         if isinstance(final_best_blob, dict) and "aap_resume" in final_best_blob:
             raise InputMismatchError("Exported best.pt must remain clean of aap_resume")
 
         weights_info = immutable_copy(best_src, output / "best.pt")
+
+        # Release training model, optimizer, and native trainer references before
+        # instantiating the evaluation model on the same CUDA device.
+        callbacks.trainer = None
+        del model
+        gc.collect()
+        cuda_mod = getattr(torch, "cuda", None)
+        if (
+            cuda_mod is not None
+            and hasattr(cuda_mod, "empty_cache")
+            and (
+                not hasattr(cuda_mod, "is_available")
+                or cuda_mod.is_available()
+            )
+        ):
+            cuda_mod.empty_cache()
+
         emitter.phase("evaluating")
 
         evaluated = LibreYOLO(str(output / "best.pt"), device="cuda:0")
@@ -236,7 +259,9 @@ class LibreYOLOAttemptTrainer:
 
         artifacts = [
             build_artifact_entry("weights", output / "best.pt"),
-            build_artifact_entry("checkpoint", output / callbacks.checkpoint["name"]),
+            build_artifact_entry(
+                "checkpoint", output / callbacks.latest_new_checkpoint["name"]
+            ),
             build_artifact_entry("metrics", metrics_path),
         ]
         native_config_path = output / "native-config.json"

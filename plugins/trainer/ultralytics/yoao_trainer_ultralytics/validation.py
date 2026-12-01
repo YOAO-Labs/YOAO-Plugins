@@ -217,6 +217,10 @@ def validate_config(
         )
 
     fields = {field["key"]: field for field in schema["fields"]}
+    editable_keys = {key for key, field in fields.items() if field["status"] == "editable"}
+    is_premerged_effective = allow_effective_passthrough and editable_keys.issubset(
+        submitted.keys()
+    )
     fixed = _fixed_values_for(spec, is_rle=is_rle)
 
     user_values: dict[str, Any] = {}
@@ -306,10 +310,10 @@ def validate_config(
             )
             continue
 
-        if allow_effective_passthrough and normalized(value) == normalized(
+        if is_premerged_effective and normalized(value) == normalized(
             field["default"]
         ):
-            # In supervisor-forwarded effective_values dumps, defaults may be echoed back.
+            # In supervisor-forwarded full effective_values dumps, defaults may be echoed back.
             continue
         user_values[key] = value
 
@@ -380,7 +384,7 @@ def validate_config(
                 origins["close_mosaic"] = "dependency:epochs"
 
         for key in sorted(user_values.keys() & inactive.keys()):
-            if allow_effective_passthrough and normalized(user_values[key]) == normalized(
+            if is_premerged_effective and normalized(user_values[key]) == normalized(
                 effective[key]
             ):
                 continue

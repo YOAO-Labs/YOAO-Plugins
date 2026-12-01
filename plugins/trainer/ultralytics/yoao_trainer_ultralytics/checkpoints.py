@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 from typing import Any, Callable
 
+import numpy as np
 from yoao_plugin_sdk.trainer import (
     CheckpointSlotStore,
     atomic_write_bytes,
@@ -16,6 +17,14 @@ from yoao_plugin_sdk.trainer import (
 from . import FRAMEWORK_VERSION, InputMismatchError
 from .native_identity import validate_architecture
 from .policies import SEGMENTATION
+
+
+def _is_finite_metric_number(value: Any) -> bool:
+    if isinstance(value, bool):
+        return False
+    if not isinstance(value, (int, float, np.floating)):
+        return False
+    return math.isfinite(float(value))
 
 
 def _default_torch_io() -> tuple[Callable[..., Any], Callable[..., Any]]:
@@ -59,8 +68,11 @@ class UltralyticsCheckpoints:
         self._torch_load = torch_load
         self._torch_save = torch_save
         self._validate_architecture = architecture_validator
+        self.resumed_checkpoint: dict[str, Any] | None = None
+        self.latest_new_checkpoint: dict[str, Any] | None = None
         self.checkpoint: dict[str, Any] | None = None
         self.best_bytes: bytes | None = None
+        self.started_called: bool = False
 
         if resume_checkpoint_path:
             resume_path = Path(resume_checkpoint_path)
@@ -92,13 +104,17 @@ class UltralyticsCheckpoints:
             self.best_bytes = best
             selected = self._load(io.BytesIO(best))
             self.validate_identity(selected)
-            if selected["epoch"] > full["epoch"] or selected.get(
-                "train_metrics", {}
-            ).get("fitness") != full.get("best_fitness"):
+            selected_fitness = selected.get("train_metrics", {}).get("fitness")
+            if (
+                selected["epoch"] > full["epoch"]
+                or not _is_finite_metric_number(selected_fitness)
+                or float(selected_fitness) != float(full["best_fitness"])
+            ):
                 raise InputMismatchError(
                     "Historical best fitness or epoch does not match the resume checkpoint"
                 )
-            self.checkpoint = self._store.commit_file(resume_path, epoch)
+            self.resumed_checkpoint = self._store.commit_file(resume_path, epoch)
+            self.checkpoint = self.resumed_checkpoint
 
     def _load(self, source: Any) -> Any:
         if self._torch_load is not None:
@@ -125,8 +141,7 @@ class UltralyticsCheckpoints:
             or names != self.classes
             or type(blob.get("epoch")) is not int
             or blob["epoch"] < 0
-            or type(blob.get("best_fitness")) not in {int, float}
-            or not math.isfinite(blob["best_fitness"])
+            or not _is_finite_metric_number(blob.get("best_fitness"))
         ):
             raise InputMismatchError(
                 "Native checkpoint version, task, class or epoch identity mismatch"
@@ -140,6 +155,7 @@ class UltralyticsCheckpoints:
                 raise InputMismatchError("Unqualified checkpoint architecture") from exc
 
     def started(self, trainer: Any) -> None:
+        self.started_called = True
         if self.best_bytes is not None:
             atomic_write_bytes(Path(trainer.best), self.best_bytes)
 
@@ -152,20 +168,32 @@ class UltralyticsCheckpoints:
         best = Path(trainer.best)
         if best.is_file():
             best_bytes = best.read_bytes()
-            selected = self._load(io.BytesIO(best_bytes))
-            self.validate_identity(selected)
-            if selected["epoch"] > full["epoch"] or selected.get(
-                "train_metrics", {}
-            ).get("fitness") != full.get("best_fitness"):
-                raise ValueError(
-                    "Native best weights do not match the checkpoint selection"
-                )
-            full["aap_resume"] = {
-                "schema": 1,
-                "config_digest": self.config_digest,
-                "best_weights": best_bytes,
-                "best_sha256": hashlib.sha256(best_bytes).hexdigest(),
-            }
-        self.checkpoint = self._store.commit_via_writer(
+        elif self.best_bytes is not None:
+            best_bytes = self.best_bytes
+        else:
+            raise RuntimeError(
+                "Native best weights (best.pt) are missing; refusing to commit unresumable checkpoint"
+            )
+        selected = self._load(io.BytesIO(best_bytes))
+        self.validate_identity(selected)
+        selected_fitness = selected.get("train_metrics", {}).get("fitness")
+        if (
+            selected["epoch"] > full["epoch"]
+            or not _is_finite_metric_number(selected_fitness)
+            or float(selected_fitness) != float(full["best_fitness"])
+        ):
+            raise ValueError(
+                "Native best weights do not match the checkpoint selection"
+            )
+        self.best_bytes = best_bytes
+        full["aap_resume"] = {
+            "schema": 1,
+            "config_digest": self.config_digest,
+            "best_weights": best_bytes,
+            "best_sha256": hashlib.sha256(best_bytes).hexdigest(),
+        }
+        committed = self._store.commit_via_writer(
             epoch, lambda stream: self._save(full, stream)
         )
+        self.latest_new_checkpoint = committed
+        self.checkpoint = committed

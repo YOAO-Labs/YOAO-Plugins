@@ -306,7 +306,15 @@ class UltralyticsTrainingEvaluation:
         import torch
 
         python_state, numpy_state = random.getstate(), np.random.get_state()
-        devices = [trainer.device.index] if trainer.device.type == "cuda" else []
+        if trainer.device.type == "cuda":
+            device_index = (
+                trainer.device.index
+                if trainer.device.index is not None
+                else torch.cuda.current_device()
+            )
+            devices = [device_index]
+        else:
+            devices = []
         try:
             with torch.random.fork_rng(devices=devices):
                 return self.evaluate(trainer)

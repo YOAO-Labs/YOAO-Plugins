@@ -85,6 +85,17 @@ def enforce_limits(*, apply_rlimits: bool = True) -> None:
             os.sched_setaffinity(0, {min(allowed)})
 
 
+@contextlib.contextmanager
+def enforced_limits(*, apply_rlimits: bool = True):
+    """Apply preview resource limits and always disarm SIGALRM on exit."""
+    enforce_limits(apply_rlimits=apply_rlimits)
+    try:
+        yield
+    finally:
+        if apply_rlimits:
+            signal.alarm(0)
+
+
 class NativeTrace:
     """Observe native augmentation operations without mutating arrays or RNG."""
 
@@ -204,14 +215,14 @@ class NativeTrace:
 
             return call
 
-        patch(Instances, "clip", clip)
-        patch(Instances, "remove_zero_area_boxes", zero_area)
-        patch(RandomPerspective, "box_candidates", candidates, static=True)
-        patch(Mosaic, "_cat_labels", mosaic)
-        patch(MixUp, "apply_instances", lambda orig: mix(orig, "mixup"))
-        patch(CutMix, "apply_instances", lambda orig: mix(orig, "cutmix"))
-        patch(Albumentations, "__call__", albumentations)
         try:
+            patch(Instances, "clip", clip)
+            patch(Instances, "remove_zero_area_boxes", zero_area)
+            patch(RandomPerspective, "box_candidates", candidates, static=True)
+            patch(Mosaic, "_cat_labels", mosaic)
+            patch(MixUp, "apply_instances", lambda orig: mix(orig, "mixup"))
+            patch(CutMix, "apply_instances", lambda orig: mix(orig, "cutmix"))
+            patch(Albumentations, "__call__", albumentations)
             yield
         finally:
             for owner, key, original in reversed(originals):
@@ -342,7 +353,17 @@ def run_preview(
     traced: bool = True,
 ) -> PreviewReportV1:
     """Run deterministic CPU-only native Ultralytics augmentation preview."""
-    enforce_limits(apply_rlimits=apply_rlimits)
+    with enforced_limits(apply_rlimits=apply_rlimits):
+        return _run_preview_body(spec, input_dir, output_dir, traced=traced)
+
+
+def _run_preview_body(
+    spec: PreviewSpecV1,
+    input_dir: Path,
+    output_dir: Path,
+    *,
+    traced: bool = True,
+) -> PreviewReportV1:
 
     if spec.framework_id != FRAMEWORK_ID:
         raise NativeConfigurationMismatch(
@@ -517,13 +538,13 @@ def run_preview(
             tmp_path = output_dir / f".tmp-{filename}"
             try:
                 Image.fromarray(image).save(tmp_path, format="PNG", compress_level=3)
+                size_bytes = tmp_path.stat().st_size
+                if size_bytes > PREVIEW_MAX_OUTPUT_BYTES:
+                    raise InputMismatchError("Native preview PNG exceeds byte bound")
                 os.replace(tmp_path, out_path)
             except BaseException:
                 tmp_path.unlink(missing_ok=True)
                 raise
-            size_bytes = out_path.stat().st_size
-            if size_bytes > PREVIEW_MAX_OUTPUT_BYTES:
-                raise InputMismatchError("Native preview PNG exceeds byte bound")
             outputs.append(
                 PreviewOutputV1(
                     filename=filename,
@@ -584,9 +605,15 @@ def run_preview(
         },
     )
     report_path = output_dir / "report.json"
-    atomic_write_json(report_path, report)
-    if report_path.stat().st_size > PREVIEW_LIMITS["report_bytes"]:
-        raise InputMismatchError("Preview report exceeds byte bound")
+    tmp_report = output_dir / ".tmp-report.json"
+    try:
+        atomic_write_json(tmp_report, report)
+        if tmp_report.stat().st_size > PREVIEW_LIMITS["report_bytes"]:
+            raise InputMismatchError("Preview report exceeds byte bound")
+        os.replace(tmp_report, report_path)
+    except BaseException:
+        tmp_report.unlink(missing_ok=True)
+        raise
     return report
 
 

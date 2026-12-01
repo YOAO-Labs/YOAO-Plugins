@@ -481,3 +481,228 @@ def test_train_cli_emits_structured_failure_receipts(
     rec_in = TrainReceiptV1.model_validate_json((out_in / "result.json").read_text(encoding="utf-8"))
     assert rec_in.status == "failed"
     assert rec_in.failure_code == "input_mismatch"
+
+
+def test_resume_zero_epoch_early_return_rejects_false_success_and_final_eval_keeps_phase(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    from yoao_trainer_ultralytics.checkpoints import UltralyticsCheckpoints
+    from yoao_trainer_ultralytics.evaluation import UltralyticsTrainingEvaluation
+    from yoao_trainer_ultralytics.initialization import InitMode, resolve_init_plan
+    from yoao_trainer_ultralytics.instance_rle import build_instance_rle_trainer_class
+    from yoao_trainer_ultralytics.validation import validate_config
+
+    make_fake_fonts(tmp_path, monkeypatch)
+    ds = make_detect_dataset(tmp_path / "ds_resume")
+    _install_fake_train_runtime(monkeypatch, dataset_root=ds["root"], classes=ds["classes"], task="detect")
+    monkeypatch.setattr("yoao_trainer_ultralytics.train.validate_architecture", None)
+
+    # Create a valid resumable checkpoint with np.float64 fitness
+    best_blob = {
+        "version": "8.4.183",
+        "train_args": {"task": "detect"},
+        "ema": SimpleNamespace(names={i: c for i, c in enumerate(ds["classes"])}),
+        "epoch": 0,
+        "best_fitness": np.float64(0.75),
+        "train_metrics": {"fitness": np.float64(0.75)},
+        "optimizer": {"step": 1},
+    }
+    best_bytes = pickle.dumps(best_blob)
+    resume_blob = {
+        **best_blob,
+        "aap_resume": {
+            "schema": 1,
+            "config_digest": "f" * 64,
+            "best_weights": best_bytes,
+            "best_sha256": hashlib.sha256(best_bytes).hexdigest(),
+        },
+    }
+    resume_path = tmp_path / "resume.pt"
+    resume_path.write_bytes(pickle.dumps(resume_blob))
+
+    # Override YOLO.train so 0 new epochs execute after on_train_start (simulating early return)
+    orig_yolo = sys.modules["ultralytics"].YOLO
+
+    class ZeroEpochResumeYOLO(orig_yolo):
+        def train(self, trainer: type, **kwargs: Any) -> Any:
+            overrides = {**kwargs, "model": self.model_path}
+            t = trainer(overrides)
+            self.trainer = t
+            self._fire("on_train_start", t)
+            # No epochs run; best.pt was restored by checkpoints.started(), but no new epoch committed
+            t.final_eval()
+            return SimpleNamespace(
+                box=SimpleNamespace(ap_class_index=list(range(len(ds["classes"])))),
+                class_result=lambda idx: (0.8, 0.75, 0.78, 0.55),
+                results_dict={"metrics/mAP50(B)": 0.78, "metrics/mAP50-95(B)": 0.55},
+            )
+
+    monkeypatch.setattr(sys.modules["ultralytics"], "YOLO", ZeroEpochResumeYOLO)
+
+    spec = TrainSpecV1(
+        protocol_version="yoao-trainer/v1",
+        run_id=str(uuid.uuid4()),
+        attempt_id=str(uuid.uuid4()),
+        framework_id="ultralytics",
+        architecture_id="yolo11n",
+        task="detect",
+        dataset_contract="ultralytics-bbox-1",
+        dataset_dir=str(ds["root"]),
+        dataset_snapshot_digest="e" * 64,
+        classes_digest=ds["classes_digest"],
+        config_digest="f" * 64,
+        resume_checkpoint_path=str(resume_path),
+        parameters={"epochs": 3, "batch": 1, "imgsz": 128, "pretrained": True},
+    )
+    spec_path = tmp_path / "resume-zero-spec.json"
+    spec_path.write_text(spec.model_dump_json(), encoding="utf-8")
+    out_zero = tmp_path / "out_zero"
+    assert main(["train", "--spec", str(spec_path), "--output", str(out_zero)]) == 1
+    rec = TrainReceiptV1.model_validate_json((out_zero / "result.json").read_text(encoding="utf-8"))
+    assert rec.status == "failed"
+
+    # final_eval firing on_val_end must NOT revert phase back to "training"
+    class FinalEvalValEndYOLO(orig_yolo):
+        def train(self, trainer: type, **kwargs: Any) -> Any:
+            overrides = {**kwargs, "model": self.model_path}
+            t = trainer(overrides)
+            self.trainer = t
+            self._fire("on_train_start", t)
+            t.epoch = 0
+            blob = {
+                "version": "8.4.183",
+                "train_args": {"task": "detect"},
+                "ema": SimpleNamespace(names={i: c for i, c in enumerate(ds["classes"])}),
+                "epoch": 0,
+                "best_fitness": np.float32(0.8),
+                "train_metrics": {"fitness": np.float32(0.8)},
+                "optimizer": {"step": 1},
+            }
+            t.last.write_bytes(pickle.dumps(blob))
+            t.best.write_bytes(pickle.dumps(blob))
+            self._fire("on_model_save", t)
+            self._fire("on_fit_epoch_end", t)
+            orig_fe = t.final_eval
+
+            def _fe_with_val_end():
+                orig_fe()
+                self._fire("on_val_end", t.validator)
+
+            _fe_with_val_end()
+            return SimpleNamespace(
+                box=SimpleNamespace(ap_class_index=list(range(len(ds["classes"])))),
+                class_result=lambda idx: (0.8, 0.75, 0.78, 0.55),
+                results_dict={"metrics/mAP50(B)": 0.78, "metrics/mAP50-95(B)": 0.55},
+            )
+
+    monkeypatch.setattr(sys.modules["ultralytics"], "YOLO", FinalEvalValEndYOLO)
+    ok_spec = _write_train_spec(
+        tmp_path / "final-eval-spec.json",
+        dataset_dir=ds["root"],
+        classes_digest=ds["classes_digest"],
+        parameters={"epochs": 1, "batch": 1, "imgsz": 128, "pretrained": False},
+    )
+    out_fe = tmp_path / "out_fe"
+    assert main(["train", "--spec", str(ok_spec), "--output", str(out_fe)]) == 0
+    ev_list = [
+        TrainEventV1.model_validate_json(ln)
+        for ln in (out_fe / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    phase_events = [ev.phase for ev in ev_list if ev.kind == "phase"]
+    assert phase_events[-1] == "evaluating"
+
+    # UltralyticsCheckpoints.saved() rejects missing best.pt without verified fallback
+    ckpt_dir = tmp_path / "ckpt_missing_best"
+    ckpt_dir.mkdir()
+    cp = UltralyticsCheckpoints(
+        output_dir=ckpt_dir,
+        architecture_id="yolo11n",
+        task="detect",
+        classes=ds["classes"],
+        epochs=2,
+        config_digest="f" * 64,
+        torch_load=lambda s: pickle.loads(Path(s).read_bytes() if isinstance(s, (str, Path)) else s.read()),
+        torch_save=lambda obj, stream: stream.write(pickle.dumps(obj)),
+        architecture_validator=None,
+    )
+    last_pt = ckpt_dir / "last.pt"
+    last_pt.write_bytes(pickle.dumps(best_blob))
+    with pytest.raises(RuntimeError, match="best.pt"):
+        cp.saved(SimpleNamespace(epoch=0, last=last_pt, best=ckpt_dir / "missing-best.pt"))
+    assert cp.latest_new_checkpoint is None
+
+    # resolve_init_plan rejects contradictory combinations
+    from yoao_trainer_ultralytics import InputMismatchError
+
+    with pytest.raises(InputMismatchError, match="resume_checkpoint_path"):
+        resolve_init_plan(
+            architecture_id="yolo11n",
+            pretrained=False,
+            resume_checkpoint_path=str(resume_path),
+            init_weights_path=None,
+            base_weights_path=None,
+            init_pin=None,
+        )
+    with pytest.raises(InputMismatchError, match="pretrained=True requires"):
+        resolve_init_plan(
+            architecture_id="yolo11n",
+            pretrained=True,
+            resume_checkpoint_path=None,
+            init_weights_path=None,
+            base_weights_path=None,
+            init_pin=None,
+        )
+    plan_scratch = resolve_init_plan(
+        architecture_id="yolo11n",
+        pretrained=False,
+        resume_checkpoint_path=None,
+        init_weights_path=None,
+        base_weights_path=None,
+        init_pin=None,
+    )
+    assert plan_scratch.mode is InitMode.SCRATCH
+
+    # validate-config and train(allow_effective_passthrough=True) agree on equal-to-default sparse params
+    sparse_payload = {
+        "task": "detect",
+        "architecture_id": "yolo11n",
+        "dataset_contract": "ultralytics-yolo-1",
+        "parameters": {"optimizer": "AdamW", "warmup_momentum": 0.8},
+    }
+    res_validate = validate_config(sparse_payload, allow_effective_passthrough=False)
+    res_train = validate_config(sparse_payload, allow_effective_passthrough=True)
+    assert res_validate.valid is False
+    assert res_train.valid is False
+
+    # Evaluation fork_rng handles unindexed cuda device (index=None)
+    fork_calls: list[list[int]] = []
+    fake_torch = sys.modules["torch"]
+    fake_torch.cuda.current_device = lambda: 0
+    import contextlib as _cl
+
+    @_cl.contextmanager
+    def _fake_fork_rng(*, devices: list[int]):
+        fork_calls.append(list(devices))
+        yield
+
+    fake_torch.random = SimpleNamespace(fork_rng=_fake_fork_rng)
+    evaluator = UltralyticsTrainingEvaluation(tmp_path / "eval_out")
+    monkeypatch.setattr(evaluator, "evaluate", lambda trainer: {"train/metrics/mAP50(B)": 0.5})
+    out_eval = evaluator(SimpleNamespace(device=SimpleNamespace(type="cuda", index=None)))
+    assert out_eval == {"train/metrics/mAP50(B)": 0.5}
+    assert fork_calls == [[0]]
+
+    # InstanceRLETrainer rejects empty split instead of DataLoader(batch_size=0)
+    empty_rle = tmp_path / "empty_rle"
+    (empty_rle / "images" / "val").mkdir(parents=True)
+    (empty_rle / "manifest.json").write_text(
+        json.dumps({"classes": ["cat"], "samples": []}), encoding="utf-8"
+    )
+    rle_cls = build_instance_rle_trainer_class()
+    rle_trainer = object.__new__(rle_cls)
+    rle_trainer.args = SimpleNamespace(workers=0, imgsz=64, nms=True)
+    rle_trainer.batch_size = 2
+    rle_trainer.save_dir = tmp_path / "rle_save"
+    with pytest.raises(InputMismatchError, match="no samples"):
+        rle_trainer.get_dataloader(str(empty_rle / "images" / "val"), batch_size=2, rank=0, mode="val")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from enum import StrEnum
 import hashlib
 import json
 from pathlib import Path
@@ -89,20 +91,106 @@ def tensor_identity(model: Any) -> tuple[str, int]:
     return identity.hexdigest(), len(state)
 
 
-def policy_for_pin(pin: Any) -> dict[str, Any]:
+class InitMode(StrEnum):
+    SCRATCH = "scratch"
+    BASE_PRETRAINED = "base_pretrained"
+    PINNED_INIT = "pinned_init"
+    RESUME = "resume"
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedInitPlan:
+    mode: InitMode
+    model_path: str
+    init_pin: dict[str, Any] | None = None
+    resume_checkpoint_path: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _ResolvedPinPolicy:
+    policy: dict[str, Any]
+    is_v3_runtime: bool
+
+
+def resolve_init_plan(
+    *,
+    architecture_id: str,
+    pretrained: bool,
+    resume_checkpoint_path: str | None,
+    init_weights_path: str | None,
+    base_weights_path: str | None,
+    init_pin: dict[str, Any] | None,
+) -> ResolvedInitPlan:
+    """Resolve mutually exclusive initialization mode and validate conflicting inputs."""
+    if not pretrained and resume_checkpoint_path:
+        raise InputMismatchError(
+            "Random initialization (pretrained=False) conflicts with resume_checkpoint_path"
+        )
+    if not pretrained and (init_weights_path or init_pin is not None):
+        raise InputMismatchError("Random initialization cannot load project weights")
+    if resume_checkpoint_path:
+        path = Path(resume_checkpoint_path)
+        if not path.is_file():
+            raise InputMismatchError(
+                f"Resume checkpoint does not exist: {resume_checkpoint_path}"
+            )
+        return ResolvedInitPlan(
+            mode=InitMode.RESUME,
+            model_path=str(path),
+            init_pin=init_pin,
+            resume_checkpoint_path=str(path),
+        )
+    if not pretrained:
+        return ResolvedInitPlan(
+            mode=InitMode.SCRATCH,
+            model_path=f"{architecture_id}.yaml",
+        )
+    if init_weights_path or init_pin is not None:
+        if not init_weights_path:
+            raise InputMismatchError(
+                "init_weights_path is required for initialization pin"
+            )
+        path = Path(init_weights_path)
+        if not path.is_file():
+            raise InputMismatchError(
+                f"Initialization weights do not exist: {init_weights_path}"
+            )
+        return ResolvedInitPlan(
+            mode=InitMode.PINNED_INIT,
+            model_path=str(path),
+            init_pin=init_pin,
+        )
+    if base_weights_path:
+        path = Path(base_weights_path)
+        if not path.is_file():
+            raise InputMismatchError(
+                f"Base weights file does not exist: {base_weights_path}"
+            )
+        return ResolvedInitPlan(
+            mode=InitMode.BASE_PRETRAINED,
+            model_path=str(path),
+        )
+    raise InputMismatchError(
+        "pretrained=True requires base_weights_path, init_weights_path, or resume_checkpoint_path"
+    )
+
+
+def _resolve_pin_policy(pin: Any) -> _ResolvedPinPolicy:
     if not isinstance(pin, dict):
         raise ValueError("Initialization pin must be a JSON object")
     if pin.get("policy_digest") == LEGACY_INIT_POLICY_DIGEST:
-        return LEGACY_INIT_POLICY
+        return _ResolvedPinPolicy(policy=LEGACY_INIT_POLICY, is_v3_runtime=False)
     if pin.get("policy_digest") == LEGACY_SEGMENTATION_INIT_POLICY_DIGEST:
-        return LEGACY_SEGMENTATION_INIT_POLICY
+        return _ResolvedPinPolicy(
+            policy=LEGACY_SEGMENTATION_INIT_POLICY, is_v3_runtime=False
+        )
     base_model = pin.get("base_model")
     framework_version = pin.get("framework_version")
     if isinstance(base_model, str) and isinstance(framework_version, str):
         spec = model_spec(base_model)
         policy = initialization_policy_for(spec.family, spec.task, framework_version)
         if pin.get("policy_digest") == canonical_json_digest(policy):
-            return policy
+            return _ResolvedPinPolicy(policy=policy, is_v3_runtime=False)
         v3_policy = {
             "framework": FRAMEWORK_ID,
             "framework_version": framework_version,
@@ -111,8 +199,12 @@ def policy_for_pin(pin: Any) -> dict[str, Any]:
             "base_model": spec.id,
         }
         if pin.get("policy_digest") == canonical_json_digest(v3_policy):
-            return {**policy, **v3_policy, "_v3_runtime": True}
+            return _ResolvedPinPolicy(policy={**policy, **v3_policy}, is_v3_runtime=True)
     raise ValueError("Initialization source policy digest is not qualified")
+
+
+def policy_for_pin(pin: Any) -> dict[str, Any]:
+    return _resolve_pin_policy(pin).policy
 
 
 def artifact_root(pin: dict[str, Any]) -> str:
@@ -143,7 +235,8 @@ def artifact_root(pin: dict[str, Any]) -> str:
 
 
 def validate_pin(pin: Any) -> dict[str, Any]:
-    policy = policy_for_pin(pin)
+    resolved_policy = _resolve_pin_policy(pin)
+    policy = resolved_policy.policy
     segmentation = normalize_task(policy["task"]) == SEGMENTATION
     expected_keys = PIN_KEYS | ({"data_contract"} if segmentation else set())
     if set(pin) != expected_keys:
@@ -209,18 +302,30 @@ def validate_pin(pin: Any) -> dict[str, Any]:
     runtime = pin["runtime"]
     if not isinstance(runtime, dict):
         raise ValueError("Initialization runtime environment is not qualified")
-    if policy.get("_v3_runtime"):
-        if set(runtime) != {"python", "torch", "torchvision", "cuda", "image_digest"}:
-            raise ValueError("Initialization runtime environment is not qualified")
-    elif (
+    if (
         set(runtime) != {"python", "torch", "torchvision", "cuda", "image_digest"}
         or not all(isinstance(v, str) and 0 < len(v) <= 150 for v in runtime.values())
-        or runtime["torch"].split("+", 1)[0] != policy["torch"]
+        or not runtime["image_digest"].startswith("sha256:")
+        or not _is_sha256(runtime["image_digest"][7:])
+    ):
+        raise ValueError("Initialization runtime environment is not qualified")
+    if resolved_policy.is_v3_runtime:
+        if (
+            re.fullmatch(r"3\.\d+\.\d+", runtime["python"]) is None
+            or re.fullmatch(r"\d+\.\d+(?:\.\d+)?(?:[+a-zA-Z0-9._-]*)?", runtime["torch"])
+            is None
+            or re.fullmatch(
+                r"\d+\.\d+(?:\.\d+)?(?:[+a-zA-Z0-9._-]*)?", runtime["torchvision"]
+            )
+            is None
+            or re.fullmatch(r"\d+\.\d+(?:\.\d+)?", runtime["cuda"]) is None
+        ):
+            raise ValueError("Initialization runtime environment is not qualified")
+    elif (
+        runtime["torch"].split("+", 1)[0] != policy["torch"]
         or runtime["torchvision"].split("+", 1)[0] != policy["torchvision"]
         or re.fullmatch(r"3\.12\.\d+", runtime["python"]) is None
         or runtime["cuda"] != policy["cuda"]
-        or not runtime["image_digest"].startswith("sha256:")
-        or not _is_sha256(runtime["image_digest"][7:])
     ):
         raise ValueError("Initialization runtime environment is not qualified")
     evaluation = pin["evaluation"]

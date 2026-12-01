@@ -192,7 +192,11 @@ class CheckpointCallbacks:
         self.resume = resume
         self.membership = membership
         self._slots = CheckpointSlotStore(output, extension=".pt")
+        self.resumed_checkpoint: dict[str, Any] | None = None
+        self.latest_new_checkpoint: dict[str, Any] | None = None
         self.checkpoint: dict[str, Any] | None = None
+        self.started: bool = False
+        self.completed_epochs: int = 0
         self.native_config_written = False
         self.trainer: Any = None
 
@@ -200,7 +204,9 @@ class CheckpointCallbacks:
         if self.resume is None:
             raise ValueError("commit_resume requires a validated resume checkpoint")
         epoch = self.resume["epoch"] + 1
-        self.checkpoint = self._slots.commit_file(path, epoch)
+        committed = self._slots.commit_file(path, epoch)
+        self.resumed_checkpoint = committed
+        self.checkpoint = committed
 
     def on_train_start(self, event: Any) -> None:
         if self.membership is not None:
@@ -250,6 +256,7 @@ class CheckpointCallbacks:
             },
         )
         self.native_config_written = True
+        self.started = True
         self.emitter.phase("training")
 
     def on_train_epoch_end(self, event: Any) -> None:
@@ -271,8 +278,10 @@ class CheckpointCallbacks:
             epoch=event.epoch,
         )
         best = directory / "best.pt"
+        best_bytes = best.read_bytes()
+        best_sha256 = hashlib.sha256(best_bytes).hexdigest()
         native_best = validate_checkpoint(
-            load_checkpoint_safe(best),
+            load_checkpoint_safe(io.BytesIO(best_bytes)),
             classes=self.context.classes,
             architecture_id=self.context.architecture_id,
             config_digest=self.context.config_digest,
@@ -284,22 +293,26 @@ class CheckpointCallbacks:
             raise ValueError(
                 "Historical best weights do not match checkpoint selection"
             )
-        checkpoint_payload = dict(full)
-        checkpoint_payload["aap_resume"] = {
-            "schema": 1,
-            "config_digest": self.context.config_digest,
-            "best_weights": best.read_bytes(),
-            "best_sha256": digest_file(best),
-        }
-        self.checkpoint = self._slots.commit_via_writer(
-            event.epoch,
-            lambda stream: torch.save(checkpoint_payload, stream),
-        )
         raw = metrics_of(event.val_metrics)
         metrics = strip_metric_aliases(raw)
         train_loss = float(event.train_loss)
         if math.isfinite(train_loss):
             metrics["train/loss"] = 0.0 if train_loss == 0.0 else train_loss
+
+        checkpoint_payload = dict(full)
+        checkpoint_payload["aap_resume"] = {
+            "schema": 1,
+            "config_digest": self.context.config_digest,
+            "best_weights": best_bytes,
+            "best_sha256": best_sha256,
+        }
+        committed = self._slots.commit_via_writer(
+            event.epoch,
+            lambda stream: torch.save(checkpoint_payload, stream),
+        )
+        self.latest_new_checkpoint = committed
+        self.checkpoint = committed
+        self.completed_epochs += 1
         self.emitter.epoch(
             epoch=event.epoch,
             total_epochs=self.context.total_epochs,
@@ -308,8 +321,8 @@ class CheckpointCallbacks:
         self.emitter.checkpoint(
             epoch=event.epoch,
             total_epochs=self.context.total_epochs,
-            filename=self.checkpoint["name"],
-            sha256=self.checkpoint["sha256"],
+            filename=committed["name"],
+            sha256=committed["sha256"],
         )
 
     def on_train_end(self, event: Any) -> None:

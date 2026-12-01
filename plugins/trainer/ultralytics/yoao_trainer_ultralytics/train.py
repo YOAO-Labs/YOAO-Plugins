@@ -50,8 +50,11 @@ from .evaluation import (
     ultralytics_report,
 )
 from .initialization import (
+    InitMode,
+    ResolvedInitPlan,
     observation as initialization_observation,
     prepare as prepare_initialization,
+    resolve_init_plan,
     tensor_identity,
     validate_input as validate_initialization_input,
 )
@@ -69,34 +72,17 @@ def _resolve_model_path(
     effective_values: dict[str, Any],
     *,
     has_init_pin: bool,
+    init_pin: dict[str, Any] | None = None,
 ) -> str:
-    pretrained = bool(effective_values.get("pretrained", True))
-    if not pretrained and (spec.init_weights_path or has_init_pin):
-        raise InputMismatchError("Random initialization cannot load project weights")
-    if spec.resume_checkpoint_path:
-        path = Path(spec.resume_checkpoint_path)
-        if not path.is_file():
-            raise InputMismatchError(
-                f"Resume checkpoint does not exist: {spec.resume_checkpoint_path}"
-            )
-        return str(path)
-    if not pretrained:
-        return f"{spec.architecture_id}.yaml"
-    if spec.init_weights_path:
-        path = Path(spec.init_weights_path)
-        if not path.is_file():
-            raise InputMismatchError(
-                f"Initialization weights do not exist: {spec.init_weights_path}"
-            )
-        return str(path)
-    if spec.base_weights_path:
-        path = Path(spec.base_weights_path)
-        if not path.is_file():
-            raise InputMismatchError(
-                f"Base weights file does not exist: {spec.base_weights_path}"
-            )
-        return str(path)
-    return f"{spec.architecture_id}.yaml"
+    plan = resolve_init_plan(
+        architecture_id=spec.architecture_id,
+        pretrained=bool(effective_values.get("pretrained", True)),
+        resume_checkpoint_path=spec.resume_checkpoint_path,
+        init_weights_path=spec.init_weights_path,
+        base_weights_path=spec.base_weights_path,
+        init_pin=init_pin if init_pin is not None else ({} if has_init_pin else None),
+    )
+    return plan.model_path
 
 
 def _load_optional_init_pin(
@@ -223,6 +209,9 @@ def run_train(
         rle_consumer_path = output_dir / "rle-consumer.json"
         atomic_write_json(rle_consumer_path, consumer_evidence())
 
+    in_final_eval = False
+    final_eval_done = False
+
     class AttemptTrainer(UltralyticsAttemptTrainer, trainer_class):  # type: ignore[valid-type,misc]
         def preprocess_batch(self, batch: Any) -> Any:
             result = super().preprocess_batch(batch)
@@ -230,12 +219,25 @@ def run_train(
             return result
 
         def final_eval(self) -> Any:
+            nonlocal in_final_eval, final_eval_done
             self._platform_final_eval = True
+            in_final_eval = True
             events.phase("evaluating")
             try:
                 return super().final_eval()
             finally:
                 self._platform_final_eval = False
+                in_final_eval = False
+                final_eval_done = True
+
+    init_plan: ResolvedInitPlan = resolve_init_plan(
+        architecture_id=spec.architecture_id,
+        pretrained=bool(effective.get("pretrained", True)),
+        resume_checkpoint_path=spec.resume_checkpoint_path,
+        init_weights_path=spec.init_weights_path,
+        base_weights_path=spec.base_weights_path,
+        init_pin=init_pin,
+    )
 
     checkpoints = UltralyticsCheckpoints(
         output_dir=output_dir,
@@ -244,7 +246,7 @@ def run_train(
         classes=classes,
         epochs=total_epochs,
         config_digest=spec.config_digest,
-        resume_checkpoint_path=spec.resume_checkpoint_path,
+        resume_checkpoint_path=init_plan.resume_checkpoint_path,
         architecture_validator=architecture_validator,
     )
 
@@ -255,13 +257,11 @@ def run_train(
         else None
     )
 
-    model_path = _resolve_model_path(
-        spec, effective, has_init_pin=(init_pin is not None)
-    )
+    model_path = init_plan.model_path
     validate_initialization_input(
-        init_pin,
+        init_plan.init_pin,
         init_weights_path=spec.init_weights_path,
-        resume_checkpoint_path=spec.resume_checkpoint_path,
+        resume_checkpoint_path=init_plan.resume_checkpoint_path,
     )
     model = YOLO(model_path, task=native_task)
     if model.task != native_task:
@@ -273,17 +273,16 @@ def run_train(
             raise InputMismatchError("Unqualified native base architecture") from exc
 
     initialization_baseline = prepare_initialization(
-        init_pin,
+        init_plan.init_pin,
         model,
         classes=classes,
-        resume_checkpoint_path=spec.resume_checkpoint_path,
+        resume_checkpoint_path=init_plan.resume_checkpoint_path,
         architecture_validator=architecture_validator,
     )
     bare_init_fingerprint: tuple[str, int] | None = None
     if (
-        init_pin is None
-        and spec.init_weights_path
-        and not spec.resume_checkpoint_path
+        init_plan.mode is InitMode.PINNED_INIT
+        and init_plan.init_pin is None
         and getattr(model, "model", None) is not None
         and hasattr(model.model, "state_dict")
     ):
@@ -295,15 +294,18 @@ def run_train(
         "project": str(output_dir),
         "name": "framework",
         "exist_ok": False,
-        "resume": spec.resume_checkpoint_path or False,
+        "resume": init_plan.resume_checkpoint_path or False,
     }
     native_config_path = output_dir / "native-config.json"
 
     batch_window_start = time.monotonic()
     batch_window_images = 0
+    train_started = False
+    completed_epochs = 0
 
     def on_train_start(trainer: Any) -> None:
-        nonlocal batch_window_start, batch_window_images
+        nonlocal batch_window_start, batch_window_images, train_started
+        train_started = True
         if membership is not None:
             membership.observe("train", trainer.train_loader.dataset.im_files)
             membership.observe("val", trainer.test_loader.dataset.im_files)
@@ -346,12 +348,38 @@ def run_train(
                 raise InputMismatchError(
                     "Weights-only initialization tensor fingerprint changed on load"
                 )
+            start_epoch = int(trainer.start_epoch)
+            opt_state = getattr(trainer.optimizer, "state", None)
+            scheduler = getattr(trainer, "scheduler", None)
+            scaler = getattr(trainer, "scaler", None)
+            ema = getattr(trainer, "ema", None)
+            best_fitness = getattr(trainer, "best_fitness", None)
+            best_path = getattr(trainer, "best", None)
+            if (
+                start_epoch != 0
+                or (opt_state is not None and len(opt_state) != 0)
+                or (
+                    scheduler is not None
+                    and getattr(scheduler, "last_epoch", -1) not in {-1, 0}
+                )
+                or (
+                    scaler is not None
+                    and hasattr(scaler, "state_dict")
+                    and scaler.state_dict() != {}
+                )
+                or (ema is not None and getattr(ema, "updates", 0) != 0)
+                or best_fitness not in (None, 0.0)
+                or (best_path is not None and Path(best_path).exists())
+            ):
+                raise InputMismatchError(
+                    "Weights-only initialization failed fresh-state reset"
+                )
             evidence["initialization"] = {
                 "mode": "weights_only",
                 "source_tensor_digest": bare_init_fingerprint[0],
                 "loaded_tensor_digest": loaded_fp,
                 "tensor_count": loaded_count,
-                "start_epoch": int(trainer.start_epoch),
+                "start_epoch": start_epoch,
             }
         atomic_write_json(
             native_config_path,
@@ -401,27 +429,31 @@ def run_train(
     def on_val_start(validator: Any) -> None:
         if membership is not None:
             membership.observe("val", validator.dataloader.dataset.im_files)
-        events.phase("evaluating")
+        if not in_final_eval:
+            events.phase("evaluating")
 
     def on_val_end(validator: Any) -> None:
-        events.phase("training")
+        if not in_final_eval and not final_eval_done:
+            events.phase("training")
 
     def on_model_save(trainer: Any) -> None:
         checkpoints.saved(trainer)
-        if checkpoints.checkpoint is not None:
+        if checkpoints.latest_new_checkpoint is not None:
             events.checkpoint(
-                epoch=checkpoints.checkpoint["epoch"],
-                filename=checkpoints.checkpoint["name"],
-                sha256=checkpoints.checkpoint["sha256"],
+                epoch=checkpoints.latest_new_checkpoint["epoch"],
+                filename=checkpoints.latest_new_checkpoint["name"],
+                sha256=checkpoints.latest_new_checkpoint["sha256"],
                 total_epochs=total_epochs,
                 phase="training",
             )
 
     def on_fit_epoch_end(trainer: Any) -> None:
+        nonlocal completed_epochs
         if (
             not getattr(trainer, "_platform_final_eval", False)
             and 0 <= trainer.epoch < trainer.epochs
         ):
+            completed_epochs += 1
             metrics = ultralytics_epoch_metrics(trainer)
             if training_evaluation is not None:
                 events.phase("evaluating")
@@ -450,14 +482,19 @@ def run_train(
         "project": str(output_dir),
         "name": "framework",
         "exist_ok": False,
-        "resume": spec.resume_checkpoint_path or False,
+        "resume": init_plan.resume_checkpoint_path or False,
     }
     result = model.train(trainer=AttemptTrainer, **train_arguments)
 
     best_src = output_dir / "framework" / "weights" / "best.pt"
-    if not best_src.is_file() or checkpoints.checkpoint is None:
+    if (
+        not train_started
+        or completed_epochs < 1
+        or checkpoints.latest_new_checkpoint is None
+        or not best_src.is_file()
+    ):
         raise RuntimeError(
-            "Training did not produce required weights (best.pt) and checkpoint"
+            "Training did not complete a new epoch with required weights (best.pt) and checkpoint"
         )
     weights = immutable_copy(best_src, output_dir / "best.pt")
 
@@ -509,7 +546,9 @@ def run_train(
 
     artifacts: list[TrainArtifactV1] = [
         build_artifact_entry("weights", output_dir / weights["name"]),
-        build_artifact_entry("checkpoint", output_dir / checkpoints.checkpoint["name"]),
+        build_artifact_entry(
+            "checkpoint", output_dir / checkpoints.latest_new_checkpoint["name"]
+        ),
         build_artifact_entry("metrics", metrics_path),
     ]
     if native_config_path.is_file():

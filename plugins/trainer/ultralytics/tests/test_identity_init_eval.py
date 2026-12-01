@@ -311,3 +311,38 @@ def test_evaluation_report_and_yolo26_end2end_descriptor() -> None:
             metrics=seg_rep["summary"],
             is_rle=True,
         )
+
+
+def test_v3_runtime_pin_has_no_hidden_sentinel_and_validates_runtime_fields(tmp_path: Path) -> None:
+    from yoao_trainer_ultralytics.initialization import policy_for_pin
+
+    weights = tmp_path / "v3.pt"
+    weights.write_bytes(b"v3-weights")
+    pin = _make_pin(weights, task="detect", base_model="yolo11n")
+    v3_policy = {
+        "framework": "ultralytics",
+        "framework_version": "8.4.183",
+        "task": "detect",
+        "model_family": "yolo11",
+        "base_model": "yolo11n",
+    }
+    pin["policy_digest"] = canonical_json_digest(v3_policy)
+    pin.pop("source_digest")
+    pin["source_digest"] = canonical_json_digest(pin)
+
+    resolved_policy = policy_for_pin(pin)
+    assert "_v3_runtime" not in resolved_policy
+    validate_pin(pin)
+
+    # Malformed runtime field values in v3 pin must be rejected
+    bad_pin = {**pin, "runtime": {**pin["runtime"], "image_digest": "not-a-sha256"}}
+    bad_pin.pop("source_digest")
+    bad_pin["source_digest"] = canonical_json_digest(bad_pin)
+    with pytest.raises(ValueError, match="runtime environment"):
+        validate_pin(bad_pin)
+
+    bad_py = {**pin, "runtime": {**pin["runtime"], "python": "not-a-version"}}
+    bad_py.pop("source_digest")
+    bad_py["source_digest"] = canonical_json_digest(bad_py)
+    with pytest.raises(ValueError, match="runtime environment"):
+        validate_pin(bad_py)
