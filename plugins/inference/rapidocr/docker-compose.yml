@@ -16,6 +16,8 @@ services:
       RAPIDOCR_IDLE_CHECK_INTERVAL: ${RAPIDOCR_IDLE_CHECK_INTERVAL:-60}
       RAPIDOCR_MANAGED_LIFECYCLE_VERIFIED: ${RAPIDOCR_MANAGED_LIFECYCLE_VERIFIED:-0}
       GPU_LIFECYCLE_VERIFY_KEYS_JSON: ${GPU_LIFECYCLE_VERIFY_KEYS_JSON:-}
+      GPU_LIFECYCLE_REGISTRY_ID: ${GPU_LIFECYCLE_REGISTRY_ID:-}
+      GPU_LIFECYCLE_RESOURCE_ID: ${GPU_LIFECYCLE_RESOURCE_ID:-}
       LOG_LEVEL: ${RAPIDOCR_LOG_LEVEL:-INFO}
       NVIDIA_VISIBLE_DEVICES: ${RAPIDOCR_GPU_DEVICE_ID:-0}
       GPU_PHYSICAL_DEVICE_TOKEN: ${RAPIDOCR_GPU_DEVICE_ID:-0}
@@ -40,7 +42,7 @@ services:
               device_ids: ["${RAPIDOCR_GPU_DEVICE_ID:-0}"]
               capabilities: [gpu]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      test: ["CMD", "curl", "-f", "--max-time", "5", "http://localhost:8005/health"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -20,11 +20,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
+DEFAULT_DOWNLOAD_TIMEOUT = 60.0
 
 # (版本, 组件, URL, SHA256)。文件名取 URL basename。
 MANIFEST: list[tuple[str, str, str, str]] = [
@@ -117,11 +120,59 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def download_asset(
+    url: str,
+    dest: Path,
+    expected_sha256: str,
+    *,
+    timeout: float = DEFAULT_DOWNLOAD_TIMEOUT,
+) -> str:
+    """Download one weight into a unique temp file with timeout and atomic publish."""
+    if timeout <= 0:
+        raise ValueError("download timeout must be positive")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=dest.parent,
+            prefix=f".{dest.name}.",
+            suffix=".part",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            digest = hashlib.sha256()
+            with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 — 固定可信 ModelScope URL
+                while chunk := resp.read(1 << 20):
+                    tmp_file.write(chunk)
+                    digest.update(chunk)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        got = digest.hexdigest()
+        if got != expected_sha256:
+            raise ValueError(
+                f"SHA256 mismatch for {dest.name}: expected {expected_sha256}, got {got}"
+            )
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return got
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="下载 RapidOCR onnx 权重")
     ap.add_argument("--force", action="store_true", help="忽略已存在文件，全部重下")
     ap.add_argument("--models-dir", type=Path, default=MODELS_DIR, help="模型输出目录")
+    ap.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_DOWNLOAD_TIMEOUT,
+        help="单文件下载超时（秒）",
+    )
     args = ap.parse_args()
+    if args.timeout <= 0:
+        ap.error("--timeout must be positive")
 
     ok = skipped = 0
     for ver, comp, url, sha in MANIFEST:
@@ -132,19 +183,12 @@ def main() -> int:
                 skipped += 1
                 continue
             print(f"! 校验不符，重下 {dest.relative_to(args.models_dir)}")
-        dest.parent.mkdir(parents=True, exist_ok=True)
         print(f"↓ 下载 {dest.relative_to(args.models_dir)} …", flush=True)
-        tmp = dest.with_suffix(dest.suffix + ".part")
-        urllib.request.urlretrieve(url, tmp)  # noqa: S310 — 固定可信 ModelScope URL
-        got = _sha256(tmp)
-        if got != sha:
-            tmp.unlink(missing_ok=True)
-            print(
-                f"✗ SHA256 不符：{dest.name}\n  期望 {sha}\n  实得 {got}",
-                file=sys.stderr,
-            )
+        try:
+            download_asset(url, dest, sha, timeout=args.timeout)
+        except ValueError as exc:
+            print(f"✗ {exc}", file=sys.stderr)
             return 1
-        tmp.replace(dest)
         ok += 1
 
     print(

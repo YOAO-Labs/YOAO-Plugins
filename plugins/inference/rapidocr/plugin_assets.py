@@ -27,10 +27,10 @@ def _digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_assets(
+def verify_assets_inventory(
     data_dir: Path, expected_manifest_sha256: str
-) -> list[dict[str, str | int]]:
-    """Verify the approved manifest and return measured selected model identities."""
+) -> tuple[list[dict[str, str | int]], frozenset[str]]:
+    """Verify the approved manifest and return measured weights plus approved relative paths."""
     raw_manifest = (data_dir / "assets.json").read_bytes()
     if hashlib.sha256(raw_manifest).hexdigest() != expected_manifest_sha256:
         raise RuntimeError(
@@ -72,6 +72,14 @@ def verify_assets(
         raise ValueError(
             "RapidOCR model directory contains unapproved or missing assets"
         )
+    return weights, frozenset(seen)
+
+
+def verify_assets(
+    data_dir: Path, expected_manifest_sha256: str
+) -> list[dict[str, str | int]]:
+    """Verify the approved manifest and return measured selected model identities."""
+    weights, _ = verify_assets_inventory(data_dir, expected_manifest_sha256)
     return weights
 
 
@@ -167,7 +175,8 @@ def main() -> int:
         ],
         "capabilities": ["inference", "detection"],
         "models": [
-            {key: item[key] for key in keys} for item in catalog.model_entries()
+            {key: item[key] for key in keys}
+            for item in catalog.model_entries(installed_assets=frozenset(args.asset))
         ],
         "pools": {"engines": {"cap": 3}},
         "resource": {
