@@ -14,7 +14,8 @@ import re
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 
@@ -31,6 +32,36 @@ MAX_PIXELS = 16_000_000
 MAX_RECEIPTS = 4096
 LOCK_STRIPES = 64
 HASH = re.compile(r"^[a-f0-9]{64}$")
+
+
+class ReceiptState(StrEnum):
+    MISSING = "missing"
+    BOUND = "bound"
+    COMPLETED = "completed"
+    SEALED = "sealed"
+
+
+RECEIPT_TRANSITIONS: dict[ReceiptState, frozenset[ReceiptState]] = {
+    ReceiptState.MISSING: frozenset({ReceiptState.BOUND, ReceiptState.SEALED}),
+    ReceiptState.BOUND: frozenset({ReceiptState.COMPLETED, ReceiptState.SEALED}),
+    ReceiptState.COMPLETED: frozenset({ReceiptState.COMPLETED}),
+    ReceiptState.SEALED: frozenset({ReceiptState.SEALED}),
+}
+
+
+def _assert_receipt_transition(current: ReceiptState, target: ReceiptState) -> None:
+    if target not in RECEIPT_TRANSITIONS[current]:
+        if current is ReceiptState.SEALED:
+            raise error(
+                410,
+                "evaluation_request_sealed",
+                "Evaluation request was sealed and cannot transition to another state",
+            )
+        raise error(
+            409,
+            "evaluation_state_conflict",
+            f"Illegal evaluation receipt transition: {current.value} -> {target.value}",
+        )
 FIXED_OPTIONS = {
     "imgsz": 640,
     "rect": False,
@@ -445,7 +476,9 @@ class EvaluationRequestStore:
                 "Evaluation request identity is immutable, including its original expiry",
             )
 
-    def _reserve(self, request_id, request, state):
+    def _reserve(self, request_id, request, state, *, held_stripe=None):
+        target_state = ReceiptState(state)
+        _assert_receipt_transition(ReceiptState.MISSING, target_state)
         record = {
             "schema": 1,
             "request_id": str(request_id),
@@ -453,14 +486,14 @@ class EvaluationRequestStore:
             "profile_digest": request.profile_digest,
             "issued_at": request.issued_at,
             "expires_at": request.expires_at,
-            "state": state,
+            "state": target_state.value,
             "response": None,
             "response_digest": None,
         }
         with self._lock("quota"):
             paths = list(self.root.glob("*.json"))
             if len(paths) >= MAX_RECEIPTS:
-                self._cleanup_expired(paths)
+                self._cleanup_expired(paths, held_stripe=held_stripe)
                 if sum(1 for _ in self.root.glob("*.json")) >= MAX_RECEIPTS:
                     raise error(
                         429,
@@ -470,12 +503,18 @@ class EvaluationRequestStore:
             self._write(request_id, record)
         return record
 
-    def _cleanup_expired(self, paths):
+    def _cleanup_expired(self, paths, *, held_stripe=None):
         now = int(time.time())
         for path in paths[: MAX_RECEIPTS + LOCK_STRIPES]:
             try:
                 request_id = uuid.UUID(path.stem)
-                with self._lock(self._stripe(request_id)):
+                stripe = self._stripe(request_id)
+                guard = (
+                    nullcontext()
+                    if held_stripe is not None and stripe == held_stripe
+                    else self._lock(stripe)
+                )
+                with guard:
                     record = self._read(request_id)
                     if record and record["expires_at"] <= now:
                         path.unlink(missing_ok=True)
@@ -483,13 +522,17 @@ class EvaluationRequestStore:
                 continue
         # Crashed atomic writes are never published receipts.
         for path in self.root.glob(".receipt-*"):
-            if path.stat().st_mtime < now - 86400:
-                path.unlink(missing_ok=True)
+            try:
+                if path.stat().st_mtime < now - 86400:
+                    path.unlink(missing_ok=True)
+            except FileNotFoundError:
+                continue
 
     @contextmanager
     def execution(self, request):
         self._assert_storage(request.storage_identity)
-        with self._lock(self._stripe(request.request_id)):
+        stripe = self._stripe(request.request_id)
+        with self._lock(stripe):
             record = self._read(request.request_id)
             if record:
                 self._binding_matches(record, request)
@@ -501,8 +544,13 @@ class EvaluationRequestStore:
                     "Evaluation request is outside its original execution window",
                 )
             if record is None:
-                record = self._reserve(request.request_id, request, "bound")
-            if record["state"] == "sealed":
+                record = self._reserve(
+                    request.request_id,
+                    request,
+                    ReceiptState.BOUND,
+                    held_stripe=stripe,
+                )
+            if ReceiptState(record["state"]) is ReceiptState.SEALED:
                 raise error(
                     410,
                     "evaluation_request_sealed",
@@ -511,14 +559,26 @@ class EvaluationRequestStore:
             yield record
 
     def publish(self, request, record, response):
-        if record["state"] == "completed":
-            if record["response"] != response:
+        persisted = self._read(request.request_id)
+        current_record = persisted if persisted is not None else record
+        current = ReceiptState(current_record["state"])
+        if current is ReceiptState.SEALED:
+            record.update(current_record)
+            raise error(
+                410,
+                "evaluation_request_sealed",
+                "Evaluation request was sealed and cannot be published as completed",
+            )
+        if current is ReceiptState.COMPLETED:
+            if current_record["response"] != response:
                 raise error(
                     409,
                     "evaluation_result_conflict",
                     "Completed evaluation response is immutable",
                 )
+            record.update(current_record)
             return
+        _assert_receipt_transition(current, ReceiptState.COMPLETED)
         results = response.get("results", [])
         if len(results) != 1 or len(results[0].get("result", [])) > 100:
             raise error(
@@ -527,8 +587,8 @@ class EvaluationRequestStore:
                 "Evaluation requires one bounded sample response",
             )
         completed = {
-            **record,
-            "state": "completed",
+            **current_record,
+            "state": ReceiptState.COMPLETED.value,
             "response": response,
             "response_digest": digest(response),
         }
@@ -541,7 +601,7 @@ class EvaluationRequestStore:
             record = self._read(request_id)
             if record is None:
                 return {
-                    "state": "missing",
+                    "state": ReceiptState.MISSING.value,
                     "request_id": str(request_id),
                     "binding_digest": binding_digest,
                     "storage_identity": str(storage_identity),
@@ -556,19 +616,38 @@ class EvaluationRequestStore:
 
     def seal(self, request_id, request):
         self._assert_storage(request.storage_identity)
-        if request.issued_at > int(time.time()) + 60:
+        now = int(time.time())
+        if request.issued_at > now + 60:
             raise error(
                 422,
                 "evaluation_request_invalid",
                 "Evaluation request issue time is in the future",
             )
-        with self._lock(self._stripe(request_id)):
+        stripe = self._stripe(request_id)
+        with self._lock(stripe):
             record = self._read(request_id)
             if record:
                 self._binding_matches(record, request)
             if record is None:
-                record = self._reserve(request_id, request, "sealed")
-            elif record["state"] == "bound":
-                record = {**record, "state": "sealed"}
-                self._write(request_id, record)
+                if now >= request.expires_at:
+                    raise error(
+                        410,
+                        "evaluation_request_expired",
+                        "Evaluation request is outside its original execution window",
+                    )
+                record = self._reserve(
+                    request_id, request, ReceiptState.SEALED, held_stripe=stripe
+                )
+            else:
+                current = ReceiptState(record["state"])
+                if current is ReceiptState.BOUND:
+                    if now >= request.expires_at:
+                        raise error(
+                            410,
+                            "evaluation_request_expired",
+                            "Evaluation request is outside its original execution window",
+                        )
+                    _assert_receipt_transition(current, ReceiptState.SEALED)
+                    record = {**record, "state": ReceiptState.SEALED.value}
+                    self._write(request_id, record)
             return {**record, "storage_identity": str(request.storage_identity)}

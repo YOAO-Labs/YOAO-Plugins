@@ -352,3 +352,64 @@ def test_forward_guard_checks_actual_image_tensor_and_autocast():
     with torch.autocast("cpu"):
         with pytest.raises(ValueError):
             model._check_forward_input(None, (torch.ones(1, 2),))
+
+
+def test_model_state_guards_closed_instance_and_cleans_up_on_init_error(tmp_path, monkeypatch):
+    from libreyolo_native import ModelState
+
+    model = LibreDetectionModel.__new__(LibreDetectionModel)
+    model._device = torch.device("cpu")
+    removed = []
+    model._hook_handle = SimpleNamespace(remove=lambda: removed.append(True))
+    model._native = SimpleNamespace(model=torch.nn.Linear(2, 2), device="cpu")
+    model._state = ModelState.OPEN
+    model.execution_facts = {"precision": "fp32"}
+
+    assert model.state is ModelState.OPEN
+    model.close()
+    assert model.state is ModelState.CLOSED
+    assert removed == [True]
+    assert model.execution_facts is None
+    # Idempotent second close
+    model.close()
+    assert model.state is ModelState.CLOSED
+
+    with pytest.raises(RuntimeError, match="closed"):
+        _ = model.device
+    with pytest.raises(RuntimeError, match="closed"):
+        model.to("cpu")
+    with pytest.raises(RuntimeError, match="closed"):
+        model.predict(
+            Image.new("RGB", (32, 32)),
+            conf=0.25,
+            iou=0.45,
+            max_det=10,
+            classes=None,
+            device="cpu",
+        )
+
+    # Construction failure after LibreYOLO load must run cleanup (close)
+    cleanup_events = []
+    orig_close = LibreDetectionModel.close
+
+    def tracked_close(self):
+        cleanup_events.append("close")
+        return orig_close(self)
+
+    monkeypatch.setattr(LibreDetectionModel, "close", tracked_close)
+    from libreyolo.models.yolo9.model import LibreYOLO9
+
+    native = LibreYOLO9(None, "t", nb_classes=2, device="cpu", task="detect")
+    blob = metadata("t", ["car", "person"])
+    blob["names"] = {0: "car", 1: "person"}
+    blob["model"] = native.model.state_dict()
+    path = tmp_path / "fail_init.pt"
+    torch.save(blob, path)
+    del native, blob
+    monkeypatch.setattr(
+        "libreyolo_native.verify_loaded_tensors",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("forced init failure")),
+    )
+    with pytest.raises(ValueError, match="forced init failure"):
+        LibreDetectionModel(path, expected("t", ["car", "person"]))
+    assert cleanup_events == ["close"]

@@ -271,6 +271,7 @@ def test_bounded_publication_leaves_only_bound_manifest_on_failure(tmp_path):
 def test_capacity_cleanup_never_unlinks_lock_inode_or_running_native_request(
     tmp_path, monkeypatch
 ):
+    from pathlib import Path
     import sample_evaluations as module
 
     monkeypatch.setattr(module, "MAX_RECEIPTS", 1)
@@ -364,6 +365,7 @@ def test_mask_profile_and_persistent_receipts_have_independent_identity_and_budg
 
 
 def test_input_is_exact_bounded_metadata_free_rgb_png(tmp_path, monkeypatch):
+    from pathlib import Path
     import sample_evaluations as module
 
     store = EvaluationRequestStore(tmp_path)
@@ -760,3 +762,81 @@ async def test_old_weights_require_explicit_runtime_pin_and_emit_actual_version(
     with pytest.raises(HTTPException) as error:
         await main._run_predict(req)
     assert error.value.status_code == 409
+
+
+def test_receipt_state_forbids_publish_overwriting_sealed_and_seal_checks_expiry(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+    import sample_evaluations as module
+
+    store = EvaluationRequestStore(tmp_path)
+    body = request(store)
+    sealed = store.seal(body.request_id, seal_request(body))
+    assert sealed["state"] == module.ReceiptState.SEALED
+
+    # publish() must NEVER overwrite a sealed receipt into completed
+    with pytest.raises(HTTPException) as err:
+        store.publish(body, dict(sealed), response())
+    assert err.value.status_code == 410
+    assert err.value.detail["reason"] == "evaluation_request_sealed"
+    assert (
+        store.receipt(
+            body.request_id,
+            binding_digest=body.binding_digest,
+            storage_identity=body.storage_identity,
+        )["state"]
+        == "sealed"
+    )
+
+    # seal() rejects expired request with 410 evaluation_request_expired
+    expired_body = request(store)
+    monkeypatch.setattr(module.time, "time", lambda: expired_body.expires_at + 5)
+    with pytest.raises(HTTPException) as exp_err:
+        store.seal(expired_body.request_id, seal_request(expired_body))
+    assert exp_err.value.status_code == 410
+    assert exp_err.value.detail["reason"] == "evaluation_request_expired"
+
+
+def test_same_stripe_expired_receipt_is_cleaned_up_without_false_429_and_temp_race_safe(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+    import sample_evaluations as module
+
+    monkeypatch.setattr(module, "MAX_RECEIPTS", 1)
+    store = EvaluationRequestStore(tmp_path)
+    # Two distinct request_ids mapping to the EXACT SAME lock stripe (1 % 64 == 65 % 64)
+    first_id = uuid.UUID(int=1)
+    second_id = uuid.UUID(int=1 + module.LOCK_STRIPES)
+    assert store._stripe(first_id) == store._stripe(second_id)
+
+    first = request(store, request_id=first_id)
+    with store.execution(first) as rec:
+        store.publish(first, rec, response())
+    assert (tmp_path / f"{first_id}.json").is_file()
+
+    # Advance time past first's expiry; also create a racing .receipt-* temp file
+    # whose stat() raises FileNotFoundError (simulating concurrent unlink).
+    now_later = first.expires_at + 10
+    monkeypatch.setattr(module.time, "time", lambda: now_later)
+    temp_file = tmp_path / ".receipt-racer"
+    temp_file.write_bytes(b"tmp")
+    orig_stat = Path.stat
+
+    def racing_stat(self, *args, **kwargs):
+        if self.name == ".receipt-racer":
+            self.unlink(missing_ok=True)
+            raise FileNotFoundError(self)
+        return orig_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", racing_stat)
+
+    second = request(store, request_id=second_id).model_copy(
+        update={"issued_at": now_later, "expires_at": now_later + 86400}
+    )
+    # Must NOT raise 429; same-stripe expired first receipt is reclaimed under held stripe lock
+    with store.execution(second) as rec2:
+        assert rec2["state"] == "bound"
+    assert not (tmp_path / f"{first_id}.json").exists()
+    assert (tmp_path / f"{second_id}.json").is_file()

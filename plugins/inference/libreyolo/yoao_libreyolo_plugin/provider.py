@@ -1,9 +1,11 @@
 """Native detection provider; authorization and pooling belong to the SDK."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import json
 import threading
+from typing import Any
 
 from libreyolo_native import LibreDetectionModel
 from yoao_inference_plugin import Detection
@@ -34,20 +36,30 @@ def validate_receipt(receipt):
     if digest != receipt.get("classes_digest"):
         raise ValueError("Class identity mismatch")
 
+@dataclass(frozen=True, slots=True)
+class ExecutionStatus:
+    """Per-model execution facts isolated across concurrent/sequential instances."""
+
+    facts: dict[str, Any]
+
+
 class Model:
     def __init__(self, native, provider):
         self.native = native
         self.provider = provider
         self.classes = list(native.names.values())
+        self._closed = False
 
     def predict(self, image, parameters):
-        self.provider.record_execution(None)
+        if self._closed:
+            raise RuntimeError("Model is closed")
+        self.provider.record_execution(None, owner=self)
         result = self.native.predict(
             image, conf=parameters.get("conf", 0.25), iou=parameters.get("iou", 0.45),
             max_det=parameters.get("max_det", 300), classes=parameters.get("classes"),
             device=str(self.native._device),
         )[0]
-        self.provider.record_execution(self.native.execution_facts)
+        self.provider.record_execution(self.native.execution_facts, owner=self)
         boxes = result.boxes
         def values(value):
             if hasattr(value, "detach"):
@@ -60,22 +72,50 @@ class Model:
                 for box, index, score in zip(xyxy, indexes, scores, strict=True)]
 
     def close(self):
-        self.native.close()
-        self.provider.record_execution(None)
+        self._closed = True
+        try:
+            self.native.close()
+        finally:
+            self.provider.record_execution(None, owner=self)
 
 
 class Provider:
     def __init__(self):
         self._lock = threading.Lock()
-        self._execution_facts = None
+        self._statuses: dict[int, ExecutionStatus] = {}
+        self._latest_owner_id: int | None = None
+        self._unscoped_status: ExecutionStatus | None = None
 
-    def record_execution(self, facts):
+    def record_execution(self, facts, *, owner=None):
         with self._lock:
-            self._execution_facts = dict(facts) if facts is not None else None
+            if owner is None:
+                self._unscoped_status = (
+                    ExecutionStatus(dict(facts)) if facts is not None else None
+                )
+                if facts is not None:
+                    self._latest_owner_id = None
+                return
+            owner_id = id(owner)
+            if facts is None:
+                self._statuses.pop(owner_id, None)
+                if self._latest_owner_id == owner_id:
+                    self._latest_owner_id = (
+                        next(reversed(self._statuses)) if self._statuses else None
+                    )
+                return
+            self._statuses.pop(owner_id, None)
+            self._statuses[owner_id] = ExecutionStatus(dict(facts))
+            self._latest_owner_id = owner_id
 
     def execution_facts(self):
         with self._lock:
-            return dict(self._execution_facts) if self._execution_facts is not None else {}
+            if self._latest_owner_id is not None and self._latest_owner_id in self._statuses:
+                return dict(self._statuses[self._latest_owner_id].facts)
+            if self._unscoped_status is not None:
+                return dict(self._unscoped_status.facts)
+            if self._statuses:
+                return dict(next(reversed(self._statuses.values())).facts)
+            return {}
 
     def load(self, model_id, device, config):
         if not model_id.startswith("trained:"):
