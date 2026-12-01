@@ -371,6 +371,12 @@ def _runtime() -> AppRuntime:
     return runtime
 
 
+def _configured_device(runtime: AppRuntime) -> str:
+    if runtime.plugin_mode:
+        return runtime.device_policy.configured_device
+    return DEVICE
+
+
 def _require_ready_runtime() -> AppRuntime:
     runtime = _runtime()
     if (
@@ -627,7 +633,7 @@ async def health(response: Response) -> dict[str, Any]:
             "last_evict": None,
         }
         residency_payload = None
-    configured_device = runtime.device_policy.configured_device
+    configured_device = _configured_device(runtime)
     payload = {
         "status": "ok" if ready else "unavailable",
         "ok": ready,
@@ -1184,7 +1190,7 @@ def setup() -> dict[str, Any]:
     runtime = _runtime()
     # Use the latched runtime device when known, without probing or allocating CUDA
     # during discovery. Before the first probe, advertise the configured device.
-    configured_device = runtime.device_policy.configured_device
+    configured_device = _configured_device(runtime)
     if (effective_device_value() or configured_device).strip().lower() == "cpu":
         for model in payload["models"]:
             model["resource_profile"]["device"] = "cpu"
