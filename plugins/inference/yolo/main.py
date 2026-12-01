@@ -125,7 +125,7 @@ from observability import (
     shutdown_perfhud_collectors,
     update_pool_size,
 )
-from predictor import YoloPredictor
+from predictor import PredictOutcome, YoloPredictor
 from sample_evaluations import (
     EvaluationRequestStore,
     EvaluationSeal,
@@ -137,10 +137,12 @@ from sample_evaluations import (
 from schemas import (
     BatchPredictRequest,
     Context,
+    ControlledPredictPlan,
     InteractiveRequest,
+    ResolvedPredictPlan,
     WarmupRequest,
     WarmupResponse,
-    model_key_for_context,
+    resolve_predict_plan,
 )
 
 logger = logging.getLogger("yolo-backend")
@@ -1251,10 +1253,11 @@ async def evaluation_profile(
     request: Request, base_model: str | None = Query(default=None, max_length=64)
 ):
     authenticate_managed(request)
+    storage_id = await _evaluation_requests.storage_identity_async()
     return await asyncio.to_thread(
         qualification_profile,
         effective_device(DEVICE),
-        _evaluation_requests.storage_identity,
+        storage_id,
         *([base_model] if base_model is not None else []),
     )
 
@@ -1267,7 +1270,7 @@ async def evaluation_receipt(
     storage_identity: uuid.UUID = Query(),
 ):
     authenticate_managed(request)
-    return _evaluation_requests.receipt(
+    return await _evaluation_requests.receipt_async(
         request_id, binding_digest=binding_digest, storage_identity=storage_identity
     )
 
@@ -1277,7 +1280,7 @@ async def seal_evaluation_request(
     request_id: uuid.UUID, body: EvaluationSeal, request: Request
 ):
     authenticate_managed(request)
-    return _evaluation_requests.seal(request_id, body)
+    return await _evaluation_requests.seal_async(request_id, body)
 
 
 @app.get("/managed-evaluation/segment/profile")
@@ -1287,10 +1290,11 @@ async def mask_evaluation_profile(
     from segmentation_evaluations import qualification_profile as mask_profile
 
     authenticate_managed(request)
+    storage_id = await _mask_evaluation_requests.storage_identity_async()
     return await asyncio.to_thread(
         mask_profile,
         effective_device(DEVICE),
-        _mask_evaluation_requests.storage_identity,
+        storage_id,
         *([base_model] if base_model is not None else []),
     )
 
@@ -1303,7 +1307,7 @@ async def mask_evaluation_receipt(
     storage_identity: uuid.UUID = Query(),
 ):
     authenticate_managed(request)
-    return _mask_evaluation_requests.receipt(
+    return await _mask_evaluation_requests.receipt_async(
         request_id, binding_digest=binding_digest, storage_identity=storage_identity
     )
 
@@ -1313,26 +1317,17 @@ async def seal_mask_evaluation_request(
     request_id: uuid.UUID, body: EvaluationSeal, request: Request
 ):
     authenticate_managed(request)
-    return _mask_evaluation_requests.seal(request_id, body)
+    return await _mask_evaluation_requests.seal_async(request_id, body)
 
 
-async def _run_predict(
-    req: BatchPredictRequest,
+async def _resolve_request_plan(
+    ctx: Context,
     *,
-    operation: WorkloadOperation | None = None,
-) -> list[PredictionResult]:
-    """核心: 校验组合 + 逐 task 推理, 产出 PredictionResult 列表。响应形态由调用方按 wire 决定。"""
-    runtime = _runtime()
-    if (
-        runtime.state is not AppState.READY
-        or runtime.predictor is None
-        or runtime.model_pool is None
-    ):
-        raise HTTPException(status_code=503, detail="backend not ready")
-    predictor = runtime.predictor
-    model_pool = runtime.model_pool
-    ctx: Context = req.context
-    controlled_identity = None
+    evaluation_profile: dict[str, Any] | None = None,
+) -> ResolvedPredictPlan:
+    controlled_identity: dict[str, Any] | None = None
+    managed_receipt: dict[str, Any] | None = None
+    managed_receipt_digest: str | None = None
     if ctx.frozen_model_ref:
         receipt = await asyncio.to_thread(
             _managed_models.receipt, str(ctx.frozen_model_ref.model_version_id)
@@ -1355,40 +1350,93 @@ async def _run_predict(
             )
         if normalize_task(receipt["task"]) != ctx.task:
             raise HTTPException(status_code=409, detail="Controlled model task differs")
-        ctx._managed_receipt_digest = digest(receipt)
-        ctx._managed_receipt = receipt
-    key = model_key_for_context(ctx)
+        managed_receipt_digest = digest(receipt)
+        managed_receipt = receipt
+    return resolve_predict_plan(
+        ctx,
+        controlled_identity=controlled_identity,
+        managed_receipt=managed_receipt,
+        managed_receipt_digest=managed_receipt_digest,
+        evaluation_profile=evaluation_profile,
+    )
+
+
+async def _run_predict(
+    req: BatchPredictRequest,
+    *,
+    operation: WorkloadOperation | None = None,
+    evaluation_profile: dict[str, Any] | None = None,
+    resolved_key_out: list[tuple[str, str, str]] | None = None,
+) -> list[PredictionResult]:
+    """核心: 校验组合 + 逐 task 推理, 产出 PredictionResult 列表。响应形态由调用方按 wire 决定。"""
+    runtime = _runtime()
+    if (
+        runtime.state is not AppState.READY
+        or runtime.predictor is None
+        or runtime.model_pool is None
+    ):
+        raise HTTPException(status_code=503, detail="backend not ready")
+    predictor = runtime.predictor
+    model_pool = runtime.model_pool
+    ctx: Context = req.context
+    plan = await _resolve_request_plan(ctx, evaluation_profile=evaluation_profile)
+    key = plan.pool_key
+    if resolved_key_out is not None:
+        resolved_key_out.append(key)
     if not _is_supported_combo(ctx):
+        assert ctx.variants is not None
         raise _unsupported_combo_error(ctx.task, ctx.variants.series, ctx.variants.size)
+    is_controlled = isinstance(plan, ControlledPredictPlan)
     results: list[PredictionResult] = []
     segmentation_metadata_bytes = 0
     for t in req.tasks:
         try:
-            ctx._segmentation_meta = None
-            result_items, cache_hit, load_ms, infer_ms = await predictor.predict_one(
-                t.file_path, ctx
-            )
-            if ctx.sample_evaluation and ctx._evaluation_meta is None:
+            if hasattr(predictor, "predict_plan"):
+                outcome = await predictor.predict_plan(t.file_path, plan)
+                result_items = outcome.items
+                cache_hit = outcome.cache_hit
+                load_ms = outcome.model_load_ms
+                infer_ms = outcome.inference_ms
+                evaluation_meta = outcome.evaluation_meta
+                segmentation_meta = outcome.segmentation_meta
+            else:
+                raw = await predictor.predict_one(t.file_path, plan)
+                if isinstance(raw, PredictOutcome):
+                    result_items = raw.items
+                    cache_hit = raw.cache_hit
+                    load_ms = raw.model_load_ms
+                    infer_ms = raw.inference_ms
+                    evaluation_meta = raw.evaluation_meta
+                    segmentation_meta = raw.segmentation_meta
+                else:
+                    result_items, cache_hit, load_ms, infer_ms = raw
+                    evaluation_meta = None
+                    segmentation_meta = None
+            if (
+                is_controlled
+                and plan.sample_evaluation is not None
+                and evaluation_meta is None
+            ):
                 raise ValueError(
                     "Evaluation inference did not observe its effective settings"
                 )
             score = max((r.get("score", 0.0) for r in result_items), default=0.0)
             meta = None
-            if controlled_identity:
+            if is_controlled and plan.controlled_identity and plan.managed_receipt:
                 meta = {
-                    "trained_model": controlled_identity,
-                    "inference_runtime": ctx._managed_receipt["inference_runtime"],
+                    "trained_model": plan.controlled_identity,
+                    "inference_runtime": plan.managed_receipt["inference_runtime"],
                     **(
-                        {"sample_evaluation": ctx._evaluation_meta}
-                        if ctx.sample_evaluation
+                        {"sample_evaluation": evaluation_meta}
+                        if plan.sample_evaluation is not None
                         else {}
                     ),
-                    **(ctx._segmentation_meta or {}),
+                    **(segmentation_meta or {}),
                 }
-                if ctx.task == "segment":
+                if plan.task == "segment":
                     from yoao_protocol_v2.mask_interaction import MAX_MASK_RESPONSE_BYTES
 
-                    if ctx._segmentation_meta is None:
+                    if segmentation_meta is None:
                         raise ValueError(
                             "Controlled segmentation did not produce mask evidence"
                         )
@@ -1406,9 +1454,7 @@ async def _run_predict(
                     task=t.id,
                     result=result_items,
                     score=score,
-                    model_version=ctx.model_id
-                    if controlled_identity
-                    else f"{ctx.variants.series}{ctx.variants.size}",
+                    model_version=plan.model_version,
                     meta=meta,
                     inference_time_ms=infer_ms,
                     cache_hit=cache_hit,
@@ -1465,10 +1511,11 @@ async def _run_sample_evaluation(req, *, operation):
         from segmentation_evaluations import qualification_profile as mask_profile
 
         store, profile_function = _mask_evaluation_requests, mask_profile
+    storage_id = await store.storage_identity_async()
     profile = await asyncio.to_thread(
         profile_function,
         effective_device(DEVICE),
-        store.storage_identity,
+        storage_id,
         *(
             [receipt_base_model(receipt)]
             if receipt_base_model(receipt) is not None
@@ -1494,18 +1541,32 @@ async def _run_sample_evaluation(req, *, operation):
             "Evaluation request binding differs from its input",
         )
     dimensions = await asyncio.to_thread(verify_input, req.tasks[0].file_path, request)
-    ctx._evaluation_profile = profile
-    with store.execution(request) as receipt:
-        if receipt["state"] == "completed":
-            return copy.deepcopy(receipt["response"])
+    resolved_keys: list[tuple[str, str, str]] = []
+    async with store.execution_async(request) as eval_receipt:
+        if eval_receipt["state"] == "completed":
+            return copy.deepcopy(eval_receipt["response"])
         try:
-            results = await _run_predict(req, operation=operation)
+            results = await _run_predict(
+                req,
+                operation=operation,
+                evaluation_profile=profile,
+                resolved_key_out=resolved_keys,
+            )
         finally:
             # A timed-out/cancelled borrower can leave its native loader running.
             # Keep the request lock until that owner actually exits, including
             # repeated transport cancellation while waiting for it.
+            pool_key = (
+                resolved_keys[-1]
+                if resolved_keys
+                else (
+                    ctx.task,
+                    f"trained:{ctx.frozen_model_ref.model_version_id}",
+                    ctx.frozen_model_ref.sha256,
+                )
+            )
             builder = (
-                runtime.model_pool.builder_for_now(*model_key_for_context(ctx))
+                runtime.model_pool.builder_for_now(*pool_key)
                 if (runtime := _runtime()).model_pool is not None
                 else None
             )
@@ -1519,14 +1580,19 @@ async def _run_sample_evaluation(req, *, operation):
                     break
             if cancelled:
                 raise asyncio.CancelledError
-        if any(ctx._evaluation_meta[key] != value for key, value in dimensions.items()):
+        observed_meta = (
+            (results[0].meta or {}).get("sample_evaluation") if results else None
+        )
+        if not isinstance(observed_meta, dict) or any(
+            observed_meta.get(key) != value for key, value in dimensions.items()
+        ):
             raise evaluation_error(
                 409,
                 "evaluation_input_changed",
                 "Observed inference dimensions differ from verified input",
             )
         response = BatchPredictResponse(results=results).model_dump(exclude_none=True)
-        store.publish(request, receipt, response)
+        await store.publish_async(request, eval_receipt, response)
         return response
 
 
@@ -1568,6 +1634,11 @@ async def predict_interactive(request: Request) -> dict[str, Any]:
     operation = await _begin_workload(request, AdmissionScope.PREDICT)
     try:
         req = _validate_body(InteractiveRequest, await _request_json(request))
+        if req.context.sample_evaluation is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="Sample evaluation is not supported on /predict/interactive",
+            )
         if req.context.frozen_model_ref:
             authenticate_managed(request)
             if req.context.task != "segment":

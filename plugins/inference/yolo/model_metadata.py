@@ -62,7 +62,6 @@ class ModelMetadataStore:
             loader_version=loader_version,
             inspected_at=datetime.now(timezone.utc),
         )
-        model._aap_class_metadata = item.model_dump(mode="json")
         self.root.mkdir(parents=True, exist_ok=True)
         loader_digest = hashlib.sha256(loader_version.encode()).hexdigest()[:16]
         artifact = f"{sha}-{loader_digest}-1.json"
@@ -73,6 +72,7 @@ class ModelMetadataStore:
         self._write(
             self._index(series, size), {"artifact": artifact, "signature": start}
         )
+        model._aap_class_metadata = item.model_dump(mode="json")
         return item
 
     @staticmethod
@@ -81,6 +81,8 @@ class ModelMetadataStore:
         try:
             with os.fdopen(handle, "w") as stream:
                 json.dump(payload, stream, ensure_ascii=False, sort_keys=True)
+                stream.flush()
+                os.fsync(stream.fileno())
             os.replace(temporary, path)
         finally:
             Path(temporary).unlink(missing_ok=True)
@@ -97,7 +99,18 @@ class ModelMetadataStore:
             )
             path = prepared if prepared is not None else self.checkpoints / filename
             signature = file_signature(path)
-            index = json.loads(self._index(series, size).read_text())
+            index_raw = self._index(series, size).read_text()
+        except FileNotFoundError:
+            return ModelClassMetadata(
+                model_variants=variants, verification_status=status
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            return ModelClassMetadata(
+                model_variants=variants, verification_status="unavailable"
+            )
+
+        try:
+            index = json.loads(index_raw)
             artifact = index["artifact"]
             if (
                 not isinstance(artifact, str)
@@ -105,9 +118,12 @@ class ModelMetadataStore:
                 or index["signature"] != signature
             ):
                 raise ValueError("Checkpoint observation is stale")
+            artifact_path = self.root / artifact
+            if not artifact_path.is_file():
+                raise ValueError("Metadata artifact file is missing")
             item = ModelClassMetadata.model_validate(
                 {
-                    **json.loads((self.root / artifact).read_text()),
+                    **json.loads(artifact_path.read_text()),
                     "model_variants": variants,
                 }
             )
@@ -128,8 +144,6 @@ class ModelMetadataStore:
             ):
                 raise ValueError("Checkpoint loader/selection differs")
             return item
-        except FileNotFoundError:
-            pass
         except (OSError, ValueError, KeyError, TypeError):
             status = "unavailable"
         return ModelClassMetadata(model_variants=variants, verification_status=status)

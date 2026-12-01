@@ -10,7 +10,8 @@ from yoao_protocol_v2.model_metadata import BuiltinModelRef
 
 import logging
 import math
-from typing import Literal
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from yoao_protocol_v2 import (
     BatchPredictResponse,
@@ -20,7 +21,7 @@ from yoao_protocol_v2 import (
     log_deprecated_model_variant_fields,
     normalize_context_model_variants,
 )
-from pydantic import BaseModel, Field, PrivateAttr, model_validator, field_validator
+from pydantic import BaseModel, Field, model_validator, field_validator
 from yoao_protocol_v2.predict import normalize_context_task
 from yoao_task_contract import normalize_task
 from managed_models import ManagedModelRef
@@ -29,15 +30,23 @@ from sample_evaluations import EvaluationRequest
 __all__ = [
     "BatchPredictRequest",
     "BatchPredictResponse",
+    "ClosedBuiltinPlan",
     "Context",
+    "ControlledPredictPlan",
     "Exemplar",
     "InteractiveRequest",
+    "OpenTextPlan",
     "PredictParams",
     "PredictionResult",
+    "ResolvedPredictPlan",
     "TaskItem",
+    "TrackerPlan",
     "Variants",
+    "VisualPromptPlan",
     "WarmupRequest",
     "WarmupResponse",
+    "model_key_for_context",
+    "resolve_predict_plan",
 ]
 
 logger = logging.getLogger("yolo-backend.schemas")
@@ -122,11 +131,6 @@ class Context(BaseModel):
     frozen_model_ref: ManagedModelRef | None = None
     builtin_model_ref: BuiltinModelRef | None = None
     sample_evaluation: EvaluationRequest | None = None
-    _evaluation_profile: dict | None = PrivateAttr(default=None)
-    _evaluation_meta: dict | None = PrivateAttr(default=None)
-    _managed_receipt_digest: str | None = PrivateAttr(default=None)
-    _managed_receipt: dict | None = PrivateAttr(default=None)
-    _segmentation_meta: dict | None = PrivateAttr(default=None)
     params: PredictParams = Field(default_factory=PredictParams)
     # 类别白名单 (模型原生类别 index 子集). 非空时只检出这些类; 空/缺=全部类别.
     # 平台不做类→项目标签映射 (NG6), 仅在推理层用 ultralytics model.predict(classes=) 过滤.
@@ -206,6 +210,10 @@ class Context(BaseModel):
 
     @model_validator(mode="after")
     def _validate_combination(self) -> "Context":
+        if self.builtin_model_ref is not None and self.frozen_model_ref is not None:
+            raise ValueError(
+                "builtin_model_ref and frozen_model_ref cannot both be specified"
+            )
         if self.sample_evaluation and (
             not self.frozen_model_ref
             or self.task not in {"detect", "segment"}
@@ -216,7 +224,7 @@ class Context(BaseModel):
                 "Sample evaluation requires controlled full-class detection with max_det=100"
             )
         # 真实组合是否在 MODEL_MATRIX 内, 留到 main /predict 处理;
-        # schema 层只防住 enum 之外的 series/size 字符串拼写错误.
+        # schema 层只防住 enum 之外的 series/size 字符串拼写错误与非法跨路径组合.
         if self.frozen_model_ref:
             expected_id = f"trained:{self.frozen_model_ref.model_version_id}"
             if (
@@ -243,18 +251,228 @@ class Context(BaseModel):
             raise ValueError(
                 "Builtin variants or a frozen controlled identity are required"
             )
+        else:
+            from model_registry import (  # noqa: PLC0415
+                is_openvocab_series,
+                openvocab_family,
+            )
+
+            if self.type == "exemplar":
+                if (
+                    not is_openvocab_series(self.variants.series)
+                    or openvocab_family(self.variants.series) != "yoloe"
+                ):
+                    raise ValueError(
+                        f"type='exemplar' requires a YOLOE series variant, got {self.variants.series!r}"
+                    )
+            elif self.type == "text":
+                if not is_openvocab_series(self.variants.series):
+                    raise ValueError(
+                        f"type='text' requires an open-vocabulary series variant, got {self.variants.series!r}"
+                    )
         return self
 
 
-def model_key_for_context(ctx: Context) -> tuple[str, str, str]:
+@dataclass(frozen=True, slots=True)
+class ClosedBuiltinPlan:
+    kind: Literal["closed_builtin"] = "closed_builtin"
+    task: Literal["detect", "segment", "pose", "obb"] = "detect"
+    series: str = ""
+    size: str = ""
+    params: PredictParams = field(default_factory=PredictParams)
+    classes: tuple[int, ...] | None = None
+    builtin_model_ref: BuiltinModelRef | None = None
+
+    @property
+    def pool_key(self) -> tuple[str, str, str]:
+        return (self.task, self.series, self.size)
+
+    @property
+    def model_version(self) -> str:
+        return f"{self.series}{self.size}"
+
+
+@dataclass(frozen=True, slots=True)
+class OpenTextPlan:
+    kind: Literal["open_text"] = "open_text"
+    series: str = ""
+    size: str = ""
+    family: str = ""
+    text: str | None = None
+    output: Literal["box", "mask", "both"] = "box"
+    params: PredictParams = field(default_factory=PredictParams)
+
+    @property
+    def pool_key(self) -> tuple[str, str, str]:
+        from model_registry import POOL_TASK_OPENVOCAB  # noqa: PLC0415
+
+        return (POOL_TASK_OPENVOCAB, self.series, self.size)
+
+    @property
+    def model_version(self) -> str:
+        return f"{self.series}{self.size}"
+
+
+@dataclass(frozen=True, slots=True)
+class VisualPromptPlan:
+    kind: Literal["visual_prompt"] = "visual_prompt"
+    series: str = ""
+    size: str = ""
+    exemplars: tuple[Exemplar, ...] = ()
+    output: Literal["box", "mask", "both"] = "box"
+    score_threshold: float | None = None
+    params: PredictParams = field(default_factory=PredictParams)
+
+    @property
+    def pool_key(self) -> tuple[str, str, str]:
+        from model_registry import POOL_TASK_OPENVOCAB_VP  # noqa: PLC0415
+
+        return (POOL_TASK_OPENVOCAB_VP, self.series, self.size)
+
+    @property
+    def model_version(self) -> str:
+        return f"{self.series}{self.size}"
+
+
+@dataclass(frozen=True, slots=True)
+class TrackerPlan:
+    kind: Literal["tracker"] = "tracker"
+    series: str = ""
+    size: str = ""
+    params: PredictParams = field(default_factory=PredictParams)
+    classes: tuple[int, ...] | None = None
+
+    @property
+    def pool_key(self) -> tuple[str, str, str]:
+        return ("tracker", self.series, self.size)
+
+    @property
+    def model_version(self) -> str:
+        return f"{self.series}{self.size}"
+
+
+@dataclass(frozen=True, slots=True)
+class ControlledPredictPlan:
+    kind: Literal["controlled"] = "controlled"
+    task: Literal["detect", "segment"] = "detect"
+    frozen_model_ref: ManagedModelRef | None = None
+    model_id: str = ""
+    controlled_identity: dict[str, Any] | None = None
+    managed_receipt: dict[str, Any] | None = None
+    managed_receipt_digest: str | None = None
+    params: PredictParams = field(default_factory=PredictParams)
+    classes: tuple[int, ...] | None = None
+    sample_evaluation: EvaluationRequest | None = None
+    evaluation_profile: dict[str, Any] | None = None
+
+    @property
+    def pool_key(self) -> tuple[str, str, str]:
+        assert self.frozen_model_ref is not None
+        return (
+            self.task,
+            f"trained:{self.frozen_model_ref.model_version_id}",
+            self.frozen_model_ref.sha256
+            + (
+                f":{self.managed_receipt_digest}"
+                if self.managed_receipt_digest
+                else ""
+            ),
+        )
+
+    @property
+    def model_version(self) -> str:
+        return self.model_id
+
+
+ResolvedPredictPlan = (
+    ClosedBuiltinPlan
+    | OpenTextPlan
+    | VisualPromptPlan
+    | TrackerPlan
+    | ControlledPredictPlan
+)
+
+
+def resolve_predict_plan(
+    ctx: Context,
+    *,
+    controlled_identity: dict[str, Any] | None = None,
+    managed_receipt: dict[str, Any] | None = None,
+    managed_receipt_digest: str | None = None,
+    evaluation_profile: dict[str, Any] | None = None,
+) -> ResolvedPredictPlan:
+    """Resolve an input Context plus verified runtime artifacts into an immutable plan."""
+    classes = tuple(ctx.classes) if ctx.classes else None
+    if ctx.frozen_model_ref is not None:
+        if ctx.task not in ("detect", "segment"):
+            raise ValueError(
+                f"Controlled models support detect|segment only, got {ctx.task!r}"
+            )
+        return ControlledPredictPlan(
+            task=ctx.task,
+            frozen_model_ref=ctx.frozen_model_ref,
+            model_id=ctx.model_id or f"trained:{ctx.frozen_model_ref.model_version_id}",
+            controlled_identity=controlled_identity,
+            managed_receipt=managed_receipt,
+            managed_receipt_digest=managed_receipt_digest,
+            params=ctx.params,
+            classes=classes,
+            sample_evaluation=ctx.sample_evaluation,
+            evaluation_profile=evaluation_profile,
+        )
+    assert ctx.variants is not None
+    if ctx.type == "text":
+        from model_registry import openvocab_family  # noqa: PLC0415
+
+        return OpenTextPlan(
+            series=ctx.variants.series,
+            size=ctx.variants.size,
+            family=openvocab_family(ctx.variants.series),
+            text=ctx.text,
+            output=ctx.output,
+            params=ctx.params,
+        )
+    if ctx.type == "exemplar":
+        return VisualPromptPlan(
+            series=ctx.variants.series,
+            size=ctx.variants.size,
+            exemplars=tuple(ctx.exemplars or ()),
+            output=ctx.output,
+            score_threshold=ctx.score_threshold,
+            params=ctx.params,
+        )
+    if ctx.task == "tracker":
+        return TrackerPlan(
+            series=ctx.variants.series,
+            size=ctx.variants.size,
+            params=ctx.params,
+            classes=classes,
+        )
+    if ctx.task not in ("detect", "segment", "pose", "obb"):
+        raise ValueError(f"unsupported closed-set task: {ctx.task!r}")
+    return ClosedBuiltinPlan(
+        task=ctx.task,
+        series=ctx.variants.series,
+        size=ctx.variants.size,
+        params=ctx.params,
+        classes=classes,
+        builtin_model_ref=ctx.builtin_model_ref,
+    )
+
+
+def model_key_for_context(
+    ctx: Context | ResolvedPredictPlan,
+    *,
+    managed_receipt_digest: str | None = None,
+) -> tuple[str, str, str]:
+    if not isinstance(ctx, Context):
+        return ctx.pool_key
     if ctx.frozen_model_ref:
         return (
             ctx.task,
             f"trained:{ctx.frozen_model_ref.model_version_id}",
             ctx.frozen_model_ref.sha256
-            + (
-                f":{ctx._managed_receipt_digest}" if ctx._managed_receipt_digest else ""
-            ),
+            + (f":{managed_receipt_digest}" if managed_receipt_digest else ""),
         )
     from model_registry import POOL_TASK_OPENVOCAB, POOL_TASK_OPENVOCAB_VP
 

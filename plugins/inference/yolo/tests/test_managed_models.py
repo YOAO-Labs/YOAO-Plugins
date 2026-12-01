@@ -59,14 +59,14 @@ def test_verified_receipt_framework_and_class_identity_are_in_the_pool_key():
     )
     ultra = {"framework": "ultralytics", "classes": body.classes}
     changed = {**ultra, "framework_version": "8.4.183"}
-    context._managed_receipt_digest = digest(ultra)
-    first = model_key_for_context(context)
-    context._managed_receipt_digest = digest(changed)
-    second = model_key_for_context(context)
-    context._managed_receipt_digest = digest(
-        {**changed, "classes": list(reversed(body.classes))}
+    first = model_key_for_context(context, managed_receipt_digest=digest(ultra))
+    second = model_key_for_context(context, managed_receipt_digest=digest(changed))
+    third = model_key_for_context(
+        context,
+        managed_receipt_digest=digest(
+            {**changed, "classes": list(reversed(body.classes))}
+        ),
     )
-    third = model_key_for_context(context)
     assert len({first, second, third}) == 3
     assert all(
         key[1] == f"trained:{body.model_version_id}" for key in (first, second, third)

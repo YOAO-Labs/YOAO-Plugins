@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from managed_models import InstallRequest, ManagedModelStore, digest
 from managed_segmentation import emit_instances, validate_budget
-from schemas import Context, model_key_for_context
+from schemas import Context, model_key_for_context, resolve_predict_plan
 from training_contract.model_return import segmentation_identity
 
 
@@ -33,7 +33,7 @@ def receipt():
 
 
 def context(ref):
-    ctx = Context(
+    return Context(
         task="segment",
         model_id=f"trained:{ref['model_version_id']}",
         frozen_model_ref={
@@ -41,8 +41,6 @@ def context(ref):
         },
         params={"max_det": 3},
     )
-    ctx._managed_receipt = ref
-    return ctx
 
 
 def fixture():
@@ -207,17 +205,19 @@ def test_predictor_forces_original_mask_path_and_checks_budget_before_call(monke
     model.predict = predict
     monkeypatch.setattr("predictor.fetch_image", lambda _: Image.new("RGB", (11, 7)))
     ctx = context(ref)
-    items, _ = YoloPredictor._predict_closed_sync(model, "own", ctx)
-    assert len(items) == 2 and calls[0]["retina_masks"] is True
+    plan = resolve_predict_plan(ctx, managed_receipt=ref)
+    execution = YoloPredictor._predict_closed_sync(model, "own", plan)
+    assert len(execution.items) == 2 and calls[0]["retina_masks"] is True
     assert calls[0]["imgsz"] == 640 and calls[0]["half"] is False
-    assert ctx._segmentation_meta["mask_objects"]
+    assert execution.segmentation_meta["mask_objects"]
     calls.clear()
     monkeypatch.setattr(
         "predictor.fetch_image", lambda _: Image.new("RGB", (4096, 4096))
     )
     ctx.params.max_det = 300
+    over_budget_plan = resolve_predict_plan(ctx, managed_receipt=ref)
     with pytest.raises(ValueError, match="budget"):
-        YoloPredictor._predict_closed_sync(model, "own", ctx)
+        YoloPredictor._predict_closed_sync(model, "own", over_budget_plan)
     assert calls == []
 
 
@@ -226,6 +226,7 @@ async def test_prediction_wire_retains_mask_objects_and_rejects_cross_task_recei
 ):
     import main
     from fastapi import HTTPException
+    from predictor import PredictOutcome
     from schemas import BatchPredictRequest
 
     from managed_models import runtime_receipt
@@ -236,10 +237,15 @@ async def test_prediction_wire_retains_mask_objects_and_rejects_cross_task_recei
     items, metadata = emit_instances(fixture(), ref, 11, 7, 3)
     calls = []
 
-    async def predict(_path, current):
-        calls.append(current.task)
-        current._segmentation_meta = metadata
-        return items, False, None, 1
+    async def predict_plan(_path, plan):
+        calls.append(plan.task)
+        return PredictOutcome(
+            items=items,
+            cache_hit=False,
+            model_load_ms=None,
+            inference_ms=1,
+            segmentation_meta=metadata,
+        )
 
     monkeypatch.setattr(
         main.app.state,
@@ -248,7 +254,7 @@ async def test_prediction_wire_retains_mask_objects_and_rejects_cross_task_recei
             state=main.AppState.READY,
             device_policy=main.DevicePolicy(configured_device="cpu", strict_cuda=False),
             model_pool=object(),
-            predictor=SimpleNamespace(predict_one=predict),
+            predictor=SimpleNamespace(predict_plan=predict_plan),
             gpu_lifecycle=object(),
         ),
         raising=False,
@@ -309,9 +315,11 @@ def test_pinned_native_checkpoint_reload_postprocessing_and_non_square_inference
     np.testing.assert_array_equal(actual[0].cpu().numpy(), mask)
     monkeypatch.setattr("predictor.fetch_image", lambda _: Image.new("RGB", (160, 96)))
     ctx = context(ref)
-    items, _ = YoloPredictor._predict_closed_sync(loaded, "own", ctx)
-    assert ctx._segmentation_meta["segmentation"]["dimensions"] == [96, 160]
-    for item in items:
+    execution = YoloPredictor._predict_closed_sync(
+        loaded, "own", resolve_predict_plan(ctx, managed_receipt=ref)
+    )
+    assert execution.segmentation_meta["segmentation"]["dimensions"] == [96, 160]
+    for item in execution.items:
         assert item["geometry"]["mask"]["size"] == [96, 160]
     from sample_evaluations import EvaluationRequest
     from segmentation_evaluations import qualification_profile
@@ -336,12 +344,17 @@ def test_pinned_native_checkpoint_reload_postprocessing_and_non_square_inference
         params={"max_det": 100},
         sample_evaluation=evaluation,
     )
-    evaluated._managed_receipt, evaluated._evaluation_profile = ref, profile
-    YoloPredictor._predict_closed_sync(loaded, "own", evaluated)
-    assert evaluated._evaluation_meta["options"] == profile["options"]
-    assert evaluated._evaluation_meta["options"]["retina_masks"] is True
-    assert evaluated._evaluation_meta["width"] == 160
-    assert evaluated._evaluation_meta["height"] == 96
+    eval_execution = YoloPredictor._predict_closed_sync(
+        loaded,
+        "own",
+        resolve_predict_plan(
+            evaluated, managed_receipt=ref, evaluation_profile=profile
+        ),
+    )
+    assert eval_execution.evaluation_meta["options"] == profile["options"]
+    assert eval_execution.evaluation_meta["options"]["retina_masks"] is True
+    assert eval_execution.evaluation_meta["width"] == 160
+    assert eval_execution.evaluation_meta["height"] == 96
     invalid = copy.deepcopy(ref)
     invalid["classes"] = list(reversed(invalid["classes"]))
     invalid["classes_digest"] = digest(invalid["classes"])

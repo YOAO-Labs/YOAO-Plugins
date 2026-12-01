@@ -178,14 +178,38 @@ def _reference_model(base_model, classes):
 def _validate_installed_receipt(receipt, path):
     if receipt.get("framework") != "ultralytics":
         raise ValueError("Unsupported managed model framework")
-    if receipt.get("task") == "segmentation":
+    classes = receipt.get("classes")
+    if (
+        not isinstance(classes, list)
+        or not (1 <= len(classes) <= 1000)
+        or any(
+            not isinstance(name, str) or not name or len(name) > 120
+            for name in classes
+        )
+        or digest(classes) != receipt.get("classes_digest")
+    ):
+        raise ValueError("Installed receipt class identity mismatch")
+    task = receipt.get("task")
+    if task == "segmentation":
         validate_segmentation_receipt(receipt)
-        if digest(receipt["classes"]) != receipt["classes_digest"]:
-            raise ValueError("Installed segmentation classes differ")
-    elif receipt.get("output_contract") is not None:
-        raise ValueError("Unexpected detection output contract")
-    elif receipt.get("framework") == "ultralytics" and receipt.get("framework_version") == "8.4.183":
-        validate_detection_receipt(receipt)
+    elif task == "detection":
+        extra = (
+            receipt.get("model_family"),
+            receipt.get("model_size"),
+            receipt.get("artifact_format"),
+            receipt.get("artifact_size_bytes"),
+            receipt.get("runtime_qualification"),
+        )
+        if receipt.get("output_contract") is not None:
+            raise ValueError("Unexpected detection output contract")
+        if receipt.get("framework_version") == "8.4.183":
+            validate_detection_receipt(receipt)
+        elif receipt.get("framework_version") != "8.4.177" or any(
+            value is not None for value in extra
+        ):
+            raise ValueError("Unexpected qualification fields for legacy install")
+    else:
+        raise ValueError("Unsupported managed model task")
 
 
 class ManagedModelStore(_ManagedModelStore):
