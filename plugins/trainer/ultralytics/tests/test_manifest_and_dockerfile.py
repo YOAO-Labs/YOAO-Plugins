@@ -71,6 +71,8 @@ def test_dockerfile_label_matches_manifest_and_enforces_runtime_invariants() -> 
     assert "MPLCONFIGDIR=/tmp/matplotlib" in dockerfile
     assert "HOME=/tmp" in dockerfile
     assert "YOLO_AUTOINSTALL=false" in dockerfile
+    assert "mkdir -p /tmp/ultralytics /tmp/matplotlib" in dockerfile
+    assert "chown -R 10001:10001 /tmp/ultralytics /tmp/matplotlib" in dockerfile
     assert "chmod -R a+rX" in dockerfile
     assert "USER 10001:10001" in dockerfile
     assert "ultralytics.__version__ == '8.4.183'" in dockerfile

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 from copy import copy
 import inspect
 import math
 from pathlib import Path
+import sys
 from typing import Any
 
 from yoao_plugin_sdk.trainer import (
@@ -193,11 +195,12 @@ def describe_evaluators() -> dict[str, dict[str, Any]]:
     segment_sources: list[Path] = [eval_file, rle_file]
     runtime_available = False
     try:
-        from ultralytics.data import augment, dataset, utils as data_utils
-        from ultralytics.engine import validator as engine
-        from ultralytics.models.yolo.detect import DetectionValidator
-        from ultralytics.models.yolo.segment import SegmentationValidator
-        from ultralytics.utils import loss, metrics as native_metrics, ops
+        with redirect_stdout(sys.stderr):
+            from ultralytics.data import augment, dataset, utils as data_utils
+            from ultralytics.engine import validator as engine
+            from ultralytics.models.yolo.detect import DetectionValidator
+            from ultralytics.models.yolo.segment import SegmentationValidator
+            from ultralytics.utils import loss, metrics as native_metrics, ops
 
         runtime_available = True
         common = [

@@ -37,6 +37,8 @@ RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/ultra
     && rm -rf /tmp/ultralytics-trainer /tmp/wheels /tmp/requirements.lock \
     && groupadd --gid 10001 yoao \
     && useradd --uid 10001 --gid 10001 --home-dir /tmp --no-create-home --shell /usr/sbin/nologin yoao \
+    && mkdir -p /tmp/ultralytics /tmp/matplotlib \
+    && chown -R 10001:10001 /tmp/ultralytics /tmp/matplotlib \
     && chmod -R a+rX /opt/trainer-venv /app
 
 USER 10001:10001
