@@ -42,7 +42,7 @@ def test_cpu_plugin_http_and_terminal_retirement(tmp_path):
         main.init_perfhud_collectors = lambda: None
         main.shutdown_perfhud_collectors = lambda: None
         main.torch.cuda.is_available = lambda: False
-        main.sample_perfhud = lambda: {'container_cpu_percent': 0, 'container_memory_percent': 0}
+        main.sample_perfhud = lambda _facts: {'gpu_identity': {}, 'container_cpu_percent': 0, 'container_memory_percent': 0}
         attempted = []
         async def forbidden(*args, **kwargs):
             attempted.append(args)

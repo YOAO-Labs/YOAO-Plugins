@@ -221,7 +221,8 @@ def test_health_survives_cuda_runtime_failure(monkeypatch) -> None:
     monkeypatch.setattr(
         main,
         "sample_perfhud",
-        lambda: {
+        lambda _facts: {
+            "gpu_identity": {},
             "gpu_utilization_percent": None,
             "gpu_temperature_celsius": None,
             "gpu_power_watts": None,
@@ -324,7 +325,8 @@ def test_health_keeps_process_latch_separate_from_pool_devices(monkeypatch) -> N
     monkeypatch.setattr(
         main,
         "sample_perfhud",
-        lambda: {
+        lambda _facts: {
+            "gpu_identity": {},
             "gpu_utilization_percent": None,
             "gpu_temperature_celsius": None,
             "gpu_power_watts": None,

@@ -396,6 +396,17 @@ async def health(response: Response) -> dict[str, Any]:
         }
         residency_payload = None
     policy = runtime.device_policy if ready else DevicePolicy.resolve()
+    gpu_info = {}
+    if not policy.plugin_mode or runtime.plugin_gpu_facts:
+        gpu_info = {
+            key: value for key, value in physical_gpu_identity().items()
+            if key in ("physical_device_token", "device_index")
+        }
+        if runtime.plugin_gpu_facts:
+            requested = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+            if requested:
+                gpu_info.setdefault("physical_device_token", requested)
+            gpu_info.update(runtime.plugin_gpu_facts, uuid_source="observed")
     payload: dict[str, Any] = {
         "ok": ready,
         "status": "ok" if ready else "unavailable",
@@ -411,11 +422,7 @@ async def health(response: Response) -> dict[str, Any]:
             "effective_provider": pool_snapshot["provider"],
             "cpu_fallback_supported": policy.cpu_fallback_supported,
         },
-        "gpu_info": (
-            runtime.plugin_gpu_facts
-            if policy.plugin_mode
-            else (physical_gpu_identity() or None)
-        ),
+        "gpu_info": gpu_info or None,
         "residency": residency_payload,
     }
     if policy.plugin_mode:

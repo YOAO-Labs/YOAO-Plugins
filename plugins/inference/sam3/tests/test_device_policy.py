@@ -162,7 +162,8 @@ def test_health_reports_unknown_until_a_cuda_pool_is_loaded(monkeypatch) -> None
     monkeypatch.setattr(
         main_module,
         "sample_perfhud",
-        lambda: {
+        lambda _facts: {
+            "gpu_identity": {},
             "container_cpu_percent": None,
             "container_memory_percent": None,
         },

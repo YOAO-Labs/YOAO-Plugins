@@ -154,7 +154,24 @@ def test_health_reports_physical_gpu_selection(managed_client, monkeypatch) -> N
 
     assert client.get("/health").json()["gpu_info"] == {
         "physical_device_token": "GPU-physical-a",
-        "device_uuid": "GPU-physical-a",
+    }
+
+
+
+def test_health_marks_managed_hardware_facts_as_observed(managed_client, monkeypatch) -> None:
+    main, client, _ = managed_client
+    monkeypatch.setenv("GPU_PHYSICAL_DEVICE_TOKEN", "MIG-configured")
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
+    runtime = main.app.state.runtime
+    runtime.device_policy = main.DevicePolicy.resolve({"terminal_cpu_enabled": False})
+    runtime.gpu_facts = {"device_uuid": "GPU-measured", "driver_version": "600", "total_memory_mb": 512}
+
+    assert client.get("/health").json()["gpu_info"] == {
+        "physical_device_token": "MIG-configured",
+        "device_uuid": "GPU-measured",
+        "uuid_source": "observed",
+        "driver_version": "600",
+        "total_memory_mb": 512,
     }
 
 

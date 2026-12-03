@@ -23,10 +23,16 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
-from prometheus_client import Counter, Gauge, Histogram
-from yoao_plugin_sdk.inference.runtime import NvmlPerfHudCollector
+from prometheus_client import REGISTRY, Counter, Gauge, Histogram
+from prometheus_client.core import GaugeMetricFamily
+from yoao_plugin_sdk.inference.runtime import (
+    NvmlPerfHudCollector,
+    PerfHudSample,
+    physical_gpu_identity,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -144,13 +150,29 @@ def record_mask_ai_backend_inference(
 
 
 # PerfHud · NVML / psutil 实时指标 (lifespan startup 初始化, /health + /metrics 共用)
-GPU_UTILIZATION = Gauge("gpu_utilization_percent", "GPU SM 利用率 (%)")
-GPU_TEMPERATURE = Gauge("gpu_temperature_celsius", "GPU 温度 (°C)")
-GPU_POWER = Gauge("gpu_power_watts", "GPU 实时功耗 (W)")
-GPU_MEMORY_USED = Gauge("gpu_memory_used_mb", "GPU 已用显存 (MB)")
-GPU_MEMORY_TOTAL = Gauge("gpu_memory_total_mb", "GPU 总显存 (MB)")
-CONTAINER_CPU = Gauge("container_cpu_percent", "容器 CPU 利用率 (cgroup 视角, %)")
-CONTAINER_MEM = Gauge("container_memory_percent", "容器内存利用率 (%)")
+_PERFHUD_GAUGES = {
+    "gpu_utilization_percent": "GPU SM 利用率 (%)",
+    "gpu_temperature_celsius": "GPU 温度 (°C)",
+    "gpu_power_watts": "GPU 实时功耗 (W)",
+    "gpu_memory_used_mb": "GPU 已用显存 (MB)",
+    "gpu_memory_total_mb": "GPU 总显存 (MB)",
+    "container_cpu_percent": "容器 CPU 利用率 (cgroup 视角, %)",
+    "container_memory_percent": "容器内存利用率 (%)",
+}
+
+
+class _PerfHudGauges:
+    def __init__(self) -> None:
+        self.latest: dict[str, Any] = {}
+
+    def collect(self):
+        latest = self.latest
+        for name, description in _PERFHUD_GAUGES.items():
+            yield GaugeMetricFamily(name, description, value=latest.get(name))
+
+
+_perfhud_gauges = _PerfHudGauges()
+REGISTRY.register(_perfhud_gauges)
 
 
 def record_inference(
@@ -178,9 +200,12 @@ _collector: NvmlPerfHudCollector | None = None
 def init_perfhud_collectors() -> None:
     """lifespan startup 调用一次. 失败不阻塞 (无 GPU 环境降级)."""
     global _collector
-    if _collector is not None:
-        _collector.close()
-    _collector = NvmlPerfHudCollector(include_system=True)
+    shutdown_perfhud_collectors()
+    token = physical_gpu_identity().get("physical_device_token")
+    mig_target = None
+    if isinstance(token, str) and token.startswith("MIG-"):
+        mig_target = os.getenv("YOAO_PLUGIN_GPU_UUID") or os.getenv("AAP_PLUGIN_GPU_UUID") or token
+    _collector = NvmlPerfHudCollector(gpu_uuid=mig_target, include_system=True)
     _collector.sample_snapshot()
 
 
@@ -189,43 +214,65 @@ def shutdown_perfhud_collectors() -> None:
     if _collector is not None:
         _collector.close()
         _collector = None
+    _perfhud_gauges.latest = {}
 
 
-def sample_perfhud() -> dict[str, Any]:
-    """同步采样一次 GPU + 容器指标, 写入 Gauge 并返回 dict 供 /health 使用."""
-    out: dict[str, Any] = {
-        "gpu_device_name": None,
-        "gpu_utilization_percent": None,
-        "gpu_temperature_celsius": None,
-        "gpu_power_watts": None,
-        "gpu_memory_used_mb": None,
-        "gpu_memory_total_mb": None,
-        "container_cpu_percent": None,
-        "container_memory_percent": None,
+def _gpu_identity(
+    snap: PerfHudSample, target_uuid: str | None, gpu_facts: dict[str, Any] | None,
+) -> dict[str, Any]:
+    identity: dict[str, Any] = {
+        key: value for key, value in physical_gpu_identity().items()
+        if key in ("physical_device_token", "device_index")
     }
-    if _collector is None:
-        return out
-    snap = _collector.sample_snapshot()
-    out["gpu_device_name"] = snap.gpu_device_name
-    if snap.gpu_util_pct is not None:
-        out["gpu_utilization_percent"] = int(snap.gpu_util_pct)
-        GPU_UTILIZATION.set(out["gpu_utilization_percent"])
-    if snap.gpu_temp_c is not None:
-        out["gpu_temperature_celsius"] = int(snap.gpu_temp_c)
-        GPU_TEMPERATURE.set(out["gpu_temperature_celsius"])
-    if snap.gpu_power_w is not None:
-        out["gpu_power_watts"] = round(float(snap.gpu_power_w), 1)
-        GPU_POWER.set(out["gpu_power_watts"])
-    if snap.gpu_mem_used_mb is not None:
-        out["gpu_memory_used_mb"] = int(snap.gpu_mem_used_mb)
-        GPU_MEMORY_USED.set(out["gpu_memory_used_mb"])
-    if snap.gpu_mem_total_mb is not None:
-        out["gpu_memory_total_mb"] = int(snap.gpu_mem_total_mb)
-        GPU_MEMORY_TOTAL.set(out["gpu_memory_total_mb"])
-    if snap.cpu_percent is not None:
-        out["container_cpu_percent"] = round(float(snap.cpu_percent), 1)
-        CONTAINER_CPU.set(out["container_cpu_percent"])
-    if snap.ram_percent is not None:
-        out["container_memory_percent"] = round(float(snap.ram_percent), 1)
-        CONTAINER_MEM.set(out["container_memory_percent"])
+    if target_uuid is not None:
+        identity.setdefault("physical_device_token", target_uuid)
+
+    # The old SDK echoes a requested UUID on read failure, but never an unrequested one.
+    legacy_uuid = (
+        snap.gpu_uuid
+        if target_uuid is None
+        and not hasattr(snap, "observed_device_uuid")
+        and not hasattr(snap, "observed_mig_uuid")
+        else None
+    )
+    device_uuid = getattr(snap, "observed_device_uuid", legacy_uuid)
+    mig_uuid = getattr(snap, "observed_mig_uuid", legacy_uuid)
+    if device_uuid and device_uuid.startswith("GPU-"):
+        identity["device_uuid"] = device_uuid
+    if mig_uuid and mig_uuid.startswith("MIG-"):
+        identity["mig_uuid"] = mig_uuid
+    if gpu_facts and (
+        "device_uuid" not in identity or identity["device_uuid"] == gpu_facts["device_uuid"]
+    ):
+        identity.update(gpu_facts)
+    if "device_uuid" in identity or "mig_uuid" in identity:
+        identity["uuid_source"] = "observed"
+    return identity
+
+
+def _one_decimal(value: float | None) -> float | None:
+    return round(value, 1) if value is not None else None
+
+
+def sample_perfhud(gpu_facts: dict[str, Any] | None = None) -> dict[str, Any]:
+    collector = _collector
+    snap = collector.sample_snapshot() if collector is not None else PerfHudSample()
+    target_uuid = collector.target_gpu_uuid if collector is not None else None
+    identity = _gpu_identity(snap, target_uuid, gpu_facts)
+    is_slice = (
+        "mig_uuid" in identity or (target_uuid or "").startswith("MIG-")
+        or identity.get("physical_device_token", "").startswith("MIG-")
+    )
+    out = {
+        "gpu_identity": identity,
+        "gpu_device_name": snap.gpu_device_name,
+        "gpu_utilization_percent": int(snap.gpu_util_pct) if snap.gpu_util_pct is not None else None,
+        "gpu_temperature_celsius": None if is_slice else snap.gpu_temp_c,
+        "gpu_power_watts": None if is_slice else _one_decimal(snap.gpu_power_w),
+        "gpu_memory_used_mb": snap.gpu_mem_used_mb,
+        "gpu_memory_total_mb": snap.gpu_mem_total_mb,
+        "container_cpu_percent": _one_decimal(getattr(snap, "container_cpu_percent", None)),
+        "container_memory_percent": _one_decimal(getattr(snap, "container_memory_percent", None)),
+    }
+    _perfhud_gauges.latest = out
     return out

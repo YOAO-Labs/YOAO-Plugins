@@ -42,7 +42,6 @@ from yoao_plugin_sdk.inference.runtime import (
     free_gpu_memory,
     is_device_error,
     latch_cpu,
-    physical_gpu_identity,
     versions_payload,
     validate_single_gpu_device_set,
 )
@@ -590,7 +589,7 @@ async def health(response: Response) -> dict[str, Any]:
     ready = runtime.state is AppState.READY and runtime.gpu_lifecycle is not None
     if not ready:
         response.status_code = 503
-    perf = sample_perfhud()
+    perf = sample_perfhud(runtime.plugin_gpu_facts)
     used = perf.get("gpu_memory_used_mb")
     total = perf.get("gpu_memory_total_mb")
     _vis = os.environ.get("CUDA_VISIBLE_DEVICES", "").strip()
@@ -618,8 +617,8 @@ async def health(response: Response) -> dict[str, Any]:
         "gpu_utilization_percent": perf.get("gpu_utilization_percent"),
         "gpu_temperature_celsius": perf.get("gpu_temperature_celsius"),
         "gpu_power_watts": perf.get("gpu_power_watts"),
+        **perf["gpu_identity"],
     }
-    gpu_info.update(physical_gpu_identity())
     host = {
         "container_cpu_percent": perf.get("container_cpu_percent"),
         "container_memory_percent": perf.get("container_memory_percent"),
@@ -665,11 +664,8 @@ async def health(response: Response) -> dict[str, Any]:
     }
     if runtime.plugin_mode or plugin_lifecycle_options():
         payload["pool_topology"] = {"models": {"cap": pool_snapshot["cap"]}}
-        payload["gpu_info"] = (
-            {**gpu_info, **runtime.plugin_gpu_facts}
-            if runtime.plugin_gpu_facts
-            else None
-        )
+        if not runtime.device_policy.strict_cuda or "uuid_source" not in gpu_info:
+            payload["gpu_info"] = None
     return payload
 
 

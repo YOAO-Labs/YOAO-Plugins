@@ -65,7 +65,6 @@ from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     deployment_verified_flag,
     fetch_image,
-    physical_gpu_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
@@ -883,34 +882,40 @@ async def health(response: Response) -> dict:
         available = bool(torch.cuda.is_available())
     except Exception:  # noqa: BLE001
         available = False
-    gpu_info: dict | None = None
-    perf = sample_perfhud()
-    if available:
-        try:
-            free_b, total_b = torch.cuda.mem_get_info()
-            used_mb = perf.get("gpu_memory_used_mb")
-            total_mb = perf.get("gpu_memory_total_mb")
-            if used_mb is None or total_mb is None:
-                used_mb = int((total_b - free_b) / 1024**2)
-                total_mb = int(total_b / 1024**2)
-            gpu_info = {
-                "device_name": torch.cuda.get_device_name(0),
-                "memory_used_mb": used_mb,
-                "memory_total_mb": total_mb,
-                "memory_free_mb": max(total_mb - used_mb, 0),
-                "process_memory_mb": int(torch.cuda.memory_reserved() / 1024**2),
-            }
-            gpu_info.update(
-                physical_gpu_identity() or {"device_index": torch.cuda.current_device()}
-            )
-        except Exception:  # noqa: BLE001
-            gpu_info = None
-    if gpu_info is not None:
-        gpu_info["gpu_utilization_percent"] = perf.get("gpu_utilization_percent")
-        gpu_info["gpu_temperature_celsius"] = perf.get("gpu_temperature_celsius")
-        gpu_info["gpu_power_watts"] = perf.get("gpu_power_watts")
-    if runtime.plugin_gpu_facts:
-        gpu_info = {**(gpu_info or {}), **runtime.plugin_gpu_facts}
+    perf = sample_perfhud(runtime.plugin_gpu_facts)
+    identity = perf["gpu_identity"]
+    gpu_info = None
+    if available or "uuid_source" in identity:
+        used_mb = perf.get("gpu_memory_used_mb")
+        total_mb = perf.get("gpu_memory_total_mb")
+        gpu_info = {
+            **identity,
+            "device_name": perf.get("gpu_device_name"),
+            "process_memory_mb": None,
+            "gpu_utilization_percent": perf.get("gpu_utilization_percent"),
+            "gpu_temperature_celsius": perf.get("gpu_temperature_celsius"),
+            "gpu_power_watts": perf.get("gpu_power_watts"),
+        }
+        if available:
+            try:
+                if used_mb is None or total_mb is None:
+                    free_b, total_b = torch.cuda.mem_get_info()
+                    if used_mb is None:
+                        used_mb = int((total_b - free_b) / 1024**2)
+                    if total_mb is None:
+                        total_mb = int(total_b / 1024**2)
+                if gpu_info["device_name"] is None:
+                    gpu_info["device_name"] = torch.cuda.get_device_name(0)
+                gpu_info["process_memory_mb"] = int(torch.cuda.memory_reserved() / 1024**2)
+                if "physical_device_token" not in identity:
+                    gpu_info["device_index"] = torch.cuda.current_device()
+            except Exception:  # noqa: BLE001 — CUDA failure does not invalidate NVML readings.
+                pass
+        gpu_info.update(
+            memory_used_mb=used_mb,
+            memory_total_mb=total_mb,
+            memory_free_mb=max(total_mb - used_mb, 0) if total_mb is not None and used_mb is not None else None,
+        )
     host = {
         "container_cpu_percent": perf.get("container_cpu_percent"),
         "container_memory_percent": perf.get("container_memory_percent"),
