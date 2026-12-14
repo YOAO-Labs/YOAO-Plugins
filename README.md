@@ -38,6 +38,15 @@ The plugin development SDK and shared inference runtime live in [YOAO-Labs/Plugi
 | --- | --- |
 | [LabelMe JSON](plugins/format-adapter/labelme-json/README.md) | Zero-dependency Node.js LabelMe JSON format adapter supporting rectangle and polygon annotation import and export |
 
+### Theme plugins (`plugins/theme/`)
+
+| Plugin | Description |
+| --- | --- |
+| [GitHub Primer](plugins/theme/github/README.md) | Official GitHub Primer Light & Dark declarative theme (`yoao-theme/v1`) |
+| [Gruvbox Retro](plugins/theme/gruvbox/README.md) | Classic Gruvbox warm retro Light & Dark declarative theme (`yoao-theme/v1`) |
+| [Catppuccin](plugins/theme/catppuccin/README.md) | Catppuccin Latte (Light) & Mocha (Dark) soothing pastel theme (`yoao-theme/v1`) |
+| [Nord Arctic](plugins/theme/nord/README.md) | Nord Snow Storm (Light) & Polar Night (Dark) arctic theme (`yoao-theme/v1`) |
+
 ## License
 
 First-party source code is licensed under [MIT](LICENSE). Third-party dependencies, upstream submodules, and model weights remain subject to their own licenses. This repository does not include model weights, training artifacts, datasets, or credentials.

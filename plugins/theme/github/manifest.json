@@ -1,0 +1,29 @@
+{
+  "manifest_schema": "yoao-extension-manifest/v1",
+  "extension_point": "theme",
+  "plugin_id": "yoao.theme.github",
+  "version": "1.0.0",
+  "display_name": "GitHub",
+  "description": "Authentic GitHub Primer Light & Dark semantic theme calibrated for long annotation and review sessions.",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/theme/github",
+  "publisher": "YOAO Official",
+  "license": "MIT",
+  "protocol_version": "yoao-theme/v1",
+  "capabilities": [
+    "theme.light",
+    "theme.dark",
+    "wcag-aa"
+  ],
+  "extension": {
+    "tokens_file": "tokens.json",
+    "modes": [
+      "light",
+      "dark"
+    ],
+    "accent_preview": {
+      "light": "#0969da",
+      "dark": "#58a6ff"
+    }
+  },
+  "icon": "icon.svg"
+}

@@ -1,0 +1,29 @@
+{
+  "manifest_schema": "yoao-extension-manifest/v1",
+  "extension_point": "theme",
+  "plugin_id": "yoao.theme.gruvbox",
+  "version": "1.0.0",
+  "display_name": "Gruvbox",
+  "description": "Classic Gruvbox warm retro groove palette with calibrated Light & Dark modes for low-glare focus.",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/theme/gruvbox",
+  "publisher": "YOAO Official",
+  "license": "MIT",
+  "protocol_version": "yoao-theme/v1",
+  "capabilities": [
+    "theme.light",
+    "theme.dark",
+    "wcag-aa"
+  ],
+  "extension": {
+    "tokens_file": "tokens.json",
+    "modes": [
+      "light",
+      "dark"
+    ],
+    "accent_preview": {
+      "light": "#b57614",
+      "dark": "#fabd2f"
+    }
+  },
+  "icon": "icon.png"
+}

@@ -38,6 +38,15 @@ YOAO（You Only Annotate Once）的官方插件仓库，集中维护平台使用
 | --- | --- |
 | [LabelMe JSON](plugins/format-adapter/labelme-json/README.zh-CN.md) | 零依赖 Node.js LabelMe JSON 格式适配器插件，支持矩形框与多边形标注的导入和导出 |
 
+### 主题插件（`plugins/theme/`）
+
+| 插件 | 说明 |
+| --- | --- |
+| [GitHub Primer](plugins/theme/github/README.zh-CN.md) | 官方 GitHub Primer 明暗双色声明式主题（`yoao-theme/v1`） |
+| [Gruvbox Retro](plugins/theme/gruvbox/README.zh-CN.md) | 经典 Gruvbox 暖复古明暗双色声明式主题（`yoao-theme/v1`） |
+| [Catppuccin](plugins/theme/catppuccin/README.zh-CN.md) | Catppuccin Latte（亮色）与 Mocha（暗色）柔和粉彩双模主题（`yoao-theme/v1`） |
+| [Nord Arctic](plugins/theme/nord/README.zh-CN.md) | Nord Snow Storm（亮色）与 Polar Night（暗色）极地蓝灰双模主题（`yoao-theme/v1`） |
+
 ## 许可证
 
 第一方源码采用 [MIT](LICENSE) 许可证。第三方依赖、上游子模块及模型权重继续适用各自许可；本仓库不包含模型权重、训练产物、数据集和凭据。
