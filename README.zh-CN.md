@@ -31,6 +31,8 @@ YOAO（You Only Annotate Once）的官方插件仓库，集中维护平台使用
 | 插件 | 安装 | 说明 |
 | --- | --- | --- |
 | [飞书私信（Feishu DM）](plugins/notification-channel/feishu-dm/README.zh-CN.md) | [安装指南](plugins/notification-channel/feishu-dm/INSTALL.zh-CN.md) | 零依赖 Node.js 飞书私信通知渠道插件，向绑定用户的 `open_id` 发送任务与作业卡片消息 |
+| [钉钉企业通知（DingTalk DM）](plugins/notification-channel/dingtalk-dm/README.zh-CN.md) | [安装指南](plugins/notification-channel/dingtalk-dm/INSTALL.zh-CN.md) | 零依赖 Node.js 钉钉企业内部应用机器人插件，向绑定成员的 `user_id` 发送 ActionCard 或 Markdown 通知消息 |
+| [企业微信应用通知（WeCom DM）](plugins/notification-channel/wecom-dm/README.zh-CN.md) | [安装指南](plugins/notification-channel/wecom-dm/INSTALL.zh-CN.md) | 零依赖 Node.js 企业微信自建应用插件，向绑定成员的 `userid` 推送通知，开启企业微信「微信插件」后支持个人微信直收 |
 
 ### 格式适配器插件（`plugins/format-adapter/`）
 

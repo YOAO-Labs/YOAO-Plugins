@@ -675,6 +675,25 @@ test("manifest.json and Dockerfile io.yoao.plugin.manifest label stay identical"
     manifestRaw.extension.address_schema.additionalProperties,
     false,
   );
+  const configSchema = manifestRaw.extension.config_schema;
+  assert.equal(configSchema.type, "object");
+  assert.equal(configSchema.additionalProperties, false);
+  assert.deepEqual(configSchema.required, ["app_id", "app_secret"]);
+  assert.equal(configSchema.properties.app_id.env, "FEISHU_APP_ID");
+  assert.equal(configSchema.properties.app_secret.env, "FEISHU_APP_SECRET");
+  assert.equal(configSchema.properties.app_secret.secret, true);
+  assert.equal(
+    configSchema.properties.app_secret.file_env,
+    "FEISHU_APP_SECRET_FILE",
+  );
+  assert.equal(
+    configSchema.properties.public_base_url.env,
+    "YOAO_PUBLIC_BASE_URL",
+  );
+  assert.equal(
+    configSchema.properties.public_base_url.default_from_host,
+    "public_base_url",
+  );
 });
 
 test("short-budget caller does not poison shared token refresh, epoch guards stale writeback, second rejection evicts cache, and JSON rate-limit on token endpoint is classified", async () => {

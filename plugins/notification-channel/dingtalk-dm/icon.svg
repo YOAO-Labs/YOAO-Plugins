@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+  <title>DingTalk DM</title>
+  <rect width="64" height="64" rx="14" fill="#0089FF" />
+  <path d="M16 17.5C24.5 20.8 37.8 25.4 49 27.6C48 31.8 44.6 34.4 40.4 35.1L44.2 37.4L31.4 51.5L33.5 39.2L26.2 38.6C20.2 38.1 16 33.4 16 27.2V17.5Z" fill="#FFFFFF" />
+  <path d="M23.5 27.5L37.5 31.6L31.8 36.2L23.5 27.5Z" fill="#0089FF" opacity="0.22" />
+</svg>

@@ -31,6 +31,8 @@ The plugin development SDK and shared inference runtime live in [YOAO-Labs/Plugi
 | Plugin | Install | Description |
 | --- | --- | --- |
 | [Feishu DM](plugins/notification-channel/feishu-dm/README.md) | [Install Guide](plugins/notification-channel/feishu-dm/INSTALL.md) | Zero-dependency Node.js Feishu direct message plugin that sends task and job notification cards to a bound user's `open_id` |
+| [DingTalk DM](plugins/notification-channel/dingtalk-dm/README.md) | [Install Guide](plugins/notification-channel/dingtalk-dm/INSTALL.md) | Zero-dependency Node.js DingTalk enterprise robot plugin that sends ActionCard and Markdown notifications to a bound member's `user_id` |
+| [WeCom DM](plugins/notification-channel/wecom-dm/README.md) | [Install Guide](plugins/notification-channel/wecom-dm/INSTALL.md) | Zero-dependency Node.js WeCom custom app plugin that delivers notifications to a bound member's `userid` and supports personal WeChat delivery via WeCom's WeChat Plugin |
 
 ### Format adapter plugins (`plugins/format-adapter/`)
 
