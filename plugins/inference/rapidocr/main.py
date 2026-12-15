@@ -28,6 +28,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import ValidationError
 from yoao_plugin_sdk.inference.runtime import (
     ManagedGpuLifecycle,
+    NvmlPerfHudCollector,
+    PerfHudSample,
     WorkloadOperation,
     deployment_verified_flag,
     physical_gpu_identity,
@@ -180,6 +182,7 @@ class AppRuntime:
     cuda_runtime: str | None = None
     lifecycle_verified: bool = False
     installed_assets: frozenset[str] | None = None
+    perf_hud: NvmlPerfHudCollector | None = None
 
 
 def _runtime() -> AppRuntime:
@@ -322,6 +325,14 @@ async def lifespan(app: FastAPI):
             }
         ),
     )
+    requested_gpu_uuid = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+    runtime.perf_hud = NvmlPerfHudCollector(
+        gpu_uuid=requested_gpu_uuid if policy.strict_cuda or requested_gpu_uuid else None,
+        include_system=True,
+        allow_nvidia_smi_fallback=policy.strict_cuda
+        or policy.resource_profile_device == "gpu",
+    )
+    runtime.perf_hud.sample_snapshot()
     runtime.state = AppState.READY
     runtime.idle_task = asyncio.create_task(_idle_watcher(runtime))
     logger.info(
@@ -346,6 +357,9 @@ async def lifespan(app: FastAPI):
             runtime.idle_task = None
         if runtime.gpu_lifecycle is not None:
             await runtime.gpu_lifecycle.shutdown()
+        if runtime.perf_hud is not None:
+            runtime.perf_hud.close()
+            runtime.perf_hud = None
         runtime.plugin_gpu_facts = None
         runtime.cuda_runtime = None
         runtime.lifecycle_verified = False
@@ -396,10 +410,16 @@ async def health(response: Response) -> dict[str, Any]:
         }
         residency_payload = None
     policy = runtime.device_policy if ready else DevicePolicy.resolve()
-    gpu_info = {}
+    snap = (
+        runtime.perf_hud.sample_snapshot()
+        if runtime.perf_hud is not None
+        else PerfHudSample()
+    )
+    gpu_info: dict[str, Any] = {}
     if not policy.plugin_mode or runtime.plugin_gpu_facts:
         gpu_info = {
-            key: value for key, value in physical_gpu_identity().items()
+            key: value
+            for key, value in physical_gpu_identity().items()
             if key in ("physical_device_token", "device_index")
         }
         if runtime.plugin_gpu_facts:
@@ -407,6 +427,46 @@ async def health(response: Response) -> dict[str, Any]:
             if requested:
                 gpu_info.setdefault("physical_device_token", requested)
             gpu_info.update(runtime.plugin_gpu_facts, uuid_source="observed")
+        is_slice = (
+            "mig_uuid" in gpu_info
+            or str(gpu_info.get("physical_device_token") or "").startswith("MIG-")
+            or snap.observed_mig_uuid is not None
+        )
+        expected_uuid = (
+            runtime.plugin_gpu_facts.get("device_uuid")
+            if runtime.plugin_gpu_facts
+            else None
+        )
+        observed_matches = expected_uuid is None or expected_uuid in {
+            snap.observed_device_uuid,
+            snap.observed_mig_uuid,
+        }
+        if observed_matches:
+            if snap.observed_device_uuid and "device_uuid" not in gpu_info:
+                gpu_info["device_uuid"] = snap.observed_device_uuid
+                gpu_info["uuid_source"] = "observed"
+            if snap.observed_mig_uuid and "mig_uuid" not in gpu_info:
+                gpu_info["mig_uuid"] = snap.observed_mig_uuid
+                gpu_info["uuid_source"] = "observed"
+            if snap.gpu_device_name is not None:
+                gpu_info["device_name"] = snap.gpu_device_name
+            if snap.gpu_util_pct is not None:
+                gpu_info["gpu_utilization_percent"] = int(snap.gpu_util_pct)
+            if snap.gpu_mem_used_mb is not None:
+                gpu_info["memory_used_mb"] = snap.gpu_mem_used_mb
+            if snap.gpu_mem_total_mb is not None:
+                gpu_info["memory_total_mb"] = snap.gpu_mem_total_mb
+            if snap.gpu_mem_free_mb is not None:
+                gpu_info["memory_free_mb"] = snap.gpu_mem_free_mb
+            if not is_slice and snap.gpu_temp_c is not None:
+                gpu_info["gpu_temperature_celsius"] = snap.gpu_temp_c
+            if not is_slice and snap.gpu_power_w is not None:
+                gpu_info["gpu_power_watts"] = round(snap.gpu_power_w, 1)
+    host_info: dict[str, Any] = {}
+    if snap.container_cpu_percent is not None:
+        host_info["container_cpu_percent"] = round(snap.container_cpu_percent, 1)
+    if snap.container_memory_percent is not None:
+        host_info["container_memory_percent"] = round(snap.container_memory_percent, 1)
     payload: dict[str, Any] = {
         "ok": ready,
         "status": "ok" if ready else "unavailable",
@@ -415,6 +475,8 @@ async def health(response: Response) -> dict[str, Any]:
         "model_version": MODEL_VERSION,
         "ready": ready,
         "runtime_state": runtime.state.value,
+        "loaded": pool_snapshot["current_size"] > 0,
+        "idle_unload_seconds": IDLE_UNLOAD_SECONDS,
         "loaded_engines": pool_snapshot["current_size"],
         "pool": _pool_status(pool_snapshot),
         "compute": {
@@ -423,6 +485,7 @@ async def health(response: Response) -> dict[str, Any]:
             "cpu_fallback_supported": policy.cpu_fallback_supported,
         },
         "gpu_info": gpu_info or None,
+        "host": host_info or None,
         "residency": residency_payload,
     }
     if policy.plugin_mode:

@@ -180,6 +180,53 @@ def test_health_marks_managed_hardware_facts_as_observed(managed_client, monkeyp
     }
 
 
+def test_health_includes_perfhud_gpu_and_container_metrics(managed_client, monkeypatch) -> None:
+    main, client, _ = managed_client
+    gpu_uuid = "GPU-58863733-f399-e302-3980-de3a0ead6df1"
+    monkeypatch.setenv("YOAO_PLUGIN_GPU_UUID", gpu_uuid)
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
+    runtime = main.app.state.runtime
+    runtime.device_policy = main.DevicePolicy.resolve({"terminal_cpu_enabled": False})
+    runtime.plugin_gpu_facts = {
+        "device_uuid": gpu_uuid,
+        "driver_version": "580.196.07",
+        "total_memory_mb": 8188,
+    }
+
+    class _FakeHud:
+        def sample_snapshot(self):
+            return main.PerfHudSample(
+                gpu_device_name="NVIDIA GeForce RTX 4060 Laptop GPU",
+                gpu_uuid=gpu_uuid,
+                observed_device_uuid=gpu_uuid,
+                gpu_util_pct=37.0,
+                gpu_mem_used_mb=191,
+                gpu_mem_total_mb=8188,
+                gpu_mem_free_mb=7615,
+                gpu_temp_c=56,
+                gpu_power_w=3.62,
+                container_cpu_percent=1.24,
+                container_memory_percent=3.17,
+            )
+
+        def close(self) -> None:
+            return None
+
+    runtime.perf_hud = _FakeHud()
+    body = client.get("/health").json()
+    assert body["gpu_info"]["device_name"] == "NVIDIA GeForce RTX 4060 Laptop GPU"
+    assert body["gpu_info"]["gpu_utilization_percent"] == 37
+    assert body["gpu_info"]["memory_used_mb"] == 191
+    assert body["gpu_info"]["memory_total_mb"] == 8188
+    assert body["gpu_info"]["gpu_temperature_celsius"] == 56
+    assert body["gpu_info"]["gpu_power_watts"] == 3.6
+    assert body["host"] == {
+        "container_cpu_percent": 1.2,
+        "container_memory_percent": 3.2,
+    }
+    assert body["loaded"] is False
+
+
 
 def _workload_headers(
     private_key: Ed25519PrivateKey,
