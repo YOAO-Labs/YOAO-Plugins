@@ -1,6 +1,6 @@
-export const PROTOCOL_VERSION = "yoao-format-adapter/v1";
+export const PROTOCOL_VERSION = "yoao-format-adapter/v2";
 export const FORMAT_ID = "labelme-json";
-export const ADAPTER_VERSION = "1.0.0";
+export const ADAPTER_VERSION = "2.0.0";
 export const MANIFEST_VERSION = "1";
 
 export const SETUP_DOCUMENT = Object.freeze({
@@ -12,18 +12,41 @@ export const SETUP_DOCUMENT = Object.freeze({
   description:
     "Zero-dependency Node.js LabelMe JSON rectangle and polygon format adapter.",
   homepage: "https://github.com/yoao-ai/yoao-plugins",
+  group: "labelme",
+  group_label: "LabelMe",
+  group_description: "LabelMe JSON desktop annotation format.",
   media_types: ["image"],
   capabilities: ["import", "export"],
-  option_schema: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      ignore_unsupported_shapes: {
-        type: "boolean",
-        default: true,
-        description: "Skip shape types other than rectangle and polygon.",
+  import: {
+    accept: [".json"],
+    options: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        ignore_unsupported_shapes: {
+          type: "boolean",
+          title: "Ignore unsupported shapes",
+          default: true,
+          description: "Skip shape types other than rectangle and polygon.",
+        },
       },
     },
+  },
+  export: {
+    options: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        include_images: {
+          type: "boolean",
+          title: "Include original images",
+          default: false,
+          description:
+            "Embed original image files beside exported LabelMe JSON annotations.",
+        },
+      },
+    },
+    includes_media: false,
   },
 });
 
@@ -166,19 +189,44 @@ export function parseLabelMeImport({ content_base64, mapping = {}, options = {} 
   };
 }
 
+const MAX_STEM_LENGTH = 120;
+
 function safeStem(filePath, index) {
   const leaf = String(filePath || `task_${index}`)
     .replaceAll("\\", "/")
     .split("/")
     .filter(Boolean)
     .pop() || `task_${index}`;
-  const stem = leaf.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9._-]+/g, "_") || `task_${index}`;
-  return stem;
+  const stem =
+    leaf
+      .replace(/\.[^.]+$/, "")
+      .replace(/[^A-Za-z0-9._-]+/g, "_")
+      .slice(0, MAX_STEM_LENGTH)
+      .replace(/^\.+|\.+$/g, "") || `task_${index}`;
+  return stem === "." || stem === ".." ? `task_${index}` : stem;
 }
 
-export function renderLabelMeExport({ tasks = [] }) {
+function safeImageExtension(filePath) {
+  const leaf = String(filePath || "")
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter(Boolean)
+    .pop() || "";
+  const dotIdx = leaf.lastIndexOf(".");
+  if (dotIdx > 0) {
+    const ext = leaf.slice(dotIdx + 1).toLowerCase();
+    if (/^[a-z0-9]{1,10}$/.test(ext)) {
+      return ext;
+    }
+  }
+  return "jpg";
+}
+
+export function renderLabelMeExport({ tasks = [], options = {} }) {
+  const includeImages = Boolean(options && options.include_images === true);
   const files = [];
-  const used = new Set();
+  const mediaLayout = [];
+  const usedPaths = new Set();
   for (let idx = 0; idx < tasks.length; idx += 1) {
     const task = tasks[idx] || {};
     const width =
@@ -222,18 +270,36 @@ export function renderLabelMeExport({ tasks = [] }) {
       }
     }
     const base = safeStem(task.file_path, idx);
-    let relPath = `${base}.json`;
+    let chosenStem = base;
+    let relPath = `${chosenStem}.json`;
     let suffix = 1;
-    while (used.has(relPath)) {
-      relPath = `${base}_${suffix}.json`;
+    while (usedPaths.has(relPath.toLowerCase())) {
+      chosenStem = `${base}_${suffix}`;
+      relPath = `${chosenStem}.json`;
       suffix += 1;
     }
-    used.add(relPath);
+    usedPaths.add(relPath.toLowerCase());
+
+    const taskId = typeof task.task_id === "string" ? task.task_id.trim() : "";
+    let imagePath = String(task.file_path || `${chosenStem}.jpg`);
+    if (includeImages && taskId) {
+      const ext = safeImageExtension(task.file_path);
+      let mediaRelPath = `images/${chosenStem}.${ext}`;
+      let mediaSuffix = 1;
+      while (usedPaths.has(mediaRelPath.toLowerCase())) {
+        mediaRelPath = `images/${chosenStem}_${mediaSuffix}.${ext}`;
+        mediaSuffix += 1;
+      }
+      usedPaths.add(mediaRelPath.toLowerCase());
+      mediaLayout.push({ task_id: taskId, path: mediaRelPath });
+      imagePath = mediaRelPath;
+    }
+
     const labelmeDoc = {
       version: "5.0.0",
       flags: {},
       shapes,
-      imagePath: String(task.file_path || `${base}.jpg`),
+      imagePath,
       imageData: null,
       imageHeight: height,
       imageWidth: width,
@@ -246,5 +312,6 @@ export function renderLabelMeExport({ tasks = [] }) {
   return {
     protocol_version: PROTOCOL_VERSION,
     files,
+    media_layout: mediaLayout,
   };
 }

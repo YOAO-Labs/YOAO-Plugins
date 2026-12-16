@@ -17,7 +17,7 @@ node src/server.mjs
 **受限非 root 容器运行：**
 
 ```sh
-docker build -t yoao-format-labelme-json:1.0.0 plugins/format-adapter/labelme-json
+docker build -t yoao-format-labelme-json:2.0.0 plugins/format-adapter/labelme-json
 docker run --rm \
   --read-only \
   --cap-drop ALL \
@@ -26,7 +26,7 @@ docker run --rm \
   --user 1000:1000 \
   -e YOAO_FORMAT_ADAPTER_TOKEN="replace-with-random-token" \
   -p 127.0.0.1:8092:8092 \
-  yoao-format-labelme-json:1.0.0
+  yoao-format-labelme-json:2.0.0
 ```
 
 在 YOAO 管理端格式适配器设置（`/api/v1/admin/format-adapters`）中填写插件地址与 `YOAO_FORMAT_ADAPTER_TOKEN` 即可完成注册。
