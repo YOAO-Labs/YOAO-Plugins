@@ -180,6 +180,46 @@ def test_health_marks_managed_hardware_facts_as_observed(managed_client, monkeyp
     }
 
 
+@pytest.mark.parametrize(("device", "allowed"), [("cpu", False), ("gpu", True)])
+def test_perfhud_limits_smi_fallback_to_gpu_profiles(monkeypatch, device, allowed) -> None:
+    import main
+    from fastapi.testclient import TestClient
+
+    collector = main.NvmlPerfHudCollector
+
+    def make_collector(*, allow_nvidia_smi_fallback, **kwargs):
+        assert allow_nvidia_smi_fallback is allowed
+        return collector(**kwargs)
+
+    monkeypatch.setenv("RAPIDOCR_DEVICE", device)
+    monkeypatch.setattr(main, "NvmlPerfHudCollector", make_collector)
+    with TestClient(main.app):
+        assert isinstance(main.app.state.runtime.perf_hud, collector)
+
+
+def test_health_does_not_certify_echoed_uuid_or_report_host_as_container(monkeypatch) -> None:
+    import main
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("YOAO_PLUGIN_GPU_UUID", "MIG-selected")
+    monkeypatch.setattr(main, "physical_gpu_identity", lambda: {})
+    with TestClient(main.app) as client:
+        collector = main.app.state.runtime.perf_hud
+        assert collector.target_gpu_uuid == "MIG-selected"
+        sample = main.PerfHudSample(
+            gpu_uuid=collector.target_gpu_uuid,
+            gpu_mem_used_mb=32,
+            gpu_temp_c=53,
+            gpu_power_w=42.5,
+            cpu_percent=91,
+            ram_percent=82,
+        )
+        monkeypatch.setattr(collector, "sample_snapshot", lambda: sample)
+        body = client.get("/health").json()
+        assert body["gpu_info"] == {"memory_used_mb": 32}
+        assert body["host"] is None
+
+
 def test_health_includes_perfhud_gpu_and_container_metrics(managed_client, monkeypatch) -> None:
     main, client, _ = managed_client
     gpu_uuid = "GPU-58863733-f399-e302-3980-de3a0ead6df1"
@@ -193,26 +233,22 @@ def test_health_includes_perfhud_gpu_and_container_metrics(managed_client, monke
         "total_memory_mb": 8188,
     }
 
-    class _FakeHud:
-        def sample_snapshot(self):
-            return main.PerfHudSample(
-                gpu_device_name="NVIDIA GeForce RTX 4060 Laptop GPU",
-                gpu_uuid=gpu_uuid,
-                observed_device_uuid=gpu_uuid,
-                gpu_util_pct=37.0,
-                gpu_mem_used_mb=191,
-                gpu_mem_total_mb=8188,
-                gpu_mem_free_mb=7615,
-                gpu_temp_c=56,
-                gpu_power_w=3.62,
-                container_cpu_percent=1.24,
-                container_memory_percent=3.17,
-            )
-
-        def close(self) -> None:
-            return None
-
-    runtime.perf_hud = _FakeHud()
+    # Exercise the extended sample fields even when CI installs the older SDK.
+    sample = SimpleNamespace(
+        gpu_device_name="NVIDIA GeForce RTX 4060 Laptop GPU",
+        gpu_uuid=gpu_uuid,
+        observed_device_uuid=gpu_uuid,
+        observed_mig_uuid=None,
+        gpu_util_pct=37.0,
+        gpu_mem_used_mb=191,
+        gpu_mem_total_mb=8188,
+        gpu_mem_free_mb=7615,
+        gpu_temp_c=56,
+        gpu_power_w=3.62,
+        container_cpu_percent=1.24,
+        container_memory_percent=3.17,
+    )
+    monkeypatch.setattr(runtime.perf_hud, "sample_snapshot", lambda: sample)
     body = client.get("/health").json()
     assert body["gpu_info"]["device_name"] == "NVIDIA GeForce RTX 4060 Laptop GPU"
     assert body["gpu_info"]["gpu_utilization_percent"] == 37
@@ -226,6 +262,8 @@ def test_health_includes_perfhud_gpu_and_container_metrics(managed_client, monke
     }
     assert body["loaded"] is False
 
+    sample.observed_device_uuid = "GPU-other"
+    assert "gpu_utilization_percent" not in client.get("/health").json()["gpu_info"]
 
 
 def _workload_headers(
