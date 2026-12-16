@@ -13,6 +13,7 @@ det/cls/rec 三条 ORT session；single-flight builder、borrower、per-entry us
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import os
 import platform
@@ -326,11 +327,16 @@ async def lifespan(app: FastAPI):
         ),
     )
     requested_gpu_uuid = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+    # The pinned SDK only supports NVML. Newer collectors can also run nvidia-smi.
+    collector_options: dict[str, Any] = {}
+    if "allow_nvidia_smi_fallback" in inspect.signature(NvmlPerfHudCollector).parameters:
+        collector_options["allow_nvidia_smi_fallback"] = (
+            policy.strict_cuda or policy.resource_profile_device == "gpu"
+        )
     runtime.perf_hud = NvmlPerfHudCollector(
         gpu_uuid=requested_gpu_uuid if policy.strict_cuda or requested_gpu_uuid else None,
         include_system=True,
-        allow_nvidia_smi_fallback=policy.strict_cuda
-        or policy.resource_profile_device == "gpu",
+        **collector_options,
     )
     runtime.perf_hud.sample_snapshot()
     runtime.state = AppState.READY
@@ -391,6 +397,23 @@ def _pool_status(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _observed_gpu_uuids(
+    snap: PerfHudSample, target_uuid: str | None
+) -> tuple[str | None, str | None]:
+    if hasattr(snap, "observed_device_uuid") or hasattr(snap, "observed_mig_uuid"):
+        return (
+            getattr(snap, "observed_device_uuid", None),
+            getattr(snap, "observed_mig_uuid", None),
+        )
+    # The pinned SDK echoes the requested UUID if NVML cannot read it.
+    if target_uuid is None and snap.gpu_uuid:
+        if snap.gpu_uuid.startswith("GPU-"):
+            return snap.gpu_uuid, None
+        if snap.gpu_uuid.startswith("MIG-"):
+            return None, snap.gpu_uuid
+    return None, None
+
+
 @app.get("/health", dependencies=[Depends(_echo_gpu_health_challenge)])
 async def health(response: Response) -> dict[str, Any]:
     runtime = _runtime()
@@ -427,26 +450,25 @@ async def health(response: Response) -> dict[str, Any]:
             if requested:
                 gpu_info.setdefault("physical_device_token", requested)
             gpu_info.update(runtime.plugin_gpu_facts, uuid_source="observed")
+        target_uuid = runtime.perf_hud.target_gpu_uuid if runtime.perf_hud else None
+        device_uuid, mig_uuid = _observed_gpu_uuids(snap, target_uuid)
         is_slice = (
             "mig_uuid" in gpu_info
             or str(gpu_info.get("physical_device_token") or "").startswith("MIG-")
-            or snap.observed_mig_uuid is not None
+            or (target_uuid or "").startswith("MIG-")
+            or mig_uuid is not None
         )
         expected_uuid = (
             runtime.plugin_gpu_facts.get("device_uuid")
             if runtime.plugin_gpu_facts
             else None
         )
-        observed_matches = expected_uuid is None or expected_uuid in {
-            snap.observed_device_uuid,
-            snap.observed_mig_uuid,
-        }
-        if observed_matches:
-            if snap.observed_device_uuid and "device_uuid" not in gpu_info:
-                gpu_info["device_uuid"] = snap.observed_device_uuid
+        if expected_uuid is None or expected_uuid in {device_uuid, mig_uuid}:
+            if device_uuid and "device_uuid" not in gpu_info:
+                gpu_info["device_uuid"] = device_uuid
                 gpu_info["uuid_source"] = "observed"
-            if snap.observed_mig_uuid and "mig_uuid" not in gpu_info:
-                gpu_info["mig_uuid"] = snap.observed_mig_uuid
+            if mig_uuid and "mig_uuid" not in gpu_info:
+                gpu_info["mig_uuid"] = mig_uuid
                 gpu_info["uuid_source"] = "observed"
             if snap.gpu_device_name is not None:
                 gpu_info["device_name"] = snap.gpu_device_name
@@ -463,10 +485,10 @@ async def health(response: Response) -> dict[str, Any]:
             if not is_slice and snap.gpu_power_w is not None:
                 gpu_info["gpu_power_watts"] = round(snap.gpu_power_w, 1)
     host_info: dict[str, Any] = {}
-    if snap.container_cpu_percent is not None:
-        host_info["container_cpu_percent"] = round(snap.container_cpu_percent, 1)
-    if snap.container_memory_percent is not None:
-        host_info["container_memory_percent"] = round(snap.container_memory_percent, 1)
+    for key in ("container_cpu_percent", "container_memory_percent"):
+        value = getattr(snap, key, None)
+        if value is not None:
+            host_info[key] = round(value, 1)
     payload: dict[str, Any] = {
         "ok": ready,
         "status": "ok" if ready else "unavailable",

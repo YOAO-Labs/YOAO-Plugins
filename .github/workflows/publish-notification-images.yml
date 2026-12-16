@@ -29,11 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin:
-          - feishu-dm
-          - dingtalk-dm
-          - wecom-dm
-    if: github.event_name != 'workflow_dispatch' || inputs.plugin == 'all' || inputs.plugin == matrix.plugin
+        plugin: >-
+          ${{ fromJSON(
+            (github.event_name == 'push' || inputs.plugin == 'all') && '["feishu-dm","dingtalk-dm","wecom-dm"]' ||
+            inputs.plugin == 'feishu-dm' && '["feishu-dm"]' ||
+            inputs.plugin == 'dingtalk-dm' && '["dingtalk-dm"]' ||
+            inputs.plugin == 'wecom-dm' && '["wecom-dm"]' ||
+            '[]'
+          ) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
