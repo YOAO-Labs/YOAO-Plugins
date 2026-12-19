@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "plugin_id": "rapidocr",
+  "version": "0.1.0",
+  "python_version": ">=3.10",
+  "lockfile": "uv.lock",
+  "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+  "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
+  "entrypoint": [
+    "python",
+    "-m",
+    "uvicorn",
+    "main:app",
+    "--host",
+    "0.0.0.0"
+  ],
+  "models": [
+    "ocr-det",
+    "ocr-rec",
+    "ocr-e2e"
+  ],
+  "weights": [
+    {
+      "id": "v5/det/ch_PP-OCRv5_mobile_det.onnx",
+      "path": "models/v5/det/ch_PP-OCRv5_mobile_det.onnx",
+      "size_bytes": 4819576,
+      "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+      "license": "Apache-2.0",
+      "redistributable": true,
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
+      "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_mobile_det.onnx"
+    },
+    {
+      "id": "v4/cls/ch_ppocr_mobile_v2.0_cls_infer.onnx",
+      "path": "models/v4/cls/ch_ppocr_mobile_v2.0_cls_infer.onnx",
+      "size_bytes": 9929594,
+      "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+      "license": "Apache-2.0",
+      "redistributable": true,
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
+      "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_infer.onnx"
+    },
+    {
+      "id": "v5/rec/ch_PP-OCRv5_rec_mobile_infer.onnx",
+      "path": "models/v5/rec/ch_PP-OCRv5_rec_mobile_infer.onnx",
+      "size_bytes": 16631306,
+      "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+      "license": "Apache-2.0",
+      "redistributable": true,
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
+      "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile_infer.onnx"
+    }
+  ],
+  "target_artifacts": [
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "device": "cpu",
+      "execution_mode": "container",
+      "python_version": ">=3.10",
+      "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "device": "cuda",
+      "execution_mode": "container",
+      "python_version": ">=3.10",
+      "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cuda",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "os": "linux",
+      "arch": "arm64",
+      "device": "cpu",
+      "execution_mode": "container",
+      "python_version": ">=3.10",
+      "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "device": "cpu",
+      "execution_mode": "uv_venv",
+      "python_version": ">=3.10",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "device": "cuda",
+      "execution_mode": "uv_venv",
+      "python_version": ">=3.10",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "os": "linux",
+      "arch": "arm64",
+      "device": "cpu",
+      "execution_mode": "uv_venv",
+      "python_version": ">=3.10",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    }
+  ]
+}

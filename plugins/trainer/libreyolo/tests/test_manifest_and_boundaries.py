@@ -52,11 +52,12 @@ def test_manifest_validates_with_sdk_and_platform_constraints() -> None:
     assert "preview" not in manifest.capabilities
     assert manifest.resource is not None and manifest.resource.memory_mb == 8192
     assert set(raw["resource"]) == {"memory_mb"}
-    assert manifest.extension == {
-        "framework_id": "libreyolo",
-        "framework_version": "1.6.0",
-        "requires_gpu": True,
-    }
+    assert manifest.extension["framework_id"] == "libreyolo"
+    assert manifest.extension["framework_version"] == "1.6.0"
+    assert manifest.extension["requires_gpu"] is True
+    assert manifest.extension["python_version"] == ">=3.11"
+    assert manifest.extension["lockfile"] == "requirements.lock"
+    assert len(manifest.extension["target_artifacts"]) == 2
     assert "artifact" not in raw
     assert "source_tier" not in raw
     assert "source_tier" not in raw["extension"]
