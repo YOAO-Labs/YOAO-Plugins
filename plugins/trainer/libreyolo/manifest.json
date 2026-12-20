@@ -40,18 +40,6 @@
         "entrypoint": [
           "yoao-trainer-libreyolo"
         ]
-      },
-      {
-        "os": "linux",
-        "arch": "amd64",
-        "device": "cuda",
-        "execution_mode": "uv_venv",
-        "python_version": ">=3.11",
-        "lockfile": "requirements.lock",
-        "lockfile_sha256": "afcbd475dad8051dc7d10d45575d41dc2363d9f599bf83d58d9dd03c052607f3",
-        "entrypoint": [
-          "yoao-trainer-libreyolo"
-        ]
       }
     ]
   }
