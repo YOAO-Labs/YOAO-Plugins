@@ -1,0 +1,196 @@
+{
+  "manifest_schema": "yoao-extension-manifest/v1",
+  "plugin_id": "yolo",
+  "version": "0.1.0",
+  "display_name": "Ultralytics YOLO",
+  "description": "YOLO (Ultralytics) inference plugin for YOAO — det/seg/pose/obb multi-task, multi-series.",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/yolo",
+  "publisher": "YOAO Official",
+  "license": "AGPL-3.0-only",
+  "protocol_version": "yoao-inference/v2",
+  "execution_mode": "uv_venv",
+  "python_version": ">=3.11,<3.14",
+  "entrypoint": [
+    "python",
+    "-m",
+    "uvicorn",
+    "main:app",
+    "--host",
+    "0.0.0.0"
+  ],
+  "capabilities": [
+    "inference",
+    "detection",
+    "segmentation",
+    "pose",
+    "obb",
+    "managed_models"
+  ],
+  "models": [
+    {
+      "id": "detect",
+      "task": "detect",
+      "is_interactive": false,
+      "supported_prompts": [
+        "none"
+      ],
+      "supported_inputs": [
+        "full_image",
+        "crop"
+      ],
+      "supported_geometric_outputs": [
+        "bbox"
+      ]
+    },
+    {
+      "id": "segment",
+      "task": "segment",
+      "is_interactive": false,
+      "supported_prompts": [
+        "none"
+      ],
+      "supported_inputs": [
+        "full_image",
+        "crop"
+      ],
+      "supported_geometric_outputs": [
+        "polygon",
+        "mask_rle"
+      ]
+    },
+    {
+      "id": "pose",
+      "task": "pose",
+      "is_interactive": false,
+      "supported_prompts": [
+        "none"
+      ],
+      "supported_inputs": [
+        "full_image",
+        "crop"
+      ],
+      "supported_geometric_outputs": [
+        "keypoint"
+      ]
+    },
+    {
+      "id": "obb",
+      "task": "obb",
+      "is_interactive": false,
+      "supported_prompts": [
+        "none"
+      ],
+      "supported_inputs": [
+        "full_image",
+        "crop"
+      ],
+      "supported_geometric_outputs": [
+        "rotated_bbox"
+      ]
+    }
+  ],
+  "pools": {
+    "models": {
+      "cap": 2
+    }
+  },
+  "resource": {
+    "device": "cuda",
+    "memory_mb": 4096,
+    "gpu_memory_mb": 2048
+  },
+  "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+  "managed_model_compatibility": [
+    {
+      "framework": "ultralytics",
+      "format": null,
+      "runtime_device": "cuda"
+    }
+  ],
+  "weights": [
+    {
+      "id": "yolov8n.pt",
+      "path": "models/yolov8n.pt",
+      "size_bytes": 6549796,
+      "sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+      "license": "AGPL-3.0-only",
+      "redistributable": false,
+      "auth_scope": "license:agpl-3.0",
+      "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+      "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n.pt",
+      "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolov8n.pt 并放入 data/models/yolov8n.pt，启动前将核验 SHA-256。"
+    },
+    {
+      "id": "yolov8n-seg.pt",
+      "path": "models/yolov8n-seg.pt",
+      "size_bytes": 7071756,
+      "sha256": "a7cd8f929e1903d78a12a48efecab430209f18dc46cb96c3599a5980c63c423c",
+      "license": "AGPL-3.0-only",
+      "redistributable": false,
+      "auth_scope": "license:agpl-3.0",
+      "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+      "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n-seg.pt",
+      "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolov8n-seg.pt 并放入 data/models/yolov8n-seg.pt，启动前将核验 SHA-256。"
+    },
+    {
+      "id": "yolo11n.pt",
+      "path": "models/yolo11n.pt",
+      "size_bytes": 5613764,
+      "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+      "license": "AGPL-3.0-only",
+      "redistributable": false,
+      "auth_scope": "license:agpl-3.0",
+      "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+      "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt",
+      "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolo11n.pt 并放入 data/models/yolo11n.pt，启动前将核验 SHA-256。"
+    },
+    {
+      "id": "yolo11n-seg.pt",
+      "path": "models/yolo11n-seg.pt",
+      "size_bytes": 6182636,
+      "sha256": "55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152",
+      "license": "AGPL-3.0-only",
+      "redistributable": false,
+      "auth_scope": "license:agpl-3.0",
+      "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+      "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n-seg.pt",
+      "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolo11n-seg.pt 并放入 data/models/yolo11n-seg.pt，启动前将核验 SHA-256。"
+    }
+  ],
+  "target_artifacts": [
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "device": "cuda",
+      "execution_mode": "uv_venv",
+      "python_version": ">=3.11,<3.14",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "device": "cpu",
+      "execution_mode": "uv_venv",
+      "python_version": ">=3.11,<3.14",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ]
+    }
+  ]
+}

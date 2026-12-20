@@ -36,11 +36,12 @@ def test_manifest_passes_sdk_and_platform_contract() -> None:
     assert manifest.entrypoint == ["yoao-trainer-ultralytics"]
     assert manifest.capabilities == ["train", "evaluate", "preview", "export_weights"]
     assert manifest.resource.model_dump() == {"memory_mb": 8192}
-    assert manifest.extension == {
-        "framework_id": "ultralytics",
-        "framework_version": "8.4.183",
-        "requires_gpu": True,
-    }
+    assert manifest.extension["framework_id"] == "ultralytics"
+    assert manifest.extension["framework_version"] == "8.4.183"
+    assert manifest.extension["requires_gpu"] is True
+    assert manifest.extension["python_version"] == ">=3.11,<3.14"
+    assert manifest.extension["lockfile"] == "uv.lock"
+    assert len(manifest.extension["target_artifacts"]) == 3
 
 
 def test_dockerfile_label_matches_manifest_and_enforces_runtime_invariants() -> None:

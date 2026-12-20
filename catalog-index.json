@@ -1,0 +1,640 @@
+{
+  "schema_version": 1,
+  "repository": "YOAO-Labs/YOAO-Plugins",
+  "plugins": [
+    {
+      "slug": "grounded-sam2",
+      "extension_point": "inference",
+      "repo_path": "plugins/inference/grounded-sam2",
+      "plugin_id": "grounded-sam2",
+      "version": "0.10.1",
+      "license": "MIT",
+      "protocol_version": "yoao-inference/v2",
+      "python_version": ">=3.10,<3.11"
+    },
+    {
+      "slug": "libreyolo",
+      "extension_point": "inference",
+      "repo_path": "plugins/inference/libreyolo",
+      "plugin_id": "libreyolo",
+      "version": "0.1.0",
+      "license": "MIT",
+      "protocol_version": "yoao-inference/v2",
+      "python_version": ">=3.11"
+    },
+    {
+      "slug": "onnxtools",
+      "extension_point": "inference",
+      "repo_path": "plugins/inference/onnxtools",
+      "plugin_id": "onnxtools",
+      "version": "0.3.0",
+      "license": "MIT",
+      "protocol_version": "yoao-inference/v2",
+      "python_version": ">=3.10"
+    },
+    {
+      "slug": "rapidocr",
+      "extension_point": "inference",
+      "repo_path": "plugins/inference/rapidocr",
+      "plugin_id": "rapidocr",
+      "version": "0.1.0",
+      "license": "MIT",
+      "protocol_version": "yoao-inference/v2",
+      "python_version": ">=3.10",
+      "catalog_artifacts_file": "catalog-artifacts.json",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ],
+      "target_artifacts": [
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cpu",
+          "execution_mode": "container",
+          "python_version": ">=3.10",
+          "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "container",
+          "python_version": ">=3.10",
+          "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cuda",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "arm64",
+          "device": "cpu",
+          "execution_mode": "container",
+          "python_version": ">=3.10",
+          "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cpu",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.10",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.10",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "arm64",
+          "device": "cpu",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.10",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        }
+      ],
+      "weights": [
+        {
+          "id": "PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+          "path": "models/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+          "size_bytes": 4819576,
+          "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx"
+        },
+        {
+          "id": "PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+          "path": "models/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+          "size_bytes": 88118768,
+          "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx"
+        },
+        {
+          "id": "PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "path": "models/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "size_bytes": 1018508,
+          "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx"
+        },
+        {
+          "id": "PP-OCRv5/cls/ch_PP-LCNet_x1_0_textline_ori_cls_server.onnx",
+          "path": "models/PP-OCRv5/cls/ch_PP-LCNet_x1_0_textline_ori_cls_server.onnx",
+          "size_bytes": 6776876,
+          "sha256": "7d3c02ef6c7da8ae08b4347cc7695b2081aae68c325d64375724ecf39c99e743",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x1_0_textline_ori_cls_server.onnx"
+        },
+        {
+          "id": "PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
+          "path": "models/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
+          "size_bytes": 16631306,
+          "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx"
+        },
+        {
+          "id": "PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
+          "path": "models/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
+          "size_bytes": 84577022,
+          "sha256": "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx"
+        },
+        {
+          "id": "PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx",
+          "path": "models/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx",
+          "size_bytes": 7872351,
+          "sha256": "c3461add59bb4323ecba96a492ab75e06dda42467c9e3d0c18db5d1d21924be8",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx"
+        },
+        {
+          "id": "PP-OCRv6/det/PP-OCRv6_det_tiny.onnx",
+          "path": "models/PP-OCRv6/det/PP-OCRv6_det_tiny.onnx",
+          "size_bytes": 1829618,
+          "sha256": "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/PP-OCRv6_det_tiny.onnx"
+        },
+        {
+          "id": "PP-OCRv6/det/PP-OCRv6_det_small.onnx",
+          "path": "models/PP-OCRv6/det/PP-OCRv6_det_small.onnx",
+          "size_bytes": 9929594,
+          "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx"
+        },
+        {
+          "id": "PP-OCRv6/det/PP-OCRv6_det_medium.onnx",
+          "path": "models/PP-OCRv6/det/PP-OCRv6_det_medium.onnx",
+          "size_bytes": 62119454,
+          "sha256": "92078b7355007ccfffcd4c8cd441a3afd4538904d06881b29a155e1e679907c2",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/PP-OCRv6_det_medium.onnx"
+        },
+        {
+          "id": "PP-OCRv6/rec/PP-OCRv6_rec_tiny.onnx",
+          "path": "models/PP-OCRv6/rec/PP-OCRv6_rec_tiny.onnx",
+          "size_bytes": 4489813,
+          "sha256": "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_tiny.onnx"
+        },
+        {
+          "id": "PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+          "path": "models/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+          "size_bytes": 21234383,
+          "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx"
+        },
+        {
+          "id": "PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx",
+          "path": "models/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx",
+          "size_bytes": 76629984,
+          "sha256": "eef444829dbbe18d7fea59a3f6eb75647518d2b3a9568d27c92e42940204894b",
+          "license": "restricted",
+          "redistributable": false,
+          "auth_scope": "license:unverified",
+          "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+          "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx"
+        }
+      ],
+      "uv_manifest_file": "yoao-plugin.json"
+    },
+    {
+      "slug": "sam3",
+      "extension_point": "inference",
+      "repo_path": "plugins/inference/sam3",
+      "plugin_id": "sam3",
+      "version": "0.10.0",
+      "license": "MIT",
+      "protocol_version": "yoao-inference/v2",
+      "python_version": ">=3.12,<3.13"
+    },
+    {
+      "slug": "yolo",
+      "extension_point": "inference",
+      "repo_path": "plugins/inference/yolo",
+      "plugin_id": "yolo",
+      "version": "0.1.0",
+      "license": "AGPL-3.0-only",
+      "protocol_version": "yoao-inference/v2",
+      "python_version": ">=3.11,<3.14",
+      "catalog_artifacts_file": "catalog-artifacts.json",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+      "entrypoint": [
+        "python",
+        "-m",
+        "uvicorn",
+        "main:app",
+        "--host",
+        "0.0.0.0"
+      ],
+      "target_artifacts": [
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "container",
+          "python_version": ">=3.11,<3.14",
+          "artifact": "ghcr.io/yoao-labs/plugin-yolo:cuda",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cpu",
+          "execution_mode": "container",
+          "python_version": ">=3.11,<3.14",
+          "artifact": "ghcr.io/yoao-labs/plugin-yolo:cpu",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.11,<3.14",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cpu",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.11,<3.14",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
+          "entrypoint": [
+            "python",
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        }
+      ],
+      "weights": [
+        {
+          "id": "yolov8n.pt",
+          "path": "models/yolov8n.pt",
+          "size_bytes": 6549796,
+          "sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+          "license": "AGPL-3.0-only",
+          "redistributable": false,
+          "auth_scope": "license:agpl-3.0",
+          "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+          "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n.pt",
+          "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolov8n.pt 并放入 data/models/yolov8n.pt，启动前将核验 SHA-256。"
+        },
+        {
+          "id": "yolov8n-seg.pt",
+          "path": "models/yolov8n-seg.pt",
+          "size_bytes": 7071756,
+          "sha256": "a7cd8f929e1903d78a12a48efecab430209f18dc46cb96c3599a5980c63c423c",
+          "license": "AGPL-3.0-only",
+          "redistributable": false,
+          "auth_scope": "license:agpl-3.0",
+          "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+          "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n-seg.pt",
+          "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolov8n-seg.pt 并放入 data/models/yolov8n-seg.pt，启动前将核验 SHA-256。"
+        },
+        {
+          "id": "yolo11n.pt",
+          "path": "models/yolo11n.pt",
+          "size_bytes": 5613764,
+          "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+          "license": "AGPL-3.0-only",
+          "redistributable": false,
+          "auth_scope": "license:agpl-3.0",
+          "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+          "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt",
+          "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolo11n.pt 并放入 data/models/yolo11n.pt，启动前将核验 SHA-256。"
+        },
+        {
+          "id": "yolo11n-seg.pt",
+          "path": "models/yolo11n-seg.pt",
+          "size_bytes": 6182636,
+          "sha256": "55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152",
+          "license": "AGPL-3.0-only",
+          "redistributable": false,
+          "auth_scope": "license:agpl-3.0",
+          "license_terms": "Ultralytics AGPL-3.0-only; verify commercial or AGPL compliance before use or redistribution.",
+          "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n-seg.pt",
+          "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolo11n-seg.pt 并放入 data/models/yolo11n-seg.pt，启动前将核验 SHA-256。"
+        }
+      ],
+      "uv_manifest_file": "yoao-plugin.json"
+    },
+    {
+      "slug": "libreyolo",
+      "extension_point": "trainer",
+      "repo_path": "plugins/trainer/libreyolo",
+      "plugin_id": "yoao.trainer.libreyolo",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-trainer/v1",
+      "manifest_file": "manifest.json",
+      "entrypoint_digest": "ce9bcf4b9741505b2d5d5970ea05a6ea07e572b69b933d1e2fc547f2eba1ae61",
+      "lockfile": "requirements.lock",
+      "lockfile_sha256": "afcbd475dad8051dc7d10d45575d41dc2363d9f599bf83d58d9dd03c052607f3",
+      "python_version": ">=3.11",
+      "target_artifacts": [
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "container",
+          "python_version": ">=3.11",
+          "artifact": "ghcr.io/yoao-labs/trainer-libreyolo:cuda",
+          "lockfile": "requirements.lock",
+          "lockfile_sha256": "afcbd475dad8051dc7d10d45575d41dc2363d9f599bf83d58d9dd03c052607f3",
+          "entrypoint": [
+            "yoao-trainer-libreyolo"
+          ],
+          "weights": []
+        }
+      ]
+    },
+    {
+      "slug": "ultralytics",
+      "extension_point": "trainer",
+      "repo_path": "plugins/trainer/ultralytics",
+      "plugin_id": "yoao.trainer.ultralytics",
+      "version": "1.0.0",
+      "license": "AGPL-3.0-only",
+      "protocol_version": "yoao-trainer/v1",
+      "manifest_file": "manifest.json",
+      "entrypoint_digest": "9452e3848996ea4adbe024413b4b045bdcf5b6e81e437bfcfdfa955b7e68e846",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "2ae230f819fee0420fee98edc69309b472a4c2eed4eda65516273c50f468014e",
+      "python_version": ">=3.11,<3.14",
+      "target_artifacts": [
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "container",
+          "python_version": ">=3.11,<3.14",
+          "artifact": "ghcr.io/yoao-labs/trainer-ultralytics:cuda",
+          "lockfile": "requirements.lock",
+          "lockfile_sha256": "5a103c8b55476d5e7bce5913882b1f6646ae36b0e28db6cd97f7c21a17dc8902",
+          "entrypoint": [
+            "yoao-trainer-ultralytics"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.11,<3.14",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "2ae230f819fee0420fee98edc69309b472a4c2eed4eda65516273c50f468014e",
+          "entrypoint": [
+            "yoao-trainer-ultralytics"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cpu",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.11,<3.14",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "2ae230f819fee0420fee98edc69309b472a4c2eed4eda65516273c50f468014e",
+          "entrypoint": [
+            "yoao-trainer-ultralytics"
+          ],
+          "weights": []
+        }
+      ]
+    },
+    {
+      "slug": "labelme-json",
+      "extension_point": "format_adapter",
+      "repo_path": "plugins/format-adapter/labelme-json",
+      "plugin_id": "yoao.format.labelme-json",
+      "version": "2.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-format-adapter/v2",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "dingtalk-dm",
+      "extension_point": "notification_channel",
+      "repo_path": "plugins/notification-channel/dingtalk-dm",
+      "plugin_id": "yoao-dingtalk-dm",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-notification-channel/v1",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "feishu-dm",
+      "extension_point": "notification_channel",
+      "repo_path": "plugins/notification-channel/feishu-dm",
+      "plugin_id": "yoao-feishu-dm",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-notification-channel/v1",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "wecom-dm",
+      "extension_point": "notification_channel",
+      "repo_path": "plugins/notification-channel/wecom-dm",
+      "plugin_id": "yoao-wecom-dm",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-notification-channel/v1",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "catppuccin",
+      "extension_point": "theme",
+      "repo_path": "plugins/theme/catppuccin",
+      "plugin_id": "yoao.theme.catppuccin",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-theme/v1",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "github",
+      "extension_point": "theme",
+      "repo_path": "plugins/theme/github",
+      "plugin_id": "yoao.theme.github",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-theme/v1",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "gruvbox",
+      "extension_point": "theme",
+      "repo_path": "plugins/theme/gruvbox",
+      "plugin_id": "yoao.theme.gruvbox",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-theme/v1",
+      "manifest_file": "manifest.json"
+    },
+    {
+      "slug": "nord",
+      "extension_point": "theme",
+      "repo_path": "plugins/theme/nord",
+      "plugin_id": "yoao.theme.nord",
+      "version": "1.0.0",
+      "license": "MIT",
+      "protocol_version": "yoao-theme/v1",
+      "manifest_file": "manifest.json"
+    }
+  ]
+}
