@@ -27,7 +27,10 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 cpu = ["onnxruntime==1.23.2"]
 cuda = [
     "onnxruntime-gpu==1.23.2",
+    "nvidia-cuda-runtime-cu12==12.9.79; sys_platform == 'linux' and platform_machine == 'x86_64'",
     "nvidia-cudnn-cu12==9.10.2.21; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-cufft-cu12==11.4.1.4; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-curand-cu12==10.3.10.19; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 build = ["setuptools==80.9.0", "wheel==0.45.1"]
 
