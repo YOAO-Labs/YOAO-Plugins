@@ -43,7 +43,7 @@
       "python_version": ">=3.10",
       "catalog_artifacts_file": "catalog-artifacts.json",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",
@@ -61,7 +61,7 @@
           "python_version": ">=3.10",
           "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
           "entrypoint": [
             "python",
             "-m",
@@ -80,7 +80,7 @@
           "python_version": ">=3.10",
           "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cuda",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
           "entrypoint": [
             "python",
             "-m",
@@ -99,7 +99,7 @@
           "python_version": ">=3.10",
           "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
           "entrypoint": [
             "python",
             "-m",
@@ -117,7 +117,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
           "entrypoint": [
             "python",
             "-m",
@@ -135,7 +135,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
           "entrypoint": [
             "python",
             "-m",
@@ -153,7 +153,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+          "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
           "entrypoint": [
             "python",
             "-m",
