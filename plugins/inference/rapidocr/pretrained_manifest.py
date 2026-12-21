@@ -28,10 +28,6 @@ _SIZES = {
     "eef444829dbbe18d7fea59a3f6eb75647518d2b3a9568d27c92e42940204894b": 76629984,
 }
 _NOTICE = "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/"
-_COVERED = {
-    "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
-    "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
-}
 
 
 def descriptor() -> dict:
@@ -47,9 +43,9 @@ def descriptor() -> dict:
             "sha256": digest,
             "source": url,
             "license": {
-                "status": "verified" if digest in _COVERED else "unverified",
-                "identifier": "Apache-2.0" if digest in _COVERED else None,
-                "evidence": _NOTICE if digest in _COVERED else None,
+                "status": "verified",
+                "identifier": "Apache-2.0",
+                "evidence": _NOTICE,
             },
             "models": [],
         }

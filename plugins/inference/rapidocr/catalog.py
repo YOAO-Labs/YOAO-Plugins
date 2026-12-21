@@ -93,10 +93,6 @@ class ResolvedEngine:
         return f"{self.det_path}|{self.cls_path}|{self.rec_path}"
 
 
-def _abs(rel: str) -> str:
-    return os.path.join(MODELS_DIR, rel)
-
-
 def required_assets(version: str, size: str, rec_lang: str) -> tuple[str, str, str]:
     """Return the three relative ONNX asset paths required by a composite engine."""
     return (
@@ -158,9 +154,11 @@ def resolve(
     variants: dict[str, str] | None,
     *,
     installed_assets: Collection[str] | None = None,
+    models_dir: Path | None = None,
 ) -> ResolvedEngine:
     """把 (model_id, model_variants) 解析为引擎配置。缺省 variant 用各能力默认档。"""
     v = variants or {}
+    root = MODELS_DIR if models_dir is None else models_dir
 
     if model_id == DET_MODEL_ID:
         installed = _installed_det_combos(installed_assets)
@@ -180,7 +178,7 @@ def resolve(
         # det 原子只用 det，但 RapidOCR 构造需三件套 → cls/rec 取同档默认（不参与运行）。
         rec_lang = "universal"
         return _build(
-            version, size, rec_lang, use_det=True, use_cls=False, use_rec=False, lang=""
+            root, version, size, rec_lang, use_det=True, use_cls=False, use_rec=False, lang=""
         )
 
     if model_id in (REC_MODEL_ID, E2E_MODEL_ID):
@@ -204,6 +202,7 @@ def resolve(
         if model_id == REC_MODEL_ID:
             # rec 原子吃 crop：跳过 det（构造仍需 det 路径，不运行），跑 cls+rec。
             return _build(
+                root,
                 version,
                 size,
                 lang,
@@ -214,13 +213,14 @@ def resolve(
             )
         # e2e：det→cls→rec 全开。
         return _build(
-            version, size, lang, use_det=True, use_cls=True, use_rec=True, lang=lang
+            root, version, size, lang, use_det=True, use_cls=True, use_rec=True, lang=lang
         )
 
     raise ValueError(f"未知 model_id: {model_id}")
 
 
 def _build(
+    root: str | Path,
     version: str,
     size: str,
     rec_lang: str,
@@ -230,14 +230,12 @@ def _build(
     use_rec: bool,
     lang: str,
 ) -> ResolvedEngine:
-    det_rel = _DET[(version, size)]
-    cls_rel = _CLS[_CLS_FOR_SIZE[size]]
-    rec_rel = _REC[(version, size, rec_lang)]
+    det_rel, cls_rel, rec_rel = required_assets(version, size, rec_lang)
     ocr_ver = _OCR_VERSION[version]
     return ResolvedEngine(
-        det_path=_abs(det_rel),
-        cls_path=_abs(cls_rel),
-        rec_path=_abs(rec_rel),
+        det_path=os.path.join(root, det_rel),
+        cls_path=os.path.join(root, cls_rel),
+        rec_path=os.path.join(root, rec_rel),
         det_meta=(ocr_ver, size, _DET_LANG[version]),
         rec_meta=(ocr_ver, size, _REC_LANG[(version, rec_lang)]),
         use_det=use_det,

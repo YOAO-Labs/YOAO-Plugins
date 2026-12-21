@@ -17,13 +17,17 @@ import inspect
 import logging
 import os
 import platform
+import re
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from yoao_plugin_sdk.inference.runtime.uv_qualification import UvGpuQualification
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import ValidationError
@@ -34,6 +38,7 @@ from yoao_plugin_sdk.inference.runtime import (
     WorkloadOperation,
     deployment_verified_flag,
     physical_gpu_identity,
+    run_blocking_until_complete,
     validate_single_gpu_device_set,
     versions_payload,
 )
@@ -84,7 +89,7 @@ from engine_pool import (
     EnginePool,
     EnginePoolBusyError,
 )
-from plugin_assets import verify_assets, verify_assets_inventory
+from plugin_assets import OnDemandAssets, verify_assets_inventory
 from predictor import (
     RapidOCREngineBuildError,
     RapidOCREngineFactory,
@@ -182,8 +187,20 @@ class AppRuntime:
     plugin_gpu_facts: dict[str, Any] | None = None
     cuda_runtime: str | None = None
     lifecycle_verified: bool = False
+    uv_gpu: UvGpuQualification | None = None
     installed_assets: frozenset[str] | None = None
+    on_demand_assets: OnDemandAssets | None = None
     perf_hud: NvmlPerfHudCollector | None = None
+
+    async def resolve_engine(
+        self, model_id: str, variants: dict[str, str] | None
+    ) -> catalog.ResolvedEngine:
+        if self.on_demand_assets is not None:
+            # Verify off the event loop, before the pool can evict or quarantine a builder.
+            return await run_blocking_until_complete(
+                self.on_demand_assets.resolve, model_id, variants
+            )
+        return catalog.resolve(model_id, variants, installed_assets=self.installed_assets)
 
 
 def _runtime() -> AppRuntime:
@@ -245,11 +262,34 @@ async def _idle_watcher(runtime: AppRuntime) -> None:
             logger.warning("idle_watcher error: %s", exc)
 
 
+def _preload_uv_cuda() -> None:
+    import ctypes
+    import sysconfig
+
+    root = Path(sysconfig.get_path("purelib")) / "nvidia"
+    for library in (
+        "cuda_runtime/lib/libcudart.so.12",
+        "nvjitlink/lib/libnvJitLink.so.12",
+        "cuda_nvrtc/lib/libnvrtc.so.12",
+        "cublas/lib/libcublasLt.so.12",
+        "cublas/lib/libcublas.so.12",
+        "cufft/lib/libcufft.so.11",
+        "curand/lib/libcurand.so.10",
+        "cudnn/lib/libcudnn.so.9",
+    ):
+        ctypes.CDLL(str(root / library), mode=ctypes.RTLD_GLOBAL)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
     policy = DevicePolicy.resolve(plugin_options)
+    uv_plan = os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    if uv_plan:
+        if not policy.plugin_mode:
+            raise RuntimeError("RapidOCR uv weight plans require plugin authentication")
+        policy = replace(policy, cpu_fallback_supported=False)
     runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
     app.state.runtime = runtime
 
@@ -259,8 +299,20 @@ async def lifespan(app: FastAPI):
         asset_sha = _plugin_env(
             "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
         ) or ""
-        weights, runtime.installed_assets = verify_assets_inventory(data_dir, asset_sha)
-        catalog.MODELS_DIR = str(data_dir / "models")
+        if uv_plan:
+            if (
+                not re.fullmatch(r"[0-9a-f]{64}", asset_sha)
+                or not data_dir.is_absolute()
+                or os.environ.get("YOAO_PLUGIN_ID") != "rapidocr"
+                or POOL_CAP != 3
+                or os.environ.get("YOAO_PLUGIN_OCI_ARTIFACT")
+                or os.environ.get("YOAO_PLUGIN_IMAGE_ID")
+            ):
+                raise RuntimeError("Invalid RapidOCR uv weight plan binding")
+            runtime.on_demand_assets = OnDemandAssets(data_dir)
+        else:
+            weights, runtime.installed_assets = verify_assets_inventory(data_dir, asset_sha)
+            catalog.MODELS_DIR = str(data_dir / "models")
     else:
         runtime.installed_assets = catalog.discover_installed_assets(catalog.MODELS_DIR)
     keyring_file = (
@@ -274,35 +326,62 @@ async def lifespan(app: FastAPI):
         else os.environ.get("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
     )
     verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
-    runtime.plugin_gpu_facts = (
-        observed_single_nvidia_gpu(
-            _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
+    if uv_plan and policy.strict_cuda:
+        if not verify_keyring:
+            raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
+        _preload_uv_cuda()
+    if policy.strict_cuda:
+        gpu_uuid = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
+        runtime.plugin_gpu_facts = (
+            observed_single_nvidia_gpu(gpu_uuid, query_by_uuid=True)
+            if uv_plan
+            else observed_single_nvidia_gpu(gpu_uuid)
         )
-        if policy.strict_cuda
-        else None
-    )
     runtime.cuda_runtime = observed_cuda_runtime_version() if policy.strict_cuda else None
-    plugin_verified = (
-        plugin_verified_lifecycle(
+    if uv_plan and policy.strict_cuda:
+        from yoao_plugin_sdk.inference.runtime.uv_qualification import qualify_uv_gpu
+
+        runtime.uv_gpu = await qualify_uv_gpu(
+            library_name="libcudart.so.12", gpu_facts=runtime.plugin_gpu_facts
+        )
+        plugin_options["boot_id"] = runtime.uv_gpu.report["boot_id"]
+        runtime.lifecycle_verified = True
+    elif policy.plugin_mode:
+        runtime.lifecycle_verified = plugin_verified_lifecycle(
             pool_topology={"engines": {"cap": POOL_CAP}},
             runtime_versions=_plugin_runtime_versions(runtime.cuda_runtime),
             gpu_facts=runtime.plugin_gpu_facts or {},
             expected_weights=weights,
             session_counts={"engines": len(COMPONENTS) * POOL_CAP},
         )
-        if policy.plugin_mode
-        else False
-    )
-    runtime.lifecycle_verified = (
-        plugin_verified if policy.plugin_mode else MANAGED_LIFECYCLE_VERIFIED
-    )
+    else:
+        runtime.lifecycle_verified = MANAGED_LIFECYCLE_VERIFIED
     runtime.engine_factory = RapidOCREngineFactory(
         configured_device=policy.configured_device,
         strict_cuda=policy.strict_cuda,
     )
+
+    def build_cuda(resolved: catalog.ResolvedEngine):
+        artifact = runtime.engine_factory.build(resolved)
+        error = strict_cuda_engine_error(artifact.engine)
+        if error or artifact.cleanup_uncertain:
+            raise EngineDeviceError(error or "CUDA cleanup uncertain")
+        return artifact
+
+    def build_engine(resolved: catalog.ResolvedEngine):
+        if runtime.on_demand_assets is None:
+            return runtime.engine_factory.build(resolved)
+        with runtime.on_demand_assets.snapshot(resolved) as verified:
+            if runtime.uv_gpu is not None:
+                key = "|".join(
+                    Path(p).name for p in (resolved.det_path, resolved.cls_path, resolved.rec_path)
+                )
+                runtime.uv_gpu.verify_model(key, lambda: build_cuda(verified))
+            return runtime.engine_factory.build(verified)
+
     runtime.engine_pool = EnginePool(
         POOL_CAP,
-        runtime.engine_factory.build,
+        build_engine,
         inspect_engine_providers,
         preflight_engine=(
             catalog.preflight_engine if runtime.installed_assets is not None else None
@@ -344,7 +423,7 @@ async def lifespan(app: FastAPI):
     logger.info(
         "yoao-rapidocr-plugin ready (lazy): model_dir=%s cap=%d configured_device=%s "
         "idle_unload=%.0fs managed_verified=%s",
-        catalog.MODELS_DIR,
+        runtime.on_demand_assets.models_dir if runtime.on_demand_assets else catalog.MODELS_DIR,
         POOL_CAP,
         policy.configured_device,
         IDLE_UNLOAD_SECONDS,
@@ -565,6 +644,9 @@ def setup() -> dict[str, Any]:
         if runtime.state is AppState.READY
         else (False if policy.plugin_mode else MANAGED_LIFECYCLE_VERIFIED)
     )
+    if runtime.uv_gpu is not None:
+        payload["uv_gpu_qualification"] = runtime.uv_gpu.report
+        payload["uv_model_cycles"] = runtime.uv_gpu.model_cycles
     if lifecycle_verified:
         payload["managed_lifecycle"] = ManagedLifecycleCapabilities().model_dump(
             mode="json"
@@ -717,11 +799,7 @@ async def warmup(request: Request) -> WarmupResponse:
     try:
         model_id, variants = _warmup_target(await _optional_request_json(request))
         try:
-            resolved = catalog.resolve(
-                model_id,
-                variants,
-                installed_assets=runtime.installed_assets,
-            )
+            resolved = await runtime.resolve_engine(model_id, variants)
             cache_hit, load_ms, evicted = await runtime.engine_pool.warmup(resolved)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -778,11 +856,7 @@ async def _run_predict(
             detail="model_variants must be a string-to-string object",
         )
     try:
-        resolved = catalog.resolve(
-            model_id,
-            variants,
-            installed_assets=runtime.installed_assets,
-        )
+        resolved = await runtime.resolve_engine(model_id, variants)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

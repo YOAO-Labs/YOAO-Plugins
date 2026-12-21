@@ -6,9 +6,16 @@ import argparse
 import hashlib
 import json
 import os
+import stat
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import catalog
+import pretrained_manifest
 from download_models import MANIFEST
 
 
@@ -25,6 +32,92 @@ def _digest(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+class OnDemandAssets:
+    """Resolve advertised variants independently of which files have arrived."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.models_dir = data_dir.resolve() / "models"
+        assets = pretrained_manifest.descriptor()["assets"]
+        self._pins = {
+            self.models_dir / asset["path"]: (asset["size_bytes"], asset["sha256"])
+            for asset in assets
+        }
+        self._axes = {
+            model["model_id"]: model["variants"].keys()
+            for asset in assets
+            for model in asset["models"]
+        }
+        self._verified: dict[Path, tuple[int, ...]] = {}
+        self._lock = threading.Lock()
+
+    def resolve(
+        self, model_id: str, variants: dict[str, str] | None
+    ) -> catalog.ResolvedEngine:
+        resolved = catalog.resolve(model_id, variants, models_dir=self.models_dir)
+        if variants and not variants.keys() <= self._axes[model_id]:
+            raise ValueError(f"Unsupported RapidOCR variant axis for {model_id}")
+        for filename in (resolved.det_path, resolved.cls_path, resolved.rec_path):
+            path = Path(filename)
+            try:
+                with self._lock:
+                    self._verify(path)
+            except OSError as exc:
+                raise ValueError(f"RapidOCR model asset unavailable: {path.name}") from exc
+        return resolved
+
+    def _checked_pin(self, path: Path, info: os.stat_result) -> tuple[int, str]:
+        size, digest = self._pins[path]
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_size != size
+            or path.resolve(strict=True) != path
+        ):
+            raise ValueError(f"Invalid RapidOCR model asset: {path.name}")
+        return size, digest
+
+    def _verify(self, path: Path) -> None:
+        info = path.stat()
+        _, digest = self._checked_pin(path, info)
+        # Recheck a replacement even on a pool hit; never cache a missing or failed file.
+        identity = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
+        if self._verified.get(path) == identity:
+            return
+        if _digest(path) != digest or path.stat().st_ctime_ns != info.st_ctime_ns:
+            raise ValueError(f"RapidOCR model digest mismatch: {path.name}")
+        self._verified[path] = identity
+
+    @contextmanager
+    def snapshot(self, resolved: catalog.ResolvedEngine) -> Iterator[catalog.ResolvedEngine]:
+        """Keep the same verified ONNX files through qualification and construction."""
+        with TemporaryDirectory(prefix="rapidocr-") as directory:
+            root = Path(directory)
+            yield replace(
+                resolved,
+                det_path=self._snapshot_file(Path(resolved.det_path), root),
+                cls_path=self._snapshot_file(Path(resolved.cls_path), root),
+                rec_path=self._snapshot_file(Path(resolved.rec_path), root),
+            )
+
+    def _snapshot_file(self, path: Path, root: Path) -> str:
+        target = root / path.name
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source, target.open("xb") as snapshot:
+                size, expected = self._checked_pin(path, os.fstat(fd))
+                digest = hashlib.sha256()
+                while chunk := source.read(1024 * 1024):
+                    if snapshot.tell() + len(chunk) > size:
+                        raise ValueError(f"RapidOCR model changed while reading: {path.name}")
+                    digest.update(chunk)
+                    snapshot.write(chunk)
+                if digest.hexdigest() != expected:
+                    raise ValueError(f"RapidOCR model digest mismatch: {path.name}")
+                os.fchmod(snapshot.fileno(), 0o400)
+        except OSError as exc:
+            raise ValueError(f"RapidOCR model asset unavailable: {path.name}") from exc
+        return str(target)
 
 
 def verify_assets_inventory(

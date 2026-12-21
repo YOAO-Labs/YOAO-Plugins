@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_uv:
+        description: Publish verified inference packages and open the catalog PR
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,6 +55,134 @@ jobs:
           path: ${{ runner.temp }}/inference-wheels/
           if-no-files-found: error
           retention-days: 1
+
+  uv-packages:
+    name: Build uv packages
+    needs: inference-wheels
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: YOAO-Labs/Plugin-SDK
+          ref: cba76fb7d689dd6064368895ad54d8dc1b83e119
+          path: .sources/catalog-sdk
+          sparse-checkout: packages/python
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.29'
+      - uses: ./.github/actions/stage-inference-wheels
+      - name: Build and verify the release overlay
+        run: |
+          python -m pip install 'build==1.3.0' 'setuptools==80.9.0' 'wheel==0.45.1' 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
+          export PYTHONPATH="$GITHUB_WORKSPACE/.sources/catalog-sdk/packages/python/src"
+          python scripts/validate-catalog.py --check
+          SOURCE_DATE_EPOCH=$(git -C .sources/catalog-sdk show -s --format=%ct HEAD) \
+            python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/uv-sdk" .sources/catalog-sdk/packages/python
+          python scripts/build-uv-packages.py --revision "$GITHUB_SHA" \
+            --sdk-wheel "$RUNNER_TEMP/uv-sdk"/yoao_plugin_sdk-*.whl \
+            --wheels .artifacts/python/first-party --output "$RUNNER_TEMP/uv-packages"
+          cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
+          python scripts/validate-catalog.py --check
+          UV_RELEASE_DIR="$RUNNER_TEMP/uv-packages/release" python -m pytest -q scripts/test_catalog_artifacts.py
+      - name: Resolve each target and install RapidOCR CPU outside the checkout
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/uv-packages/release"
+          (cd "$release" && sha256sum --strict -c SHA256SUMS)
+          for archive in "$release"/*.zip; do
+            name=$(basename "$archive" .zip)
+            mkdir "$RUNNER_TEMP/$name"
+            cd "$RUNNER_TEMP/$name"
+            unzip -q "$archive"
+            uv venv --no-project --python 3.12
+            case "$name" in
+              rapidocr-*-linux-amd64-cpu)
+                uv pip install --python .venv/bin/python -r requirements.lock
+                uv pip check --python .venv/bin/python
+                .venv/bin/python -I -c 'import main, onnxruntime, uvicorn; assert main.app'
+                ;;
+              *-linux-arm64-*)
+                uv pip install --dry-run --python-platform aarch64-unknown-linux-gnu --python .venv/bin/python -r requirements.lock
+                ;;
+              *-linux-amd64-*)
+                uv pip install --dry-run --python .venv/bin/python -r requirements.lock
+                ;;
+              *) echo "Unsupported target: $name" >&2; exit 1 ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uv-packages
+          path: ${{ runner.temp }}/uv-packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-uv:
+    name: Publish uv packages
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_uv && github.repository == 'YOAO-Labs/YOAO-Plugins' && github.ref == 'refs/heads/main'
+    needs: [uv-packages, rapidocr-python310, yolo-python312]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency: publish-uv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: uv-packages
+          path: ${{ runner.temp }}/uv-packages
+      - name: Publish and verify public downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="uv-$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/uv-packages/release"
+          sha256sum -c SHA256SUMS
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --latest=false --title "Inference uv packages $GITHUB_SHA" \
+              --notes "RapidOCR and YOLO. Model weights are not included." ./*.zip SHA256SUMS
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/readback"
+          for asset in *.zip SHA256SUMS; do
+            curl --fail --silent --show-error --location --proto '=https' --retry 3 --retry-all-errors \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" \
+              --output "$RUNNER_TEMP/readback/$asset"
+            cmp "$asset" "$RUNNER_TEMP/readback/$asset"
+          done
+      - name: Propose the verified catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="catalog/uv-$GITHUB_SHA"
+          cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
+          git add -- catalog-index.json plugins/inference/{rapidocr,yolo}/{catalog-artifacts.json,uv}
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch origin "refs/heads/$branch"
+            git diff --cached --exit-code FETCH_HEAD
+          else
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Publish inference uv catalog for $GITHUB_SHA"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          if [ "$(gh pr list --base main --head "$branch" --json number --jq length)" = 0 ]; then
+            gh pr create --base main --head "$branch" --title "Publish inference uv catalog for $GITHUB_SHA" \
+              --body "Verified public archives and dependency locks: https://github.com/$GITHUB_REPOSITORY/releases/tag/uv-$GITHUB_SHA"
+          fi
 
   libreyolo-python311:
     needs: inference-wheels

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "python_version": ">=3.10",
   "lockfile": "uv.lock",
-  "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+  "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
   "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
   "entrypoint": [
     "python",
@@ -25,10 +25,10 @@
       "path": "models/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
       "size_bytes": 4819576,
       "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx"
     },
     {
@@ -36,10 +36,10 @@
       "path": "models/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
       "size_bytes": 88118768,
       "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx"
     },
     {
@@ -47,10 +47,10 @@
       "path": "models/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
       "size_bytes": 1018508,
       "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx"
     },
     {
@@ -58,10 +58,10 @@
       "path": "models/PP-OCRv5/cls/ch_PP-LCNet_x1_0_textline_ori_cls_server.onnx",
       "size_bytes": 6776876,
       "sha256": "7d3c02ef6c7da8ae08b4347cc7695b2081aae68c325d64375724ecf39c99e743",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x1_0_textline_ori_cls_server.onnx"
     },
     {
@@ -69,10 +69,10 @@
       "path": "models/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
       "size_bytes": 16631306,
       "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx"
     },
     {
@@ -80,10 +80,10 @@
       "path": "models/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
       "size_bytes": 84577022,
       "sha256": "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx"
     },
     {
@@ -91,10 +91,10 @@
       "path": "models/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx",
       "size_bytes": 7872351,
       "sha256": "c3461add59bb4323ecba96a492ab75e06dda42467c9e3d0c18db5d1d21924be8",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx"
     },
     {
@@ -102,10 +102,10 @@
       "path": "models/PP-OCRv6/det/PP-OCRv6_det_tiny.onnx",
       "size_bytes": 1829618,
       "sha256": "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/PP-OCRv6_det_tiny.onnx"
     },
     {
@@ -124,10 +124,10 @@
       "path": "models/PP-OCRv6/det/PP-OCRv6_det_medium.onnx",
       "size_bytes": 62119454,
       "sha256": "92078b7355007ccfffcd4c8cd441a3afd4538904d06881b29a155e1e679907c2",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/PP-OCRv6_det_medium.onnx"
     },
     {
@@ -135,10 +135,10 @@
       "path": "models/PP-OCRv6/rec/PP-OCRv6_rec_tiny.onnx",
       "size_bytes": 4489813,
       "sha256": "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_tiny.onnx"
     },
     {
@@ -157,10 +157,10 @@
       "path": "models/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx",
       "size_bytes": 76629984,
       "sha256": "eef444829dbbe18d7fea59a3f6eb75647518d2b3a9568d27c92e42940204894b",
-      "license": "restricted",
+      "license": "Apache-2.0",
       "redistributable": false,
-      "auth_scope": "license:unverified",
-      "license_terms": "Upstream license is unverified; independent verification is required per plugins/inference/rapidocr/README.md before enabling redistribution.",
+      "auth_scope": "public",
+      "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
       "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx"
     }
   ],
@@ -173,7 +173,7 @@
       "python_version": ">=3.10",
       "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",
@@ -191,7 +191,7 @@
       "python_version": ">=3.10",
       "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cuda",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",
@@ -209,7 +209,7 @@
       "python_version": ">=3.10",
       "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",
@@ -226,7 +226,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.10",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",
@@ -243,7 +243,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.10",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",
@@ -260,7 +260,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.10",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1879634d1f844fcfc2cb0c81925a74256635a31fb5b0cec28e47b0586b4ff515",
+      "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
         "python",
         "-m",

@@ -18,16 +18,26 @@ from yoao_protocol_v2.model_metadata import (
 
 from class_names import COCO80
 from model_registry import MODEL_MATRIX, resolve_weight_filename
+from yolo_plugin.uv_weights import VerifiedCheckpoint
 
 
-def file_signature(path: Path) -> list[int]:
-    stat = path.stat()
+def _signature(stat: os.stat_result) -> list[int]:
     return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
 
 
+def file_signature(path: Path) -> list[int]:
+    return _signature(path.stat())
+
+
 class ModelMetadataStore:
-    def __init__(self, checkpoints: Path, *, model_assets: Path | None = None):
-        self.checkpoints = checkpoints
+    def __init__(
+        self,
+        checkpoints: Path,
+        *,
+        model_assets: Path | None = None,
+        builtin_dir: Path | None = None,
+    ):
+        self.checkpoints = builtin_dir or checkpoints
         self.root = checkpoints / ".model-metadata"
         self.model_assets = model_assets
 
@@ -35,9 +45,12 @@ class ModelMetadataStore:
         key = hashlib.sha256(f"detect:{series}:{size}".encode()).hexdigest()
         return self.root / f"{key}.json"
 
-    def observe(self, path, model, *, series, size, loader_version, before=None):
+    def observe(
+        self, path, model, *, series, size, loader_version, before=None,
+        verified: VerifiedCheckpoint | None = None,
+    ):
         path = Path(path)
-        start = file_signature(path)
+        start = _signature(verified.source_stat) if verified else file_signature(path)
         if before is not None and start != before:
             raise ValueError("Checkpoint changed during model loading")
         names = getattr(model, "names", None)
@@ -49,10 +62,13 @@ class ModelMetadataStore:
         ):
             raise ValueError("Expected complete native detection classes")
         ordered = [names[i] for i in range(len(names))]
-        with path.open("rb") as stream:
-            sha = hashlib.file_digest(stream, "sha256").hexdigest()
-        if file_signature(path) != start:
-            raise ValueError("Checkpoint changed during metadata inspection")
+        if verified:
+            sha = verified.sha256
+        else:
+            with path.open("rb") as stream:
+                sha = hashlib.file_digest(stream, "sha256").hexdigest()
+            if file_signature(path) != start:
+                raise ValueError("Checkpoint changed during metadata inspection")
         item = ModelClassMetadata(
             model_variants={"series": series, "size": size},
             verification_status="verified" if ordered == COCO80 else "mismatch",
@@ -148,11 +164,11 @@ class ModelMetadataStore:
             status = "unavailable"
         return ModelClassMetadata(model_variants=variants, verification_status=status)
 
-    def snapshot(self, *, loader_version=None):
+    def snapshot(self, *, loader_version=None, detectors=MODEL_MATRIX["detect"]):
         return ModelMetadataResponse(
             models=[
                 self.read(series, size, loader_version=loader_version)
-                for series, sizes in MODEL_MATRIX["detect"].items()
+                for series, sizes in detectors.items()
                 for size in sizes
             ]
         )

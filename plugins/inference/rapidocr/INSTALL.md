@@ -6,6 +6,8 @@ Use this guide to stage weights, configure `yoao-rapidocr-plugin`, and verify ru
 
 ## Model weights and assets
 
+For official uv packages with a weight plan, install the service first. Select variants and confirm the license in the instance details. The target downloads and verifies the detection, orientation and recognition files required by the selected engines from ModelScope. No restart is needed. The `assets.json` instructions below apply to containers.
+
 This plugin uses 13 ONNX files from RapidOCR `3.9.0` (5 detection, 2 orientation classification, 6 recognition). Weights are not bundled in this repository or built images.
 
 - In plugin mode (`AAP_PLUGIN_TOKEN_FILE` set), verified weights reside under `AAP_PLUGIN_DATA_DIR/models`; at startup the service validates digests against `data/assets.json` generated with `python -m plugin_assets` and rejects unlisted files.

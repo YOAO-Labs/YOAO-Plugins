@@ -6,6 +6,8 @@ Use this guide to stage weights, configure `yoao-yolo-plugin`, and verify runtim
 
 ## Model weights and assets
 
+For official uv packages with a weight plan, install the service first. In the instance details, select YOLOv8n or YOLO11n detection or segmentation weights. Check AGPL-3.0 or your applicable commercial rights before confirming the download. The target verifies files from the Ultralytics release. Inference never triggers a download. Read access does not authorize redistribution. The `model-assets` instructions below apply to containers.
+
 No model weights are bundled in this repository or built images. `yolo_plugin/pretrained-assets.json` lists 30 controlled detection and segmentation base models (`yolov8`, `yolo11`, `yolo26` across `n/s/m/l/x`) plus 6 inference and text-encoder assets (`yolo11s-pose.pt`, `yolo11s-obb.pt`, `yolov8s-worldv2.pt`, `yoloe-11s-seg.pt`, `ViT-B-32.pt`, `mobileclip_blt.ts`).
 
 - In plugin mode (`AAP_PLUGIN_TOKEN_FILE` set), mutable checkpoints and receipts live under `AAP_PLUGIN_DATA_DIR/checkpoints`, and verified controlled assets live under `AAP_PLUGIN_DATA_DIR/model-assets`.

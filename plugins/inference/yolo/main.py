@@ -24,13 +24,18 @@ import logging
 import json
 import os
 import platform
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from yoao_plugin_sdk.inference.runtime.uv_qualification import UvGpuQualification
 
 import torch
 from yoao_plugin_sdk.inference.runtime import (
@@ -82,6 +87,7 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_admission_header_values,
     parse_gpu_control_token_header_values,
 )
+from yolo_plugin import uv_weights
 from yolo_plugin.catalog import catalog_sha256
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -170,11 +176,18 @@ DEVICE = (
     if _PLUGIN_TOKEN_FILE
     else os.environ.get("YOLO_DEVICE", "cuda:0")
 )
-MODEL_POOL_CAP = int(os.environ.get("YOLO_MODEL_POOL_CAP", "2"))
+_UV_PLAN = bool(
+    _PLUGIN_TOKEN_FILE
+    and os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    and os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
+)
+_MODEL_MATRIX = uv_weights.MODEL_MATRIX if _UV_PLAN else MODEL_MATRIX
+_DEFAULT_SIZE = uv_weights.DEFAULT_SIZE if _UV_PLAN else RECOMMENDED_SIZE
+MODEL_POOL_CAP = 2 if _UV_PLAN else int(os.environ.get("YOLO_MODEL_POOL_CAP", "2"))
 BUILD_TIMEOUT = float(os.environ.get("YOLO_BUILD_TIMEOUT", "30"))
 IDLE_UNLOAD_SECONDS = float(os.environ.get("YOLO_IDLE_UNLOAD_SECONDS", "600"))
 IDLE_CHECK_INTERVAL = float(os.environ.get("YOLO_IDLE_CHECK_INTERVAL", "60"))
-STRICT_OFFLINE = os.environ.get("YOLO_STRICT_OFFLINE", "0") not in (
+STRICT_OFFLINE = _UV_PLAN or os.environ.get("YOLO_STRICT_OFFLINE", "0") not in (
     "0",
     "",
     "false",
@@ -192,8 +205,19 @@ MODEL_ASSETS_DIR = (
     if _PLUGIN_TOKEN_FILE
     else Path("/model-assets")
 )
+if _UV_PLAN:
+    os.environ.update(
+        YOLO_OFFLINE="true",
+        YOLO_AUTOINSTALL="false",
+        YOLO_CONFIG_DIR=str(CHECKPOINTS_DIR / "ultralytics"),
+    )
+_BUILTIN_DIR = CHECKPOINTS_DIR.parent / "models" if _UV_PLAN else CHECKPOINTS_DIR
 _managed_models = ManagedModelStore(CHECKPOINTS_DIR / "managed")
-_model_metadata = ModelMetadataStore(CHECKPOINTS_DIR, model_assets=MODEL_ASSETS_DIR)
+_model_metadata = ModelMetadataStore(
+    CHECKPOINTS_DIR,
+    model_assets=None if _UV_PLAN else MODEL_ASSETS_DIR,
+    builtin_dir=_BUILTIN_DIR,
+)
 _evaluation_requests = EvaluationRequestStore(CHECKPOINTS_DIR / "managed-evaluations")
 _mask_evaluation_requests = EvaluationRequestStore(
     CHECKPOINTS_DIR / "managed-mask-evaluations", response_bytes=17 * 1024 * 1024
@@ -220,7 +244,24 @@ def _strict_free_gpu_memory() -> None:
     torch.cuda.ipc_collect()
 
 
-def _build_model(task: str, series: str, size: str):
+def _prepare_uv_build(task: str, series: str, size: str):
+    trained = series.startswith("trained:")
+    checkpoint = None if trained else uv_weights.verified_checkpoint(_BUILTIN_DIR, task, series, size)
+    build = partial(_build_model, task, series, size)
+
+    def load():
+        qualification = _runtime().uv_gpu
+        if qualification is not None:
+            key = size if trained else checkpoint.sha256
+            qualification.verify_model(key, build, _strict_free_gpu_memory)
+        return build(checkpoint=checkpoint)
+
+    return load
+
+
+def _build_model(
+    task: str, series: str, size: str, *, checkpoint: uv_weights.VerifiedCheckpoint | None = None
+):
     """同步构建 ultralytics 模型实例. 走 run_in_executor.
 
     开集 series (world/yoloe) 用 YOLOWorld/YOLOE 类加载; 闭集用 YOLO. 文件名按各自规则解析.
@@ -239,6 +280,41 @@ def _build_model(task: str, series: str, size: str):
         model = _managed_models.inspect(path, receipt)
         return _move_model_to_effective_device(model)
 
+    if _UV_PLAN:
+        checkpoint = checkpoint or uv_weights.verified_checkpoint(_BUILTIN_DIR, task, series, size)
+        weight_path = checkpoint.path
+        before = None
+        with checkpoint.snapshot as snapshot:
+            from ultralytics import YOLO
+
+            model = YOLO(snapshot.name)
+    else:
+        model, weight_path, before = _load_default_weight(task, series, size)
+
+    if (
+        task == "detect"
+        and not is_openvocab_series(series)
+        and (checkpoint is not None or weight_path.is_file())
+    ):
+        from importlib.metadata import version
+
+        try:
+            _model_metadata.observe(
+                weight_path,
+                model,
+                series=series,
+                size=size,
+                loader_version=version("ultralytics"),
+                before=before,
+                verified=checkpoint,
+            )
+        except OSError as exc:
+            logger.warning("Cannot persist model class observation: %s", exc)
+
+    return _move_model_to_effective_device(model)
+
+
+def _load_default_weight(task: str, series: str, size: str):
     from ultralytics import YOLO  # noqa: PLC0415
 
     if is_openvocab_series(series):
@@ -259,29 +335,11 @@ def _build_model(task: str, series: str, size: str):
     prepared = resolve_prepared_asset(MODEL_ASSETS_DIR, filename)
     weight_path = prepared if prepared is not None else CHECKPOINTS_DIR / filename
     before = file_signature(weight_path) if weight_path.exists() else None
-    if not weight_path.exists() and STRICT_OFFLINE:
+    if before is None and STRICT_OFFLINE:
         raise FileNotFoundError(
             f"weight {filename} not found in {CHECKPOINTS_DIR} (STRICT_OFFLINE=1)"
         )
-    # Pass explicit path directly instead of mutating process cwd via os.chdir.
-    model = model_cls(str(weight_path))
-
-    if task == "detect" and not is_openvocab_series(series) and weight_path.is_file():
-        from importlib.metadata import version
-
-        try:
-            _model_metadata.observe(
-                weight_path,
-                model,
-                series=series,
-                size=size,
-                loader_version=version("ultralytics"),
-                before=before,
-            )
-        except OSError as exc:
-            logger.warning("Cannot persist model class observation: %s", exc)
-
-    return _move_model_to_effective_device(model)
+    return model_cls(str(weight_path)), weight_path, before
 
 
 def _move_model_to_effective_device(model):
@@ -325,7 +383,7 @@ class DevicePolicy:
 
     @property
     def cpu_fallback_supported(self) -> bool:
-        return not self.strict_cuda
+        return not (_UV_PLAN or self.strict_cuda)
 
     @classmethod
     def resolve(cls, *, plugin_mode: bool) -> "DevicePolicy":
@@ -352,6 +410,7 @@ class AppRuntime:
     idle_task: asyncio.Task[None] | None = None
     plugin_mode: bool = False
     plugin_lifecycle_verified: bool = False
+    uv_gpu: UvGpuQualification | None = None
     plugin_gpu_facts: dict[str, Any] | None = None
     plugin_cuda_runtime: str | None = None
 
@@ -412,8 +471,28 @@ def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
     }
     if cuda_runtime is not None:
         result["cuda"] = cuda_runtime
-        result["cuda_image"] = os.environ["CUDA_VERSION"]
+        if not _UV_PLAN:
+            result["cuda_image"] = os.environ["CUDA_VERSION"]
     return result
+
+
+def _observe_uv_gpu(expected_uuid: str) -> dict[str, Any]:
+    # nvidia-smi lists every host GPU, not just this process's logical device.
+    import pynvml
+
+    properties = torch.cuda.get_device_properties(0)
+    observed = "GPU-" + str(properties.uuid).removeprefix("GPU-")
+    if observed != expected_uuid:
+        raise RuntimeError("Visible CUDA device differs from the plugin allocation")
+    pynvml.nvmlInit()
+    try:
+        return {
+            "device_uuid": observed,
+            "total_memory_mb": properties.total_memory // 1024**2,
+            "driver_version": pynvml.nvmlSystemGetDriverVersion(),
+        }
+    finally:
+        pynvml.nvmlShutdown()
 
 
 def _plugin_qualification_weights(*, required: bool = False) -> list[dict[str, Any]]:
@@ -467,7 +546,14 @@ async def lifespan(app: FastAPI):
             "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
         )
     ):
-        if manifest_sha != catalog_sha256():
+        if _UV_PLAN:
+            if (
+                not re.fullmatch(r"[0-9a-f]{64}", manifest_sha)
+                or os.environ.get("YOAO_PLUGIN_OCI_ARTIFACT")
+                or os.environ.get("YOAO_PLUGIN_IMAGE_ID")
+            ):
+                raise RuntimeError("Invalid uv weight plan binding")
+        elif manifest_sha != catalog_sha256():
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
     strict_cuda = device_policy.strict_cuda
     keyring_file = (
@@ -485,41 +571,42 @@ async def lifespan(app: FastAPI):
     verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
     if strict_cuda and not verify_keyring:
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
-    runtime.plugin_gpu_facts = (
-        observed_single_nvidia_gpu(
-            _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
-        )
-        if strict_cuda
-        else None
-    )
-    runtime.plugin_cuda_runtime = (
-        observed_cuda_runtime_version(library_name="libcudart.so.13")
-        if strict_cuda
-        else None
-    )
     if strict_cuda:
         if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
             raise RuntimeError("CUDA plugin requires exactly one visible CUDA device")
-        if not os.environ.get("CUDA_VERSION"):
+        gpu_uuid = _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+        runtime.plugin_gpu_facts = (
+            _observe_uv_gpu(gpu_uuid) if _UV_PLAN else observed_single_nvidia_gpu(gpu_uuid)
+        )
+        runtime.plugin_cuda_runtime = observed_cuda_runtime_version(library_name="libcudart.so.13")
+        if not _UV_PLAN and not os.environ.get("CUDA_VERSION"):
             raise RuntimeError("CUDA image version is unavailable")
-    runtime.plugin_lifecycle_verified = (
-        plugin_verified_lifecycle(
+    if _UV_PLAN and strict_cuda:
+        from yoao_plugin_sdk.inference.runtime.uv_qualification import qualify_uv_gpu
+
+        runtime.uv_gpu = await qualify_uv_gpu(
+            library_name="libcudart.so.13", gpu_facts=runtime.plugin_gpu_facts
+        )
+        plugin_options["boot_id"] = runtime.uv_gpu.report["boot_id"]
+        runtime.plugin_lifecycle_verified = True
+    elif plugin_options:
+        runtime.plugin_lifecycle_verified = plugin_verified_lifecycle(
             pool_topology={"models": {"cap": MODEL_POOL_CAP}},
             runtime_versions=_plugin_runtime_versions(runtime.plugin_cuda_runtime),
             gpu_facts=runtime.plugin_gpu_facts or {},
             expected_weights=_plugin_qualification_weights(),
             session_counts={},
         )
-        if plugin_options else False
-    )
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
-    weights_dir = CHECKPOINTS_DIR / "weights"
-    weights_dir.mkdir(parents=True, exist_ok=True)
-    _configure_ultralytics_weights_dir(weights_dir)
+    if not _UV_PLAN:
+        weights_dir = CHECKPOINTS_DIR / "weights"
+        weights_dir.mkdir(parents=True, exist_ok=True)
+        _configure_ultralytics_weights_dir(weights_dir)
     init_perfhud_collectors()
     runtime.model_pool = ModelPool(
         cap=MODEL_POOL_CAP,
         build_model=_build_model,
+        prepare=_prepare_uv_build if _UV_PLAN else None,
         free_gpu_memory=_strict_free_gpu_memory,
         build_timeout=BUILD_TIMEOUT,
     )
@@ -647,7 +734,7 @@ async def health(response: Response) -> dict[str, Any]:
         "provisioning": {
             "device": configured_device,
             "strict_offline": STRICT_OFFLINE,
-            "checkpoints_dir": str(CHECKPOINTS_DIR),
+            "checkpoints_dir": str(_BUILTIN_DIR),
         },
         "compute": {
             "configured_device": configured_device,
@@ -670,7 +757,7 @@ async def health(response: Response) -> dict[str, Any]:
 
 
 def _build_size_variants_for(task: str, series: str) -> list[dict[str, Any]]:
-    sizes = MODEL_MATRIX.get(task, {}).get(series, ())
+    sizes = _MODEL_MATRIX.get(task, {}).get(series, ())
     out: list[dict[str, Any]] = []
     for sz in sizes:
         meta = SIZE_META.get(sz, {})
@@ -679,7 +766,7 @@ def _build_size_variants_for(task: str, series: str) -> list[dict[str, Any]]:
             item["vram_gb"] = meta["vram_gb"]
         if "tier" in meta:
             item["tier"] = meta["tier"]
-        if sz == RECOMMENDED_SIZE and series == RECOMMENDED_SERIES:
+        if sz == _DEFAULT_SIZE and series == RECOMMENDED_SERIES:
             item["recommended"] = True
         out.append(item)
     return out
@@ -687,7 +774,7 @@ def _build_size_variants_for(task: str, series: str) -> list[dict[str, Any]]:
 
 def _build_series_variants_for(task: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    series_options = list(MODEL_MATRIX.get(task, {}).keys())
+    series_options = list(_MODEL_MATRIX.get(task, {}).keys())
     for series in series_options:
         item: dict[str, Any] = {
             "value": series,
@@ -715,7 +802,7 @@ def _supported_variants_for(task: str) -> list[dict[str, Any]]:
     }
     # 该 task 下所有 series 出现过的 size 并集 (顺序按 SIZE_META).
     used_sizes: set[str] = set()
-    for series, sizes in MODEL_MATRIX.get(task, {}).items():
+    for series, sizes in _MODEL_MATRIX.get(task, {}).items():
         used_sizes.update(sizes)
     size_variants: list[dict[str, Any]] = []
     for sz in ("n", "t", "s", "m", "b", "c", "l", "e", "x"):
@@ -727,7 +814,7 @@ def _supported_variants_for(task: str) -> list[dict[str, Any]]:
             item["vram_gb"] = meta["vram_gb"]
         if "tier" in meta:
             item["tier"] = meta["tier"]
-        if sz == RECOMMENDED_SIZE:
+        if sz == _DEFAULT_SIZE:
             item["recommended"] = True
         size_variants.append(item)
     size_axis = {"key": "size", "title": "尺寸 / 精度档", "variants": size_variants}
@@ -865,7 +952,7 @@ def _variant_combinations_for(task: str) -> list[list[str]]:
     列出合法组合; 前端目录展示时严格按列表展开. 若字段缺省, 前端默认按 axes 笛卡尔积.
     """
     out: list[list[str]] = []
-    matrix = MODEL_MATRIX.get(task, {})
+    matrix = _MODEL_MATRIX.get(task, {})
     for series, sizes in matrix.items():
         for size in sizes:
             out.append([series, size])
@@ -876,12 +963,11 @@ def _default_variants_for(task: str) -> dict[str, str]:
     """协议 v2.1 字段 `default_variants`: backend 自报该 task 的默认 variant 组合,
     供前端在用户未选择时作为初值 (优先级低于项目级 default_variants, 高于 backend env).
 
-    优先用 RECOMMENDED_SERIES + RECOMMENDED_SIZE (yolo11/s); 若该组合在 task 内无
-    预训练权重 (理论不会发生, yolo11/s 4 task 全覆盖), 回退到该 task 第一个合法组合.
+    优先用当前发行包的推荐组合，否则回退到该 task 第一个合法组合。
     """
-    matrix = MODEL_MATRIX.get(task, {})
-    if RECOMMENDED_SERIES in matrix and RECOMMENDED_SIZE in matrix[RECOMMENDED_SERIES]:
-        return {"series": RECOMMENDED_SERIES, "size": RECOMMENDED_SIZE}
+    matrix = _MODEL_MATRIX.get(task, {})
+    if RECOMMENDED_SERIES in matrix and _DEFAULT_SIZE in matrix[RECOMMENDED_SERIES]:
+        return {"series": RECOMMENDED_SERIES, "size": _DEFAULT_SIZE}
     for series, sizes in matrix.items():
         if sizes:
             return {"series": series, "size": sizes[0]}
@@ -1096,7 +1182,9 @@ def _build_tracker_model_entry() -> dict[str, Any]:
 def model_metadata():
     from importlib.metadata import version
 
-    return _model_metadata.snapshot(loader_version=version("ultralytics"))
+    return _model_metadata.snapshot(
+        loader_version=version("ultralytics"), detectors=_MODEL_MATRIX["detect"]
+    )
 
 
 @app.get("/setup")
@@ -1117,8 +1205,10 @@ def setup() -> dict[str, Any]:
         # 闭集四 task 纯批量(none) + 开集文本检测/分割(text) + 视觉提示(exemplar).
         # 顶层为各 model 并集 hint; 平台按 models[].supported_prompts 逐 model 路由
         # (text → 批量文本面板; exemplar → 工作台交互工具)。
-        "supported_prompts": ["none", "text", "exemplar"],
-        "supported_geometric_outputs": ["bbox", "polygon", "keypoint", "rotated_bbox"],
+        "supported_prompts": ["none"] if _UV_PLAN else ["none", "text", "exemplar"],
+        "supported_geometric_outputs": (
+            ["bbox", "polygon"] if _UV_PLAN else ["bbox", "polygon", "keypoint", "rotated_bbox"]
+        ),
         "supported_variants": [],  # 顶层留空, 由 models[].supported_variants 各自声明.
         "infra": "pytorch",
         "warmup_endpoint": True,  # 声明本 backend 支持 POST /warmup (协议 §4.4)
@@ -1137,6 +1227,10 @@ def setup() -> dict[str, Any]:
                 "segment",
                 ["polygon"],
             ),
+        ],
+    }
+    if not _UV_PLAN:
+        payload["models"].extend([
             _build_model_entry(
                 "pose",
                 "YOLO 人体关键点",
@@ -1183,8 +1277,7 @@ def setup() -> dict[str, Any]:
             _build_exemplar_model_entry(),
             # 检测式视频追踪 (video 源, 复用 detection 权重 + ultralytics tracker).
             _build_tracker_model_entry(),
-        ],
-    }
+        ])
     runtime = _runtime()
     # Use the latched runtime device when known, without probing or allocating CUDA
     # during discovery. Before the first probe, advertise the configured device.
@@ -1207,10 +1300,14 @@ def setup() -> dict[str, Any]:
             payload["runtime_info"].update(
                 driver_version=runtime.plugin_gpu_facts["driver_version"],
                 total_memory_mb=runtime.plugin_gpu_facts["total_memory_mb"],
-                cuda_build=runtime.plugin_cuda_runtime,
+                cuda_build=torch.version.cuda if _UV_PLAN else runtime.plugin_cuda_runtime,
             )
-    if runtime.plugin_lifecycle_verified or (
-        MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options())
+    if runtime.uv_gpu is not None:
+        payload["uv_gpu_qualification"] = runtime.uv_gpu.report
+        payload["uv_model_cycles"] = runtime.uv_gpu.model_cycles
+    if (
+        runtime.plugin_lifecycle_verified
+        or (MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options()))
     ):
         payload["managed_lifecycle"] = ManagedLifecycleCapabilities().model_dump(
             mode="json"
@@ -1375,6 +1472,8 @@ async def _run_predict(
     predictor = runtime.predictor
     model_pool = runtime.model_pool
     ctx: Context = req.context
+    if _UV_PLAN and not ctx.frozen_model_ref and ctx.model_id not in (None, ctx.task):
+        raise VariantNotSupportedError("model_id", ctx.model_id, (ctx.task,))
     plan = await _resolve_request_plan(ctx, evaluation_profile=evaluation_profile)
     key = plan.pool_key
     if resolved_key_out is not None:
@@ -1656,19 +1755,19 @@ def _is_supported_combo(ctx: Context) -> bool:
         return ctx.task in {"detect", "segment"}
     series = ctx.variants.series
     size = ctx.variants.size
-    if ctx.type == "text" or is_openvocab_series(series):
+    if not _UV_PLAN and (ctx.type == "text" or is_openvocab_series(series)):
         return is_openvocab_supported(series, size)
-    return size in MODEL_MATRIX.get(ctx.task, {}).get(series, ())
+    return size in _MODEL_MATRIX.get(ctx.task, {}).get(series, ())
 
 
 def _unsupported_combo_error(
     task: str, series: str, size: str
 ) -> VariantNotSupportedError:
-    if is_openvocab_series(series) or task == "text":
+    if not _UV_PLAN and (is_openvocab_series(series) or task == "text"):
         from model_registry import openvocab_sizes  # noqa: PLC0415
 
         return VariantNotSupportedError("size", size, openvocab_sizes(series))
-    task_matrix = MODEL_MATRIX.get(task, {})
+    task_matrix = _MODEL_MATRIX.get(task, {})
     if series not in task_matrix:
         return VariantNotSupportedError("series", series, tuple(task_matrix))
     return VariantNotSupportedError("size", size, tuple(task_matrix.get(series, ())))
@@ -1853,7 +1952,7 @@ async def _run_warmup(
     assert runtime.model_pool is not None
     model_pool = runtime.model_pool
     series, size = req.variants.series, req.variants.size
-    if is_openvocab_series(series):
+    if not _UV_PLAN and is_openvocab_series(series):
         if not is_openvocab_supported(series, size):
             raise _unsupported_combo_error(req.task, series, size)
         pool_task = (
@@ -1862,7 +1961,7 @@ async def _run_warmup(
             else POOL_TASK_OPENVOCAB
         )
     else:
-        if size not in MODEL_MATRIX.get(req.task, {}).get(series, ()):
+        if size not in _MODEL_MATRIX.get(req.task, {}).get(series, ()):
             raise _unsupported_combo_error(req.task, series, size)
         pool_task = req.task
     try:
