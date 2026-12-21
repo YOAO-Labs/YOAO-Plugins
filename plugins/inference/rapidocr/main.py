@@ -369,12 +369,15 @@ async def lifespan(app: FastAPI):
         return artifact
 
     def build_engine(resolved: catalog.ResolvedEngine):
-        if runtime.uv_gpu is not None:
-            key = "|".join(
-                Path(p).name for p in (resolved.det_path, resolved.cls_path, resolved.rec_path)
-            )
-            runtime.uv_gpu.verify_model(key, lambda: build_cuda(resolved))
-        return runtime.engine_factory.build(resolved)
+        if runtime.on_demand_assets is None:
+            return runtime.engine_factory.build(resolved)
+        with runtime.on_demand_assets.snapshot(resolved) as verified:
+            if runtime.uv_gpu is not None:
+                key = "|".join(
+                    Path(p).name for p in (resolved.det_path, resolved.cls_path, resolved.rec_path)
+                )
+                runtime.uv_gpu.verify_model(key, lambda: build_cuda(verified))
+            return runtime.engine_factory.build(verified)
 
     runtime.engine_pool = EnginePool(
         POOL_CAP,

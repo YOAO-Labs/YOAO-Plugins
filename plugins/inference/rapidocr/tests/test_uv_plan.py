@@ -6,6 +6,7 @@ import hashlib
 import importlib
 import json
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -24,6 +25,7 @@ import pretrained_manifest
 REGISTRY = "12345678-1234-4234-8234-123456789abc"
 TOKEN = "rapidocr-test-credential-" + "x" * 48
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+ENGLISH = {"model_id": "ocr-rec", "model_variants": {"version": "v5", "size": "mobile", "lang": "en"}}
 
 
 @pytest.fixture
@@ -95,8 +97,8 @@ def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service
         assert not (tmp_path / "models").exists()
 
 
-def test_prepared_variant_is_verified_before_warmup_and_prediction(uv_service, tmp_path, monkeypatch):
-    root = tmp_path / "models"
+@pytest.fixture
+def pinned_models(tmp_path, monkeypatch):
     payloads = {
         "PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx": b"local detector",
         "PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx": b"local classifier",
@@ -108,6 +110,18 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(uv_service, t
             data = payloads[asset["path"]]
             asset.update(size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
     monkeypatch.setattr(pretrained_manifest, "descriptor", lambda: published)
+    return {tmp_path / "models" / path: data for path, data in payloads.items()}
+
+
+def install_models(models):
+    for target, data in models.items():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
+def test_prepared_variant_is_verified_before_warmup_and_prediction(
+    uv_service, tmp_path, monkeypatch, pinned_models
+):
     builds = []
 
     def construct(*, params):
@@ -118,25 +132,22 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(uv_service, t
         return SimpleNamespace(text_det=component, text_cls=component, text_rec=component)
 
     monkeypatch.setattr(predictor, "RapidOCR", construct)
-    context = {"model_id": "ocr-rec", "model_variants": {"version": "v5", "size": "mobile", "lang": "en"}}
+    context = ENGLISH
     request = {"tasks": [{"id": "t1", "file_path": "crop.png"}], "context": context}
     with TestClient(uv_service.app, headers=AUTH) as client:
         boot = client.get("/health").json()["residency"]["boot_id"]
         assert client.post("/predict", json=request).status_code == 422
-        for path, data in payloads.items():
-            target = root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        rec = root / "PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx"
+        install_models(pinned_models)
+        rec = tmp_path / "models/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx"
         rec.write_bytes(b"wrong recognizer")
         assert client.post("/warmup", json=context).status_code == 422
         assert not builds
         rec.write_bytes(b"local recognizer")
         assert client.post("/warmup", json=context).status_code == 200
         assert len(builds) == 1
-        assert [builds[0][f"{part}.model_path"] for part in ("Det", "Cls", "Rec")] == [
-            str(root / path) for path in payloads
-        ]
+        paths = [Path(builds[0][f"{part}.model_path"]) for part in ("Det", "Cls", "Rec")]
+        assert [path.name for path in paths] == [path.name for path in pinned_models]
+        assert not any(path.exists() for path in paths)
         assert builds[0]["EngineConfig.onnxruntime.use_cuda"] is False
         assert client.get("/health").json()["residency"]["boot_id"] == boot
         # Never substitute the installed English selection for the advertised default.
@@ -156,6 +167,73 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(uv_service, t
         assert restarted.get("/health").json()["residency"]["boot_id"] != boot
         assert restarted.post("/warmup", json=context).json()["cache_hit"] is False
         assert len(builds) == 2
+
+
+@pytest.mark.parametrize("fail_build", [False, True])
+def test_uv_construction_reads_verified_bytes_after_source_replacement(
+    uv_service, tmp_path, monkeypatch, pinned_models, fail_build
+):
+    install_models(pinned_models)
+    det, cls, rec = pinned_models
+    paths = []
+    loaded = []
+
+    def construct(*, params):
+        if not loaded:
+            replacement = tmp_path / "replacement.onnx"
+            replacement.write_bytes(b"other detector")
+            replacement.replace(det)
+            cls.write_bytes(b"other classifier")
+            rec.write_bytes(b"other recognizer")
+        files = [Path(params[f"{part}.model_path"]) for part in ("Det", "Cls", "Rec")]
+        paths.extend(files)
+        loaded.append([path.read_bytes() for path in files])
+        if fail_build:
+            raise RuntimeError("engine initialization failed")
+        session = SimpleNamespace(
+            get_providers=lambda: ["CUDAExecutionProvider"],
+            get_provider_options=lambda: {"CUDAExecutionProvider": {"device_id": "0"}},
+            disable_fallback=lambda: None,
+        )
+        component = SimpleNamespace(session=SimpleNamespace(session=session))
+        return SimpleNamespace(text_det=component, text_cls=component, text_rec=component)
+
+    def verify_model(key, build):
+        assert key == "|".join(path.name for path in pinned_models)
+        build()
+
+    monkeypatch.setattr(predictor, "RapidOCR", construct)
+    with TestClient(uv_service.app, headers=AUTH) as client:
+        uv_service.app.state.runtime.uv_gpu = SimpleNamespace(verify_model=verify_model)
+        response = client.post("/warmup", json=ENGLISH)
+        assert response.status_code == (503 if fail_build else 200), response.text
+        assert loaded == [list(pinned_models.values())] * (1 if fail_build else 2)
+        assert not any(path.exists() for path in paths)
+
+
+def test_uv_cold_build_rejects_source_changed_after_resolution(
+    uv_service, tmp_path, monkeypatch, pinned_models
+):
+    install_models(pinned_models)
+    snapshots = tmp_path / "snapshots"
+    snapshots.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(snapshots))
+    builds = []
+    with TestClient(uv_service.app, headers=AUTH) as client:
+        assets = uv_service.app.state.runtime.on_demand_assets
+        resolve = assets.resolve
+
+        def replace_after_resolution(*args):
+            resolved = resolve(*args)
+            Path(resolved.rec_path).write_bytes(b"other recognizer")
+            return resolved
+
+        monkeypatch.setattr(assets, "resolve", replace_after_resolution)
+        monkeypatch.setattr(predictor, "RapidOCR", lambda **kw: builds.append(kw))
+        response = client.post("/warmup", json=ENGLISH)
+        assert not builds
+        assert response.status_code == 422, response.text
+        assert not list(snapshots.iterdir())
 
 
 @pytest.mark.parametrize("digest", ["", "bad", "g" * 64])
