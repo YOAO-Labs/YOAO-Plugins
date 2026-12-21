@@ -2,13 +2,14 @@
 import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import textwrap
 import pytest
 
 
-def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
+def _plugin_env(tmp_path):
     token_file = tmp_path / "token"
     token_file.write_text("plugin-credential-" + "x" * 48)
     registry = "12345678-1234-4234-8234-123456789abc"
@@ -27,6 +28,11 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
     for name in (
         "YOAO_PLUGIN_GPU_RESOURCE_ID",
         "YOAO_PLUGIN_GPU_UUID",
+        "YOAO_PLUGIN_EXECUTION_MODE",
+        "YOAO_PLUGIN_ASSET_MANIFEST_SHA256",
+        "YOAO_PLUGIN_OCI_ARTIFACT",
+        "YOAO_PLUGIN_IMAGE_ID",
+        "YOAO_PLUGIN_MANAGED_MODEL_COMPATIBILITY",
         "YOAO_PLUGIN_QUALIFICATION_FILE",
         "YOAO_PLUGIN_QUALIFICATION_SHA256",
         "AAP_PLUGIN_TOKEN_FILE",
@@ -54,6 +60,11 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
         "YOLO_MANAGED_MODELS_TOKEN",
     ):
         env.pop(name, None)
+    return env
+
+
+def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
+    env = _plugin_env(tmp_path)
     script = textwrap.dedent('''
         from pathlib import Path
         from fastapi.testclient import TestClient
@@ -116,6 +127,139 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
             assert "asset manifest" in str(exc)
     ''')
     subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=90)
+
+
+def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_path):
+    env = _plugin_env(tmp_path)
+    env.update(
+        YOAO_PLUGIN_EXECUTION_MODE="uv_venv",
+        YOAO_PLUGIN_ASSET_MANIFEST_SHA256="a" * 64,
+        YOAO_PLUGIN_MANAGED_MODEL_COMPATIBILITY=json.dumps(
+            [{"framework": "ultralytics", "format": None, "runtime_device": "cpu"}]
+        ),
+        YOLO_STRICT_OFFLINE="0",
+        YOLO_MODEL_POOL_CAP="5",
+        OMP_NUM_THREADS="1",
+    )
+    script = textwrap.dedent('''
+        import hashlib
+        import json
+        import os
+        from pathlib import Path
+        import shutil
+        import sys
+        from fastapi.testclient import TestClient
+        from PIL import Image
+
+        root = Path(os.environ["YOAO_PLUGIN_DATA_DIR"])
+        models = root / "models"
+        token = Path(os.environ["YOAO_PLUGIN_TOKEN_FILE"]).read_text()
+        auth = {"Authorization": "Bearer " + token}
+        # Give the test its own installed catalog, never change a released digest.
+        package = shutil.copytree("yolo_plugin", root.parent / "yolo_plugin")
+        sys.path.insert(0, str(root.parent))
+
+        def offline(event, args):
+            if event == "socket.connect":
+                raise AssertionError("network access during offline inference")
+
+        sys.addaudithook(offline)
+        import main
+        with TestClient(main.app, headers=auth) as client:
+            health = client.get("/health").json()
+            setup = client.get("/setup").json()
+            assert health["ready"] and not health["loaded"]
+            assert health["compute"]["cpu_fallback_supported"] is False
+            assert health["pool_topology"] == setup["pool_topology"] == {"models": {"cap": 2}}
+            assert setup["managed_model_compatibility"] == json.loads(
+                os.environ["YOAO_PLUGIN_MANAGED_MODEL_COMPATIBILITY"]
+            )
+            assert setup["runtime_info"]["device"] == "cpu"
+            assert [entry["id"] for entry in setup["models"]] == ["detect", "segment"]
+            for entry in setup["models"]:
+                assert entry["resource_profile"]["device"] == "cpu"
+                assert entry["variant_combinations"] == [["yolov8", "n"], ["yolo11", "n"]]
+                assert entry["default_variants"] == {"series": "yolo11", "size": "n"}
+            assert not models.exists()
+
+            def warmup(task, series, size="n"):
+                return client.post("/warmup", json={
+                    "task": task, "variants": {"series": series, "size": size},
+                })
+
+            assert warmup("detect", "yolo11", "s").status_code == 422
+            assert warmup("detect", "yolo-world", "s").status_code == 422
+            assert warmup("pose", "yolo11").status_code == 422
+
+            # Generate local, untrained checkpoints, without acquiring any official weights.
+            import torch
+            from ultralytics import YOLO
+            from class_names import COCO80
+            torch.set_num_threads(1)
+            torch.manual_seed(1)
+            catalog = package / "pretrained-assets.json"
+            payload = json.loads(catalog.read_bytes())
+            image = root / "sample.png"
+            Image.new("RGB", (64, 64)).save(image)
+            selections = []
+            for item in payload["assets"]:
+                series, task = item["model_family"], item["task"]
+                if series not in ("yolov8", "yolo11") or item["model_size"] != "n":
+                    continue
+                source = root / item["filename"]
+                model = YOLO(str(source.with_suffix(".yaml").name))
+                model.model.names = dict(enumerate(COCO80))
+                model.save(str(source))
+                item["size_bytes"] = source.stat().st_size
+                item["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+                selections.append((task, series, source, item["sha256"]))
+            catalog.write_text(json.dumps(payload))
+
+            for task, series, source, expected_sha in selections:
+                target = models / source.name
+                (root / "checkpoints" / source.name).write_bytes(b"legacy")
+                assert warmup(task, series).status_code == 503
+                models.mkdir(exist_ok=True)
+                target.symlink_to(source)
+                assert warmup(task, series).status_code == 503
+                target.unlink()
+                target.write_bytes(b"truncated")
+                assert warmup(task, series).status_code == 503
+                with target.open("wb") as handle:
+                    handle.truncate(source.stat().st_size)
+                assert warmup(task, series).status_code == 503
+                source.replace(target)
+                result = warmup(task, series)
+                assert result.status_code == 200, result.text
+                assert not result.json()["cache_hit"]
+                reply = client.post("/predict", json={
+                    "tasks": [{"id": 1, "file_path": str(image)}],
+                    "context": {
+                        "model_id": task, "task": task,
+                        "model_variants": {"series": series, "size": "n"},
+                    },
+                })
+                assert reply.status_code == 200, reply.text
+                assert reply.json()["results"][0]["cache_hit"]
+                if task == "detect":
+                    metadata = client.get("/models/metadata").json()["models"]
+                    assert {m["model_variants"]["series"] for m in metadata} == {"yolov8", "yolo11"}
+                    assert any(m["artifact_sha256"] == expected_sha for m in metadata)
+            assert len(selections) == 4
+        with TestClient(main.app, headers=auth) as restarted:
+            reboot = restarted.get("/health").json()
+            assert not reboot["loaded"]
+            assert reboot["residency"]["boot_id"] != health["residency"]["boot_id"]
+            result = restarted.post("/warmup", json={
+                "task": "segment", "variants": {"series": "yolo11", "size": "n"},
+            })
+            assert result.status_code == 200 and not result.json()["cache_hit"]
+    ''')
+    subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env, check=True, timeout=90,
+    )
 
 
 def test_qualification_weight_inventory_uses_actual_contained_bytes(tmp_path, monkeypatch):

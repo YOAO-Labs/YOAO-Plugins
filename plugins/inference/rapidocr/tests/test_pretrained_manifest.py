@@ -11,7 +11,7 @@ def test_descriptor_covers_supported_variants_and_license_boundaries():
     assert det['sha256'] == '090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f'
     assert det['license']['status'] == 'verified' and det['license']['identifier'] == 'Apache-2.0'
     cls = assets['PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx']
-    assert cls['license']['status'] == 'unverified' and cls['license']['identifier'] is None
+    assert all(item['license'] == det['license'] for item in assets.values())
     for model in ('ocr-det', 'ocr-rec', 'ocr-e2e'):
         entries = [item for item in (det, cls, assets['PP-OCRv6/rec/PP-OCRv6_rec_small.onnx']) if any(m['model_id'] == model and m['variants']['version'] == 'v6' and m['variants']['size'] == 'small' for m in item['models'])]
         assert len(entries) == 3

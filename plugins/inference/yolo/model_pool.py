@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from yoao_plugin_sdk.inference.runtime import (
@@ -13,6 +13,7 @@ from yoao_plugin_sdk.inference.runtime import (
     ManagedBuildTimeout,
     ManagedLruPool,
     ManagedPoolBusyError,
+    run_blocking_until_complete,
 )
 
 from observability import (
@@ -41,6 +42,13 @@ class ModelLease:
     model_load_ms: int | None
 
 
+@dataclass(frozen=True, slots=True)
+class _BuildRequest:
+    key: ModelKey
+    # Only the caller that starts a cold build supplies its verified input.
+    load: Callable[[], "YOLO"] | None = field(default=None, compare=False, repr=False)
+
+
 class ModelPool:
     """LRU pool for YOLO models backed by SDK ``ManagedLruPool``."""
 
@@ -51,11 +59,13 @@ class ModelPool:
         free_gpu_memory: Callable[[], None],
         *,
         build_timeout: float = 30.0,
+        prepare: Callable[[str, str, str], Callable[[], "YOLO"]] | None = None,
     ) -> None:
         self._build_model = build_model
+        self._prepare = prepare
         self._class_names: dict[ModelKey, list[dict[str, Any]]] = {}
         self._pending_class_names: dict[ModelKey, list[dict[str, Any]]] = {}
-        self._pool: ManagedLruPool[ModelKey, Any] = ManagedLruPool(
+        self._pool: ManagedLruPool[_BuildRequest, Any] = ManagedLruPool(
             cap=cap,
             build_resource=self._build_resource,
             strict_cleanup=free_gpu_memory,
@@ -85,7 +95,20 @@ class ModelPool:
         return len(self._pool)
 
     def has(self, key: ModelKey) -> bool:
-        return self._pool.has(key)
+        return self._pool.is_loaded(_BuildRequest(key))
+
+    async def _request(self, key: ModelKey) -> _BuildRequest:
+        request = _BuildRequest(key)
+        if (
+            self._prepare is None
+            or self._pool.is_loaded(request)
+            or self._pool.builder_for_now(request) is not None
+        ):
+            return request
+        # The SDK quarantines a pool after a failed native build. An absent weight
+        # is not a build failure and must not evict a resident model or taint the pool.
+        load = await run_blocking_until_complete(self._prepare, *key)
+        return _BuildRequest(key, load)
 
     def class_names(
         self, task: str, series: str | None = None, size: str | None = None
@@ -104,13 +127,13 @@ class ModelPool:
         )
 
     @staticmethod
-    def _key_str(key: ModelKey) -> str:
-        task, series, size = key
+    def _key_str(request: _BuildRequest) -> str:
+        task, series, size = request.key
         return f"{series}/{size}/{task}"
 
-    def _build_resource(self, key: ModelKey) -> BuildArtifact[Any]:
-        task, series, size = key
-        model = self._build_model(task, series, size)
+    def _build_resource(self, request: _BuildRequest) -> BuildArtifact[Any]:
+        key = request.key
+        model = request.load() if request.load else self._build_model(*key)
         if key not in self._class_names:
             names = getattr(model, "names", None)
             if isinstance(names, dict) and names:
@@ -123,8 +146,9 @@ class ModelPool:
         return BuildArtifact(resource=model)
 
     def _on_load(
-        self, key: ModelKey, _load_ms: int, _evicted_key: str | None
+        self, request: _BuildRequest, _load_ms: int, _evicted_key: str | None
     ) -> None:
+        key = request.key
         pending = self._pending_class_names.pop(key, None)
         if pending is not None and key not in self._class_names:
             self._class_names[key] = pending
@@ -151,7 +175,7 @@ class ModelPool:
         """Borrow one model and serialize mutable ultralytics use per entry."""
 
         key = (task, series, size)
-        async with self._pool.borrow(key) as lease:
+        async with self._pool.borrow(await self._request(key)) as lease:
             yield ModelLease(
                 key=key,
                 model=lease.resource,
@@ -167,7 +191,7 @@ class ModelPool:
     ) -> tuple[bool, int | None, str | None]:
         """Ensure one model is resident without borrowing it for inference."""
 
-        return await self._pool.warmup((task, series, size))
+        return await self._pool.warmup(await self._request((task, series, size)))
 
     async def builder_for(
         self,
@@ -177,7 +201,7 @@ class ModelPool:
     ) -> asyncio.Task[Any] | None:
         """Return the active builder task for ``key`` if one exists."""
 
-        return await self._pool.builder_for((task, series, size))
+        return await self._pool.builder_for(_BuildRequest((task, series, size)))
 
     def builder_for_now(
         self,
@@ -187,7 +211,7 @@ class ModelPool:
     ) -> asyncio.Task[Any] | None:
         """Return the active builder task without awaiting the pool lock."""
 
-        return self._pool.builder_for_now((task, series, size))
+        return self._pool.builder_for_now(_BuildRequest((task, series, size)))
 
     async def unload_all(
         self,

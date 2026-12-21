@@ -22,4 +22,4 @@
 
 第一方插件源码采用 [MIT](LICENSE) 许可证。上游 RapidOCR 及第三方依赖遵循各自许可。
 
-依据 [RapidOCR 模型许可声明](https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/)，`PP-OCRv6_det_small.onnx` 与 `PP-OCRv6_rec_small.onnx` 适用 Apache-2.0（须保留 PaddleOCR 归属与声明）。其余 11 个 ONNX 权重文件不在该声明覆盖范围内，使用或再分发前须逐项独立核验授权。
+[RapidOCR 模型许可声明](https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/)覆盖 `default_models.yaml` 中登记的模型。发布时按来源和 SHA-256 核对 13 个 ONNX 文件。使用时须遵守 Apache-2.0，并保留 PaddleOCR 归属与声明。离线包仍只允许附带 `PP-OCRv6_det_small.onnx` 和 `PP-OCRv6_rec_small.onnx`。

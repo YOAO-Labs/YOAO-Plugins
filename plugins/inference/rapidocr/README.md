@@ -22,4 +22,4 @@ English | [简体中文](README.zh-CN.md) | [Installation Guide](INSTALL.md)
 
 First-party plugin code is licensed under [MIT](LICENSE). Upstream RapidOCR and third-party dependencies follow their own licenses.
 
-According to [RapidOCR's model license notice](https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/), `PP-OCRv6_det_small.onnx` and `PP-OCRv6_rec_small.onnx` are covered under Apache-2.0 (preserving PaddleOCR attribution and notices). The remaining 11 ONNX model files are outside that notice and require independent license verification before use or redistribution.
+[RapidOCR's model license notice](https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/) covers the models listed in `default_models.yaml`. The release build matches all 13 ONNX files by source and SHA-256. Follow Apache-2.0 and preserve PaddleOCR attribution and notices. The offline bundle policy still permits only `PP-OCRv6_det_small.onnx` and `PP-OCRv6_rec_small.onnx`.

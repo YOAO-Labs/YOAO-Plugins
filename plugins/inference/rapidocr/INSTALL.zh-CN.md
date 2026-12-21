@@ -6,6 +6,8 @@
 
 ## 模型权重与资产
 
+使用带按需权重清单的官方 uv 包时，先安装服务，再从实例详情选择规格并确认许可。目标机会从 ModelScope 获取所选引擎需要的检测、方向分类和识别文件，并校验摘要。已下载的组合无须重启即可使用。以下 `assets.json` 步骤适用于容器。
+
 插件共使用 RapidOCR `3.9.0` 对应的 13 个 ONNX 文件（5 个检测、2 个方向分类、6 个识别）。本仓库与构建镜像均不包含模型权重。
 
 - 插件模式（设置 `AAP_PLUGIN_TOKEN_FILE`）下，权重位于 `AAP_PLUGIN_DATA_DIR/models`，启动时依据 `python -m plugin_assets` 生成的 `data/assets.json` 校验摘要并拒绝未列入清单的文件。

@@ -6,9 +6,12 @@ import argparse
 import hashlib
 import json
 import os
+import stat
+import threading
 from pathlib import Path
 
 import catalog
+import pretrained_manifest
 from download_models import MANIFEST
 
 
@@ -25,6 +28,57 @@ def _digest(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+class OnDemandAssets:
+    """Resolve advertised variants independently of which files have arrived."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.models_dir = data_dir.resolve() / "models"
+        assets = pretrained_manifest.descriptor()["assets"]
+        self._pins = {
+            self.models_dir / asset["path"]: (asset["size_bytes"], asset["sha256"])
+            for asset in assets
+        }
+        self._axes = {
+            model["model_id"]: model["variants"].keys()
+            for asset in assets
+            for model in asset["models"]
+        }
+        self._verified: dict[Path, tuple[int, ...]] = {}
+        self._lock = threading.Lock()
+
+    def resolve(
+        self, model_id: str, variants: dict[str, str] | None
+    ) -> catalog.ResolvedEngine:
+        resolved = catalog.resolve(model_id, variants, models_dir=self.models_dir)
+        if variants and not variants.keys() <= self._axes[model_id]:
+            raise ValueError(f"Unsupported RapidOCR variant axis for {model_id}")
+        for filename in (resolved.det_path, resolved.cls_path, resolved.rec_path):
+            path = Path(filename)
+            try:
+                with self._lock:
+                    self._verify(path)
+            except OSError as exc:
+                raise ValueError(f"RapidOCR model asset unavailable: {path.name}") from exc
+        return resolved
+
+    def _verify(self, path: Path) -> None:
+        size, digest = self._pins[path]
+        info = path.stat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_size != size
+            or path.resolve(strict=True) != path
+        ):
+            raise ValueError(f"Invalid RapidOCR model asset: {path.name}")
+        # Recheck a replacement even on a pool hit; never cache a missing or failed file.
+        identity = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
+        if self._verified.get(path) == identity:
+            return
+        if _digest(path) != digest or path.stat().st_ctime_ns != info.st_ctime_ns:
+            raise ValueError(f"RapidOCR model digest mismatch: {path.name}")
+        self._verified[path] = identity
 
 
 def verify_assets_inventory(

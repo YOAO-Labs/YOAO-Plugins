@@ -6,6 +6,8 @@
 
 ## 模型权重与资产
 
+使用带按需权重清单的官方 uv 包时，先安装服务，再从实例详情选择 YOLOv8n 或 YOLO11n 的检测或分割权重。核实 AGPL-3.0 或适用的商业授权后再确认下载。目标机从 Ultralytics 发布页获取所选文件并校验摘要，不会在推理时自动下载。该读取授权不允许平台再分发权重。以下 `model-assets` 步骤适用于容器。
+
 本仓库与构建镜像均不包含模型权重。`yolo_plugin/pretrained-assets.json` 描述了 30 个受控检测与分割基础模型（`yolov8`、`yolo11`、`yolo26` × `n/s/m/l/x`）以及 6 个推理与文本编码器资产（`yolo11s-pose.pt`、`yolo11s-obb.pt`、`yolov8s-worldv2.pt`、`yoloe-11s-seg.pt`、`ViT-B-32.pt`、`mobileclip_blt.ts`）。
 
 - 插件模式（设置 `AAP_PLUGIN_TOKEN_FILE`）下，可变权重与回执位于 `AAP_PLUGIN_DATA_DIR/checkpoints`，已校验受控资产位于 `AAP_PLUGIN_DATA_DIR/model-assets`。

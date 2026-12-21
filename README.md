@@ -6,6 +6,16 @@ Official plugin repository for YOAO (You Only Annotate Once), maintaining the pl
 
 The plugin development SDK and shared inference runtime live in [YOAO-Labs/Plugin-SDK](https://github.com/YOAO-Labs/Plugin-SDK). Each plugin directory provides `README.md` / `README.zh-CN.md` for the plugin overview and `INSTALL.md` / `INSTALL.zh-CN.md` for installation and configuration.
 
+## Publish inference packages for uv
+
+Run **Actions → Plugin Python acceptance** on `main` with **publish_uv** selected. The workflow builds RapidOCR and YOLO from the selected commit and verifies the catalog and archives. It publishes `uv-<commit SHA>` only after the plugin tests pass. It downloads the public assets without credentials and compares them with the build before opening a catalog pull request. Allow GitHub Actions to create pull requests in the repository settings. Review and merge the PR, then sync the official catalog in YOAO. A release alone does not update the marketplace.
+
+Pushes, PRs and manual runs without **publish_uv** only produce a preview. The `uv-packages` artifact contains `release/` (ZIPs and `SHA256SUMS`) and `catalog/` (the catalog changes and target dependency locks). The workflow installs RapidOCR CPU on Linux amd64 and checks dependency resolution for the other targets. It does not test GPU inference.
+
+Archives contain the plugin, first-party wheels and, for RapidOCR, a copy of the Apache-2.0 runtime with its bundled models removed. Target machines still need access to locked dependencies. YOLO CPU and CUDA share a PyTorch lock that includes CUDA dependencies. Install the service first. In the instance details, select the model variants you need and confirm the applicable licenses before downloading. A cache hit grants neither access nor redistribution rights.
+
+The uv workflow builds Plugin-SDK from a pinned commit without replacing the SDK in existing images. CUDA services verify the allocated GPU and measure memory release at startup. The first signed load of each model also measures two cold load and unload cycles. A failed check blocks inference instead of switching to CPU.
+
 ## Repository contents
 
 ### Inference plugins (`plugins/inference/`)
