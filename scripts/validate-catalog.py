@@ -7,7 +7,6 @@ import argparse
 import hashlib
 import json
 import sys
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -65,89 +64,66 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
             rel_path = f"plugins/{dir_kind}/{slug}"
             manifest_path = plugin_dir / "manifest.json"
             catalog_artifacts_path = plugin_dir / "catalog-artifacts.json"
-            uv_manifest_path = plugin_dir / "yoao-plugin.json"
-            pyproject_path = plugin_dir / "pyproject.toml"
+
+            if not manifest_path.is_file():
+                raise ValueError(f"{rel_path}: missing required manifest.json")
+
+            manifest = load_manifest_file(manifest_path)
+            if manifest.extension_point != extension_point:
+                raise ValueError(
+                    f"{rel_path}/manifest.json: extension_point {manifest.extension_point!r} != {extension_point!r}"
+                )
 
             entry: dict[str, Any] = {
                 "slug": slug,
                 "extension_point": extension_point,
                 "repo_path": rel_path,
+                "plugin_id": manifest.plugin_id,
+                "version": manifest.version,
+                "license": manifest.license,
+                "protocol_version": manifest.protocol_version,
+                "manifest_file": "manifest.json",
             }
+            if extension_point == "trainer" and manifest.entrypoint:
+                entry["entrypoint_digest"] = trainer_entrypoint_digest(manifest.entrypoint)
 
-            if manifest_path.is_file():
-                manifest = load_manifest_file(manifest_path)
-                if manifest.extension_point != extension_point:
-                    raise ValueError(
-                        f"{rel_path}/manifest.json: extension_point {manifest.extension_point!r} != {extension_point!r}"
+            ext = manifest.extension
+            lockfile = ext.get("lockfile")
+            lockfile_sha = ext.get("lockfile_sha256")
+            _verify_lockfile(plugin_dir, lockfile, lockfile_sha, f"{rel_path}/manifest.json")
+            if lockfile:
+                entry["lockfile"] = lockfile
+                entry["lockfile_sha256"] = lockfile_sha
+            if isinstance(ext.get("python_version"), str):
+                entry["python_version"] = ext["python_version"]
+
+            raw_targets = ext.get("target_artifacts")
+            if isinstance(raw_targets, list) and raw_targets:
+                parsed_targets = [
+                    CatalogTargetArtifactV1.model_validate(item) for item in raw_targets
+                ]
+                for idx, target in enumerate(parsed_targets):
+                    _verify_lockfile(
+                        plugin_dir,
+                        target.lockfile or lockfile,
+                        target.lockfile_sha256 or lockfile_sha,
+                        f"{rel_path}/manifest.json target_artifacts[{idx}]",
                     )
-                entry["plugin_id"] = manifest.plugin_id
-                entry["version"] = manifest.version
-                entry["license"] = manifest.license
-                entry["protocol_version"] = manifest.protocol_version
-                entry["manifest_file"] = "manifest.json"
-                if extension_point == "trainer" and manifest.entrypoint:
-                    entry["entrypoint_digest"] = trainer_entrypoint_digest(manifest.entrypoint)
+                entry["target_artifacts"] = [
+                    t.model_dump(mode="json", exclude_none=True) for t in parsed_targets
+                ]
 
-                ext = manifest.extension
-                lockfile = ext.get("lockfile")
-                lockfile_sha = ext.get("lockfile_sha256")
-                _verify_lockfile(plugin_dir, lockfile, lockfile_sha, f"{rel_path}/manifest.json")
-                if lockfile:
-                    entry["lockfile"] = lockfile
-                    entry["lockfile_sha256"] = lockfile_sha
-                if isinstance(ext.get("python_version"), str):
-                    entry["python_version"] = ext["python_version"]
-
-                raw_targets = ext.get("target_artifacts")
-                if isinstance(raw_targets, list) and raw_targets:
-                    parsed_targets = [
-                        CatalogTargetArtifactV1.model_validate(item) for item in raw_targets
-                    ]
-                    for idx, target in enumerate(parsed_targets):
-                        _verify_lockfile(
-                            plugin_dir,
-                            target.lockfile or lockfile,
-                            target.lockfile_sha256 or lockfile_sha,
-                            f"{rel_path}/manifest.json target_artifacts[{idx}]",
-                        )
-                    entry["target_artifacts"] = [
-                        t.model_dump(mode="json", exclude_none=True) for t in parsed_targets
-                    ]
-
-                raw_weights = ext.get("weights")
-                if isinstance(raw_weights, list) and raw_weights:
-                    parsed_weights = [
-                        CatalogWeightAssetV1.model_validate(item) for item in raw_weights
-                    ]
-                    entry["weights"] = [
-                        w.model_dump(mode="json", exclude_none=True) for w in parsed_weights
-                    ]
-            elif pyproject_path.is_file():
-                parsed_toml = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-                project = parsed_toml.get("project", {})
-                entry["plugin_id"] = slug
-                entry["version"] = str(project.get("version") or "0.1.0")
-                entry["license"] = (
-                    "AGPL-3.0-only"
-                    if (plugin_dir / "AGPL-3.0.txt").is_file()
-                    else (
-                        project["license"]
-                        if isinstance(project.get("license"), str)
-                        else "MIT"
-                    )
-                )
-                entry["protocol_version"] = "yoao-inference/v2"
-                if isinstance(project.get("requires-python"), str):
-                    entry["python_version"] = project["requires-python"]
-            else:
-                raise ValueError(f"{rel_path}: missing manifest.json and pyproject.toml")
+            raw_weights = ext.get("weights")
+            if isinstance(raw_weights, list) and raw_weights:
+                parsed_weights = [
+                    CatalogWeightAssetV1.model_validate(item) for item in raw_weights
+                ]
+                entry["weights"] = [
+                    w.model_dump(mode="json", exclude_none=True) for w in parsed_weights
+                ]
 
             if catalog_artifacts_path.is_file():
                 cat = load_catalog_artifacts_file(catalog_artifacts_path)
-                if cat.plugin_id != entry["plugin_id"]:
-                    raise ValueError(
-                        f"{rel_path}/catalog-artifacts.json: plugin_id {cat.plugin_id!r} != {entry['plugin_id']!r}"
-                    )
                 _verify_lockfile(
                     plugin_dir,
                     cat.lockfile,
@@ -175,23 +151,6 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
                 entry["weights"] = [
                     w.model_dump(mode="json", exclude_none=True) for w in cat.weights
                 ]
-
-            if uv_manifest_path.is_file():
-                uv_raw = json.loads(uv_manifest_path.read_text(encoding="utf-8"))
-                uv_lock_sha = uv_raw.get("lockfile_sha256")
-                uv_lock_name = "uv.lock" if (plugin_dir / "uv.lock").is_file() else "requirements.lock"
-                _verify_lockfile(plugin_dir, uv_lock_name, uv_lock_sha, f"{rel_path}/yoao-plugin.json")
-                for idx, item in enumerate(uv_raw.get("target_artifacts") or ()):
-                    parsed_t = CatalogTargetArtifactV1.model_validate(item)
-                    _verify_lockfile(
-                        plugin_dir,
-                        parsed_t.lockfile or uv_lock_name,
-                        parsed_t.lockfile_sha256 or uv_lock_sha,
-                        f"{rel_path}/yoao-plugin.json target_artifacts[{idx}]",
-                    )
-                for item in uv_raw.get("weights") or ():
-                    CatalogWeightAssetV1.model_validate(item)
-                entry["uv_manifest_file"] = "yoao-plugin.json"
 
             entries.append(entry)
 

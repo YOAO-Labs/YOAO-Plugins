@@ -10,7 +10,7 @@
       "version": "0.10.1",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "python_version": ">=3.10,<3.11"
+      "manifest_file": "manifest.json"
     },
     {
       "slug": "libreyolo",
@@ -20,7 +20,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "python_version": ">=3.11"
+      "manifest_file": "manifest.json"
     },
     {
       "slug": "onnxtools",
@@ -30,7 +30,7 @@
       "version": "0.3.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "python_version": ">=3.10"
+      "manifest_file": "manifest.json"
     },
     {
       "slug": "rapidocr",
@@ -38,10 +38,11 @@
       "repo_path": "plugins/inference/rapidocr",
       "plugin_id": "rapidocr",
       "version": "0.1.0",
-      "license": "MIT",
+      "license": "Apache-2.0",
       "protocol_version": "yoao-inference/v2",
-      "python_version": ">=3.10",
+      "manifest_file": "manifest.json",
       "catalog_artifacts_file": "catalog-artifacts.json",
+      "python_version": ">=3.10",
       "lockfile": "uv.lock",
       "lockfile_sha256": "44613bde9970e2f90278cc0bedc71a00136a5431eb0900001aadfd1ab6513561",
       "entrypoint": [
@@ -309,8 +310,7 @@
           "license_terms": "https://rapidai.github.io/RapidOCRDocs/main/en/model_licenses/",
           "source_url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_medium.onnx"
         }
-      ],
-      "uv_manifest_file": "yoao-plugin.json"
+      ]
     },
     {
       "slug": "sam3",
@@ -320,7 +320,7 @@
       "version": "0.10.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "python_version": ">=3.12,<3.13"
+      "manifest_file": "manifest.json"
     },
     {
       "slug": "yolo",
@@ -330,8 +330,9 @@
       "version": "0.1.0",
       "license": "AGPL-3.0-only",
       "protocol_version": "yoao-inference/v2",
-      "python_version": ">=3.11,<3.14",
+      "manifest_file": "manifest.json",
       "catalog_artifacts_file": "catalog-artifacts.json",
+      "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
       "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",
       "entrypoint": [
@@ -467,8 +468,7 @@
           "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n-seg.pt",
           "acquisition_instructions": "按 Ultralytics AGPL-3.0 或商业授权条款获取 yolo11n-seg.pt 并放入 data/models/yolo11n-seg.pt，启动前将核验 SHA-256。"
         }
-      ],
-      "uv_manifest_file": "yoao-plugin.json"
+      ]
     },
     {
       "slug": "libreyolo",

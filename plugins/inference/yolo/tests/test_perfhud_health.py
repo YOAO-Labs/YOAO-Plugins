@@ -49,7 +49,6 @@ def test_health_separates_legacy_uuid_reads_from_selectors(
 
 def test_mig_selector_reads_slice_memory_without_certifying_a_failed_uuid_read(monkeypatch):
     monkeypatch.delenv("YOAO_PLUGIN_GPU_UUID", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_GPU_UUID", raising=False)
     monkeypatch.setenv("GPU_PHYSICAL_DEVICE_TOKEN", "MIG-selected")
     monkeypatch.setattr(main.torch.cuda, "is_available", lambda: False)
     nvml = SimpleNamespace(

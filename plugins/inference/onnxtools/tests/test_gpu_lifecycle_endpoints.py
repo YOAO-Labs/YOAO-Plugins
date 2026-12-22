@@ -144,7 +144,6 @@ def test_health_echoes_only_exact_gpu_challenge(managed_client) -> None:
 
 def test_health_reports_physical_gpu_selection(managed_client, monkeypatch) -> None:
     _, client, _ = managed_client
-    monkeypatch.delenv("AAP_GPU_PHYSICAL_DEVICE_TOKEN", raising=False)
     monkeypatch.setenv(
         "GPU_PHYSICAL_DEVICE_TOKEN",
         "GPU-physical-a",

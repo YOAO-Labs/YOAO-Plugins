@@ -42,8 +42,6 @@ from yoao_plugin_sdk.inference.runtime import (
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -78,7 +76,6 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_control_token_header_values,
 )
 from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 from yoao_task_contract import normalize_task
 
 import catalog
@@ -117,10 +114,6 @@ MANAGED_LIFECYCLE_VERIFIED = deployment_verified_flag(
 )
 
 
-def _plugin_env(name: str, retired_name: str) -> str | None:
-    return migrated_value(os.environ, name, retired_name)
-
-
 class AppState(str, Enum):
     STARTING = "starting"
     READY = "ready"
@@ -146,7 +139,7 @@ class DevicePolicy:
         options = plugin_lifecycle_options() if plugin_options is None else plugin_options
         if options:
             plugin_device = (
-                _plugin_env("YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE") or "cpu"
+                os.environ.get("YOAO_PLUGIN_DEVICE") or "cpu"
             ).strip().lower()
             strict_cuda = plugin_device == "cuda:0"
             return cls(
@@ -295,10 +288,8 @@ async def lifespan(app: FastAPI):
 
     weights = []
     if policy.plugin_mode:
-        data_dir = Path(_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "")
-        asset_sha = _plugin_env(
-            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
-        ) or ""
+        data_dir = Path(os.environ.get("YOAO_PLUGIN_DATA_DIR") or "")
+        asset_sha = os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256") or ""
         if uv_plan:
             if (
                 not re.fullmatch(r"[0-9a-f]{64}", asset_sha)
@@ -316,7 +307,7 @@ async def lifespan(app: FastAPI):
     else:
         runtime.installed_assets = catalog.discover_installed_assets(catalog.MODELS_DIR)
     keyring_file = (
-        _plugin_env("YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE")
+        os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if policy.plugin_mode
         else None
     )
@@ -331,7 +322,7 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
         _preload_uv_cuda()
     if policy.strict_cuda:
-        gpu_uuid = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
+        gpu_uuid = os.environ.get("YOAO_PLUGIN_GPU_UUID") or ""
         runtime.plugin_gpu_facts = (
             observed_single_nvidia_gpu(gpu_uuid, query_by_uuid=True)
             if uv_plan
@@ -405,7 +396,7 @@ async def lifespan(app: FastAPI):
             }
         ),
     )
-    requested_gpu_uuid = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+    requested_gpu_uuid = os.environ.get("YOAO_PLUGIN_GPU_UUID")
     # The pinned SDK only supports NVML. Newer collectors can also run nvidia-smi.
     collector_options: dict[str, Any] = {}
     if "allow_nvidia_smi_fallback" in inspect.signature(NvmlPerfHudCollector).parameters:
@@ -453,10 +444,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="yoao-rapidocr-plugin", version=BACKEND_VERSION, lifespan=lifespan)
 app.state.runtime = AppRuntime(state=AppState.STARTING)
-install_backend_routing_controller(app)
-
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_auth(app, "rapidocr")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 def _echo_gpu_health_challenge(request: Request, response: Response) -> None:
@@ -525,7 +513,7 @@ async def health(response: Response) -> dict[str, Any]:
             if key in ("physical_device_token", "device_index")
         }
         if runtime.plugin_gpu_facts:
-            requested = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+            requested = os.environ.get("YOAO_PLUGIN_GPU_UUID")
             if requested:
                 gpu_info.setdefault("physical_device_token", requested)
             gpu_info.update(runtime.plugin_gpu_facts, uuid_source="observed")

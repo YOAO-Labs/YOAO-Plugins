@@ -1,0 +1,66 @@
+{
+  "manifest_schema": "yoao-extension-manifest/v1",
+  "extension_point": "inference",
+  "plugin_id": "libreyolo",
+  "version": "0.1.0",
+  "display_name": "LibreYOLO",
+  "description": "MIT-licensed LibreYOLO object detection inference plugin for YOAO with native weight loader and managed model support.",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/libreyolo",
+  "publisher": "YOAO Official",
+  "license": "MIT",
+  "protocol_version": "yoao-inference/v2",
+  "entrypoint": [
+    "yoao-libreyolo",
+    "serve",
+    "--host",
+    "0.0.0.0",
+    "--port",
+    "8000"
+  ],
+  "capabilities": [
+    "inference",
+    "detection",
+    "managed_models"
+  ],
+  "resource": {
+    "memory_mb": 4096
+  },
+  "extension": {
+    "execution_mode": "container",
+    "models": [
+      {
+        "id": "detect",
+        "task": "detect",
+        "is_interactive": false,
+        "supported_prompts": [
+          "none"
+        ],
+        "supported_inputs": [
+          "full_image",
+          "crop"
+        ],
+        "supported_geometric_outputs": [
+          "bbox"
+        ]
+      }
+    ],
+    "pools": {
+      "models": {
+        "cap": 1
+      }
+    },
+    "compute": {
+      "device": "cuda",
+      "gpu_memory_mb": 2048
+    },
+    "asset_manifest_sha256": "c679ec6bc4533a9bf1646b25369718f05197a94fb58a16470fcfb7c005dc70c4",
+    "allowed_asset_sources": [],
+    "managed_model_compatibility": [
+      {
+        "framework": "libreyolo",
+        "format": "libreyolo-native-state-dict-1.0",
+        "runtime_device": "cuda"
+      }
+    ]
+  }
+}

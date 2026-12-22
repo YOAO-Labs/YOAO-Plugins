@@ -8,7 +8,7 @@ Use this guide to stage weights, configure `yoao-onnxtools-plugin`, and verify r
 
 No model weights are bundled in this repository or built images. `pretrained-model-assets.json` describes the two ONNX files (`rtdetr-2024080100.onnx` for vehicle detection and `va_260612.onnx` for attribute classification) with their expected sizes and SHA-256 digests.
 
-- In plugin mode (`AAP_PLUGIN_TOKEN_FILE` set), mount approved weights read-only under `AAP_PLUGIN_DATA_DIR/models`.
+- In plugin mode (`YOAO_PLUGIN_TOKEN_FILE` set), mount approved weights read-only under `YOAO_PLUGIN_DATA_DIR/models`.
 - In standalone mode, mount weights under `ONNXTOOLS_MODEL_DIR` (default `/app/models`).
 
 ## Configuration
@@ -17,7 +17,7 @@ The container entrypoint is `python3 -m uvicorn main:app --host 0.0.0.0 --port 8
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `ONNXTOOLS_MODEL_DIR` | `/app/models` | Standalone model directory (overridden by `AAP_PLUGIN_DATA_DIR/models` in plugin mode) |
+| `ONNXTOOLS_MODEL_DIR` | `/app/models` | Standalone model directory (overridden by `YOAO_PLUGIN_DATA_DIR/models` in plugin mode) |
 | `ONNXTOOLS_DET_MODEL` | `rtdetr-2024080100.onnx` | Vehicle detection ONNX filename |
 | `ONNXTOOLS_VA_MODEL` | `va_260612.onnx` | Vehicle attribute classification ONNX filename |
 | `ONNXTOOLS_CONF_THRES` | `0.5` | Detection confidence threshold |
@@ -26,7 +26,7 @@ The container entrypoint is `python3 -m uvicorn main:app --host 0.0.0.0 --port 8
 | `ONNXTOOLS_IDLE_CHECK_INTERVAL` | `60` | Idle check interval in seconds |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 
-Managed plugin mode also consumes `AAP_PLUGIN_TOKEN_FILE`, `AAP_PLUGIN_DATA_DIR`, `AAP_PLUGIN_DEVICE`, `AAP_PLUGIN_REGISTRY_ID`, `AAP_ROUTE_REGISTRY_ID`, `AAP_PLUGIN_GPU_RESOURCE_ID`, `AAP_PLUGIN_GPU_UUID`, `AAP_PLUGIN_GPU_KEYRING_FILE`, and approved qualification evidence (`AAP_PLUGIN_QUALIFICATION_FILE` / `AAP_PLUGIN_QUALIFICATION_SHA256`) for CUDA lifecycle enforcement.
+Managed plugin mode also consumes `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DIR`, `YOAO_PLUGIN_DEVICE`, `YOAO_PLUGIN_REGISTRY_ID`, `ROUTE_REGISTRY_ID`, `YOAO_PLUGIN_GPU_RESOURCE_ID`, `YOAO_PLUGIN_GPU_UUID`, `YOAO_PLUGIN_GPU_KEYRING_FILE`, and approved qualification evidence (`YOAO_PLUGIN_QUALIFICATION_FILE` / `YOAO_PLUGIN_QUALIFICATION_SHA256`) for CUDA lifecycle enforcement.
 
 ## Runtime requirements
 

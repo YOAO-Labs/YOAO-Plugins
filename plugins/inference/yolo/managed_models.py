@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import os
-import secrets
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -14,9 +12,11 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.managed_models import ManagedModelStore as _ManagedModelStore
-from yoao_plugin_sdk.inference.runtime.backend_auth import backend_credential, require_external_bearer
+from yoao_plugin_sdk.inference.runtime.plugin_service import (
+    load_plugin_token,
+    require_plugin_bearer,
+)
 from training_contract.model_return import ultralytics_identity
 from training_contract.inference_runtime import inference_runtime
 from training_contract.models import model_spec
@@ -115,18 +115,14 @@ class InstallRequest(ManagedModelRef):
 
 
 def authenticate(request: Request):
-    plugin_token = migrated_value(
-        os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-    )
-    if plugin_token:
-        require_external_bearer(request, Path(plugin_token).read_text(encoding="utf-8").strip())
-        return
-    expected = backend_credential("yolo")
-    supplied = request.headers.get("Authorization", "")
-    if len(expected) < 32 or not secrets.compare_digest(supplied, f"Bearer {expected}"):
+    try:
+        token = load_plugin_token()
+    except RuntimeError as exc:
         raise HTTPException(
             status_code=403, detail="Controlled model authentication failed"
-        )
+        ) from exc
+    if token is not None:
+        require_plugin_bearer(request, token)
 
 
 

@@ -10,7 +10,6 @@ import observability
 
 def test_health_keeps_slice_identity_without_parent_thermals(monkeypatch):
     for name in (
-        "YOAO_GPU_PHYSICAL_DEVICE_TOKEN", "AAP_GPU_PHYSICAL_DEVICE_TOKEN",
         "GPU_PHYSICAL_DEVICE_TOKEN", "CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES",
     ):
         monkeypatch.delenv(name, raising=False)

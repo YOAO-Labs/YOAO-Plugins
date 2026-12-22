@@ -29,26 +29,26 @@ def serve(args, provider_factory=Provider):
     from training_contract.model_return import LIBRE_FORMAT, LIBRE_RUNTIME
     from .qualification import current_gpu, verify_qualification
 
-    data = Path(os.environ.get("AAP_PLUGIN_DATA_DIR", "/var/lib/aap-libreyolo"))
+    data = Path(os.environ.get("YOAO_PLUGIN_DATA_DIR", "/var/lib/yoao-libreyolo"))
     token = Path(args.token_file).read_text().strip()
     if len(token) < 32:
         raise ValueError("Plugin token must contain at least 32 characters")
-    registry = os.environ.get("AAP_PLUGIN_REGISTRY_ID")
-    resource = os.environ.get("AAP_PLUGIN_GPU_RESOURCE_ID")
-    keyring_file = os.environ.get("AAP_PLUGIN_GPU_KEYRING_FILE")
+    registry = os.environ.get("YOAO_PLUGIN_REGISTRY_ID")
+    resource = os.environ.get("YOAO_PLUGIN_GPU_RESOURCE_ID")
+    keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
     local = args.local
     if local and (
         args.host != "127.0.0.1"
         or registry
         or resource
         or keyring_file
-        or os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE")
-        or os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256")
+        or os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
+        or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256")
     ):
         raise ValueError(
             "Local development is loopback-only and cannot use platform bindings or qualification"
         )
-    gpu_uuid = os.environ.get("AAP_PLUGIN_GPU_UUID")
+    gpu_uuid = os.environ.get("YOAO_PLUGIN_GPU_UUID")
     physical_gpu_uuid = verify_device(args.device, gpu_uuid, local_exclusive=local)
     if local and physical_gpu_uuid:
         from .probe import require_exclusive_gpu
@@ -115,7 +115,7 @@ def serve(args, provider_factory=Provider):
             available[size] = {"path": str(verify(path, item)), "asset": item}
     if "t" not in available:
         raise ValueError("Prepare the pinned YOLOv9t asset before starting the service")
-    origins = csv("AAP_PLUGIN_ASSET_ORIGINS")
+    origins = csv("YOAO_PLUGIN_ASSET_ORIGINS")
     managed = not local or bool(origins)
     store = (
         ManagedModelStore(
@@ -134,8 +134,8 @@ def serve(args, provider_factory=Provider):
             "inference_runtime": inference_runtime(receipt, "1.6.0", device=kind),
         }
 
-    qualification_path = os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE")
-    qualification_sha = os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256")
+    qualification_path = os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
+    qualification_sha = os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256")
     if bool(qualification_path) != bool(qualification_sha):
         raise ValueError(
             "Qualification report and approved digest must be supplied together"
@@ -156,8 +156,8 @@ def serve(args, provider_factory=Provider):
         qualified = verify_qualification(
             qualification_path,
             report_sha256=qualification_sha,
-            artifact=os.environ.get("AAP_PLUGIN_OCI_ARTIFACT"),
-            image_id=os.environ.get("AAP_PLUGIN_IMAGE_ID"),
+            artifact=os.environ.get("YOAO_PLUGIN_OCI_ARTIFACT"),
+            image_id=os.environ.get("YOAO_PLUGIN_IMAGE_ID"),
             registry_id=registry,
             gpu_resource_id=resource,
             gpu_uuid=physical_gpu_uuid,
@@ -193,7 +193,7 @@ def serve(args, provider_factory=Provider):
         physical_gpu_uuid=physical_gpu_uuid,
         plugin_identity={"plugin_id": "libreyolo", "version": "0.1.0"},
         runtime_info=runtime_info,
-        allowed_image_hosts=csv("AAP_PLUGIN_IMAGE_HOSTS"),
+        allowed_image_hosts=csv("YOAO_PLUGIN_IMAGE_HOSTS"),
         evictable_verified=qualified,
         allow_legacy_workloads=args.local,
     )
@@ -208,19 +208,19 @@ def main(provider_factory=Provider):
         command.add_argument(
             "--asset-dir",
             default=os.environ.get(
-                "AAP_PLUGIN_ASSET_DIR", "/var/lib/aap-libreyolo/assets"
+                "YOAO_PLUGIN_ASSET_DIR", "/var/lib/yoao-libreyolo/assets"
             ),
         )
         if name == "prepare-assets":
             command.add_argument("--size", choices=("t", "s", "m", "c"), default="t")
         else:
             command.add_argument(
-                "--device", default=os.environ.get("AAP_PLUGIN_DEVICE", "cpu")
+                "--device", default=os.environ.get("YOAO_PLUGIN_DEVICE", "cpu")
             )
             command.add_argument(
                 "--token-file",
-                default=os.environ.get("AAP_PLUGIN_TOKEN_FILE"),
-                required=not os.environ.get("AAP_PLUGIN_TOKEN_FILE"),
+                default=os.environ.get("YOAO_PLUGIN_TOKEN_FILE"),
+                required=not os.environ.get("YOAO_PLUGIN_TOKEN_FILE"),
             )
             command.add_argument("--host", default="127.0.0.1")
             command.add_argument("--port", type=int, default=8000)

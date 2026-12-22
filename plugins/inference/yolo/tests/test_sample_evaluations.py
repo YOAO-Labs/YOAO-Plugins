@@ -474,7 +474,9 @@ async def test_profile_receipt_and_seal_require_managed_auth_without_gpu_admissi
     body = request(store)
     monkeypatch.setattr(main, "_evaluation_requests", store)
     monkeypatch.setattr(main, "effective_device", lambda _: "cpu")
-    monkeypatch.setenv("YOLO_MANAGED_MODELS_TOKEN", "a" * 40)
+    token_file = tmp_path / "token"
+    token_file.write_text("a" * 40, encoding="utf-8")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token_file))
 
     async def forbidden(*_args, **_kwargs):
         pytest.fail("Read/seal must not acquire a GPU workload")

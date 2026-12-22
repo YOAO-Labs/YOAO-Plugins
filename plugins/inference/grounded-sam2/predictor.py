@@ -38,7 +38,6 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     latch_cpu,
 )
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_protocol_v2 import (
     CocoRlePayload,
     MAX_SCRIBBLE_RASTERIZED_PIXELS,
@@ -101,12 +100,10 @@ DEFAULT_SIMPLIFY_TOLERANCE = 1.0
 # tolerance 过低). 不影响返回正确性, 仅是运维信号.
 VERTEX_COUNT_WARN_THRESHOLD = 200
 
-_PLUGIN_TOKEN_FILE = migrated_value(
-    os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-)
+_PLUGIN_TOKEN_FILE = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
 CHECKPOINT_DIR = (
     os.path.join(
-        migrated_value(os.environ, "YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "",
+        os.environ.get("YOAO_PLUGIN_DATA_DIR") or "",
         "checkpoints",
     )
     if _PLUGIN_TOKEN_FILE
@@ -156,11 +153,9 @@ class GroundedSAM2Predictor:
         self.dino_variant = dino_variant
         self.box_threshold = box_threshold
         self.text_threshold = text_threshold
-        token_file = migrated_value(
-            os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-        )
+        token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
         plugin_device = (
-            migrated_value(os.environ, "YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
+            os.environ.get("YOAO_PLUGIN_DEVICE")
             if token_file
             else None
         )

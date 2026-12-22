@@ -138,8 +138,9 @@ def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, sdk_wheel):
     return files
 
 
-def bind_weight_plan(template, publisher):
-    weights = template.pop("weights")
+def bind_weight_plan(template, weights, publisher):
+    extension = template["extension"]
+    extension.pop("weights", None)
     selections = {}
 
     def add(model, variants, weight):
@@ -163,8 +164,8 @@ def bind_weight_plan(template, publisher):
                 add(model["model_id"], model["variants"], weight)
     else:
         template["capabilities"] = [c for c in template["capabilities"] if c not in ("pose", "obb")]
-        template["models"] = [m for m in template["models"] if m["id"] in ("detect", "segment")]
-        for model in template["models"]:
+        extension["models"] = [m for m in extension["models"] if m["id"] in ("detect", "segment")]
+        for model in extension["models"]:
             if model["id"] == "segment":
                 model["supported_geometric_outputs"] = ["polygon"]
         for weight in weights:
@@ -174,44 +175,48 @@ def bind_weight_plan(template, publisher):
             series, size, seg = match.groups()
             add("segment" if seg else "detect", {"series": series, "size": size}, weight)
     plan = {"weights": weights, "selections": list(selections.values())}
-    template["weight_plan"] = plan
-    template["asset_manifest_sha256"] = digest(
+    extension["weight_plan"] = plan
+    extension["asset_manifest_sha256"] = digest(
         json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()
     )
 
 
 def package_manifest(template, target, lock_sha):
     device = target["device"]
-    resource = dict(template["resource"], device=device)
-    if device == "cpu":
-        resource["gpu_memory_mb"] = 0
-    elif template["plugin_id"] == "rapidocr":
-        resource["gpu_memory_mb"] = 2048
-    # A package cannot contain its own digest, nor point at a previous release.
+    gpu_memory_mb = 0 if device == "cpu" else 2048
     internal = {key: value for key, value in target.items() if key not in ("package_url", "package_sha256")}
     internal.update(lockfile="requirements.lock", lockfile_sha256=lock_sha)
-    return dict(
-        template,
-        resource=resource,
+    extension = dict(
+        template["extension"],
+        execution_mode="uv_venv",
+        compute={"device": device, "gpu_memory_mb": gpu_memory_mb},
+        lockfile="requirements.lock",
         lockfile_sha256=lock_sha,
         target_artifacts=[internal],
         managed_model_compatibility=[
-            dict(item, runtime_device=device) for item in template.get("managed_model_compatibility", [])
+            dict(item, runtime_device=device)
+            for item in template["extension"].get("managed_model_compatibility", [])
         ],
+    )
+    if target.get("python_version"):
+        extension["python_version"] = target["python_version"]
+    return dict(
+        template,
+        entrypoint=list(target["entrypoint"]),
+        extension=extension,
     )
 
 
 def build_plugin(plugin, publisher, first_party, revision, output, sdk_wheel):
     catalog = json.loads((plugin / "catalog-artifacts.json").read_bytes())
-    template = json.loads((plugin / "yoao-plugin.json").read_bytes())
+    template = json.loads((plugin / "manifest.json").read_bytes())
     version = tomllib.loads((plugin / "pyproject.toml").read_text())["project"]["version"]
-    for doc in (catalog, template):
-        if doc["plugin_id"] != plugin.name or doc["version"] != version:
-            raise ValueError(f"Inconsistent plugin identity: {plugin.name} {version}")
+    if template["plugin_id"] != plugin.name or template["version"] != version:
+        raise ValueError(f"Inconsistent plugin identity: {plugin.name} {version}")
     targets = [t for t in catalog["target_artifacts"] if t["execution_mode"] == "uv_venv"]
-    if not targets or template["weights"] != catalog["weights"]:
-        raise ValueError(f"Missing uv targets or inconsistent weights: {plugin.name}")
-    bind_weight_plan(template, publisher)
+    if not targets or not catalog.get("weights"):
+        raise ValueError(f"Missing uv targets or weights: {plugin.name}")
+    bind_weight_plan(template, catalog["weights"], publisher)
     ocr_runtime = None
     if plugin.name == "rapidocr":
         packages = tomllib.loads((plugin / "uv.lock").read_text())["package"]
@@ -223,7 +228,7 @@ def build_plugin(plugin, publisher, first_party, revision, output, sdk_wheel):
     profiles = {}
     for target in targets:
         device = target["device"]
-        if device not in ("cpu", "cuda") or target["entrypoint"] != template["entrypoint"]:
+        if device not in ("cpu", "cuda") or not target.get("entrypoint"):
             raise ValueError(f"Unsupported device or entrypoint: {plugin.name} {device}")
         profile = device if plugin.name == "rapidocr" else "runtime"
         lock_path = f"uv/{profile}/requirements.lock"
@@ -238,7 +243,7 @@ def build_plugin(plugin, publisher, first_party, revision, output, sdk_wheel):
         name = f"{plugin.name}-{version}-{target['os']}-{target['arch']}-{device}.zip"
         archive = output / "release" / name
         with zipfile.ZipFile(archive, "x") as package:
-            package.writestr(zipfile.ZipInfo("yoao-plugin.json"), encoded(manifest))
+            package.writestr(zipfile.ZipInfo("manifest.json"), encoded(manifest))
             for path, data in sorted(files.items()):
                 package.writestr(zipfile.ZipInfo(path), data)
         target.update(

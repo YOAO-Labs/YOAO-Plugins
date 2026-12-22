@@ -398,13 +398,8 @@ async def _run() -> dict[str, Any]:
         {"validation": encode_ed25519_public_key(private_key.public_key())}
     ))
     keyring_file.chmod(0o600)
-    route_secret = secrets.token_urlsafe(48)
-    route_file = private_path / "route-token"
-    route_file.write_text(route_secret)
-    route_file.chmod(0o600)
+    route_secret = Path(_required_env("YOAO_PLUGIN_TOKEN_FILE")).read_text(encoding="utf-8").strip()
     os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
-    os.environ.pop("ROUTE_CONTROL_TOKEN", None)
-    os.environ["ROUTE_CONTROL_TOKEN_FILE"] = str(route_file)
     os.environ["RAPIDOCR_BUILD_TIMEOUT"] = "300"
     os.environ["RAPIDOCR_IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["RAPIDOCR_DEVICE"] = "gpu"
@@ -740,7 +735,7 @@ async def _run() -> dict[str, Any]:
                     ]
                 }
             return build_managed_lifecycle_evidence(
-                backend_name=os.environ["AAP_PLUGIN_ID"],
+                backend_name=os.environ["YOAO_PLUGIN_ID"],
                 deployment={
                     "git_commit": git_commit,
                     "image_id": image_id,

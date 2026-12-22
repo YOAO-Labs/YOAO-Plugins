@@ -17,8 +17,6 @@ import video_predictor as video_mod
 def test_cuda_plugin_never_rebuilds_on_cpu(monkeypatch, module, klass, builder):
     monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", "/configured-token")
     monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
-    monkeypatch.delenv("AAP_PLUGIN_TOKEN_FILE", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_DEVICE", raising=False)
     monkeypatch.setattr(module, "effective_device", lambda _device: "cuda:0")
     calls = []
 
@@ -39,8 +37,6 @@ def test_cuda_plugin_never_rebuilds_on_cpu(monkeypatch, module, klass, builder):
 def test_cuda_plugin_rejects_initial_cpu_device(monkeypatch, module, klass):
     monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", "/configured-token")
     monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")
-    monkeypatch.delenv("AAP_PLUGIN_TOKEN_FILE", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_DEVICE", raising=False)
     monkeypatch.setattr(module, "effective_device", lambda _device: "cpu")
     with pytest.raises(RuntimeError, match="cannot fall back"):
         klass()

@@ -7,7 +7,6 @@ services:
     ports:
       - "8002:8002"
     environment:
-      BACKEND_AUTH_DIR: /run/aap-inference-auth
       HF_HOME: /app/.cache/huggingface
       SAM3_EMBEDDING_CACHE_SIZE: ${SAM3_EMBEDDING_CACHE_SIZE:-32}
       SAM3_SCORE_THRESHOLD: ${SAM3_SCORE_THRESHOLD:-0.5}
@@ -26,12 +25,6 @@ services:
       SAM3_MANAGED_LIFECYCLE_VERIFIED: ${SAM3_MANAGED_LIFECYCLE_VERIFIED:-0}
       PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
     volumes:
-      - type: bind
-        source: ${ML_MANAGED_AUTH_DIR:-./data/inference-auth}/sam3
-        target: /run/aap-inference-auth
-        read_only: true
-        bind:
-          create_host_path: false
       - sam3_checkpoints:/app/checkpoints
       - sam3_hf_cache:/app/.cache/huggingface
     deploy:

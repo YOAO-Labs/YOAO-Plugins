@@ -10,7 +10,7 @@
 
 插件共使用 RapidOCR `3.9.0` 对应的 13 个 ONNX 文件（5 个检测、2 个方向分类、6 个识别）。本仓库与构建镜像均不包含模型权重。
 
-- 插件模式（设置 `AAP_PLUGIN_TOKEN_FILE`）下，权重位于 `AAP_PLUGIN_DATA_DIR/models`，启动时依据 `python -m plugin_assets` 生成的 `data/assets.json` 校验摘要并拒绝未列入清单的文件。
+- 插件模式（设置 `YOAO_PLUGIN_TOKEN_FILE`）下，权重位于 `YOAO_PLUGIN_DATA_DIR/models`，启动时依据 `python -m plugin_assets` 生成的 `data/assets.json` 校验摘要并拒绝未列入清单的文件。
 - 独立模式下，从 `RAPIDOCR_MODEL_DIR` 读取权重。
 - 管理员可运行 `python -m pretrained_manifest` 查看全部 13 个文件的路径与 SHA-256 清单，或在获准环境中运行 `python -m download_models --models-dir /path/to/models` 显式准备权重。
 
@@ -20,15 +20,15 @@
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `RAPIDOCR_MODEL_DIR` | GPU `/app/models`；CPU `/var/lib/aap-plugin/models` | 独立模式权重根目录（插件模式改用 `AAP_PLUGIN_DATA_DIR/models`） |
-| `RAPIDOCR_DEVICE` | GPU `gpu`；CPU `cpu` | 独立模式运行设备（插件模式读取 `AAP_PLUGIN_DEVICE`） |
+| `RAPIDOCR_MODEL_DIR` | GPU `/app/models`；CPU `/var/lib/aap-plugin/models` | 独立模式权重根目录（插件模式改用 `YOAO_PLUGIN_DATA_DIR/models`） |
+| `RAPIDOCR_DEVICE` | GPU `gpu`；CPU `cpu` | 独立模式运行设备（插件模式读取 `YOAO_PLUGIN_DEVICE`） |
 | `RAPIDOCR_POOL_CAP` | `3` | 复合引擎池上限（每个引擎持有 `det`/`cls`/`rec` 三个 ORT session） |
 | `RAPIDOCR_BUILD_TIMEOUT` | `30` | 冷启动构建等待超时（秒） |
 | `RAPIDOCR_IDLE_UNLOAD_SECONDS` | `600` | 整池空闲自动卸载阈值（秒，`<=0` 关闭） |
 | `RAPIDOCR_IDLE_CHECK_INTERVAL` | `60` | 空闲检查周期（秒） |
 | `LOG_LEVEL` | `INFO` | Python 日志级别 |
 
-受管插件模式同时读取 `AAP_PLUGIN_TOKEN_FILE`、`AAP_PLUGIN_DATA_DIR`、`AAP_PLUGIN_DEVICE` 与 `AAP_PLUGIN_ASSET_MANIFEST_SHA256`；CUDA 部署还需提供 `AAP_PLUGIN_REGISTRY_ID`、`AAP_ROUTE_REGISTRY_ID`、`AAP_PLUGIN_GPU_RESOURCE_ID`、`AAP_PLUGIN_GPU_UUID` 与 `AAP_PLUGIN_GPU_KEYRING_FILE`。
+受管插件模式同时读取 `YOAO_PLUGIN_TOKEN_FILE`、`YOAO_PLUGIN_DATA_DIR`、`YOAO_PLUGIN_DEVICE` 与 `YOAO_PLUGIN_ASSET_MANIFEST_SHA256`；CUDA 部署还需提供 `YOAO_PLUGIN_REGISTRY_ID`、`ROUTE_REGISTRY_ID`、`YOAO_PLUGIN_GPU_RESOURCE_ID`、`YOAO_PLUGIN_GPU_UUID` 与 `YOAO_PLUGIN_GPU_KEYRING_FILE`。
 
 ## 运行环境与依赖
 

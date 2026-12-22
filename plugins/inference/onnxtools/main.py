@@ -36,8 +36,6 @@ from yoao_plugin_sdk.inference.runtime import (
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -72,7 +70,6 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_control_token_header_values,
 )
 from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 
 from attribute_schema import OUTPUT_ATTRIBUTE_SCHEMA
 from handle_pool import (
@@ -121,13 +118,9 @@ VEHICLE_TYPES = [
     "school_bus",
 ]
 
-def _plugin_env(name: str, retired_name: str) -> str | None:
-    return migrated_value(os.environ, name, retired_name)
-
-
 MODEL_DIR = (
-    os.path.join(_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "", "models")
-    if _plugin_env("YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE")
+    os.path.join(os.environ.get("YOAO_PLUGIN_DATA_DIR") or "", "models")
+    if os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
     else os.environ.get("ONNXTOOLS_MODEL_DIR", "/app/models")
 )
 DET_MODEL = os.environ.get("ONNXTOOLS_DET_MODEL", "rtdetr-2024080100.onnx")
@@ -395,11 +388,9 @@ async def lifespan(app: FastAPI):
         runtime.runtime_versions["cuda_image"] = cuda_image
         runtime.runtime_versions["cuda"] = observed_cuda_runtime_version()
         runtime.gpu_facts = observed_single_nvidia_gpu(
-            _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
+            os.environ.get("YOAO_PLUGIN_GPU_UUID") or ""
         )
-        keyring_path = _plugin_env(
-            "YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE"
-        )
+        keyring_path = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if not keyring_path:
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
         raw_keyring = Path(keyring_path).read_text(encoding="utf-8").strip()
@@ -414,9 +405,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
     if policy.plugin_mode:
         expected_weights = []
-        if policy.strict_cuda and _plugin_env(
-            "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
-        ):
+        if policy.strict_cuda and os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE"):
             for name in (DET_MODEL, VA_MODEL):
                 weight = artifact_evidence(Path(MODEL_DIR) / name, kind="weight")
                 expected_weights.append(
@@ -490,9 +479,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="onnxtools-backend", version=BACKEND_VERSION, lifespan=lifespan)
 app.state.runtime = AppRuntime(state=AppState.STARTING)
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_routing_controller(app)
-    install_backend_auth(app, "onnxtools")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 def _echo_gpu_health_challenge(request: Request, response: Response) -> None:
@@ -543,7 +530,7 @@ async def health(response: Response) -> dict[str, Any]:
             if key in ("physical_device_token", "device_index")
         }
         if runtime.gpu_facts:
-            requested = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+            requested = os.environ.get("YOAO_PLUGIN_GPU_UUID")
             if requested:
                 gpu_info.setdefault("physical_device_token", requested)
             gpu_info.update(runtime.gpu_facts, uuid_source="observed")

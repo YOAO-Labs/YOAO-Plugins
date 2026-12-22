@@ -50,7 +50,6 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     latch_cpu,
 )
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_protocol_v2 import MaskPromptPayload
 from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 from yoao_plugin_sdk.inference.mask_utils.polygon import (
@@ -126,11 +125,9 @@ class SAM2VideoTracker:
         self.sam_variant = sam_variant
         self.max_window_frames = max_window_frames
         self.max_context_frames = max_context_frames
-        token_file = migrated_value(
-            os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-        )
+        token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
         plugin_device = (
-            migrated_value(os.environ, "YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
+            os.environ.get("YOAO_PLUGIN_DEVICE")
             if token_file
             else None
         )

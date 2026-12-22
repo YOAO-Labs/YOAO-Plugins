@@ -266,12 +266,8 @@ async def _run() -> dict[str, Any]:
     keyring_file = private_path / "gpu-keyring.json"
     keyring_file.write_text(json.dumps({"validation": encode_ed25519_public_key(private_key.public_key())}))
     keyring_file.chmod(0o600)
-    route_secret = secrets.token_urlsafe(48)
-    route_file = private_path / "route-token"
-    route_file.write_text(route_secret)
-    route_file.chmod(0o600)
+    route_secret = Path(_required_env("YOAO_PLUGIN_TOKEN_FILE")).read_text(encoding="utf-8").strip()
     os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
-    os.environ["ROUTE_CONTROL_TOKEN_FILE"] = str(route_file)
     os.environ["IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["VIDEO_IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["MODEL_POOL_BUILD_TIMEOUT"] = "300"

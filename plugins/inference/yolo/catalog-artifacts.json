@@ -1,7 +1,5 @@
 {
   "schema_version": 1,
-  "plugin_id": "yolo",
-  "version": "0.1.0",
   "python_version": ">=3.11,<3.14",
   "lockfile": "uv.lock",
   "lockfile_sha256": "1beced71f464088f604a5d1c0a17816d03608ce90b5b0e9086249e764c79c4d9",

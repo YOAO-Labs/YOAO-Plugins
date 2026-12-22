@@ -90,8 +90,12 @@ def download(monkeypatch, raw, *, declared=None):
     )
 
 
-def test_controlled_authentication_is_required_and_constant_token_scoped(monkeypatch):
-    monkeypatch.setenv("YOLO_MANAGED_MODELS_TOKEN", "a" * 40)
+def test_controlled_authentication_is_required_and_constant_token_scoped(
+    tmp_path, monkeypatch
+):
+    token_file = tmp_path / "token"
+    token_file.write_text("a" * 40, encoding="utf-8")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token_file))
     for token in ("", "Bearer " + "b" * 40):
         request = Request(
             {"type": "http", "headers": [(b"authorization", token.encode())]}

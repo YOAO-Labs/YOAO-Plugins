@@ -32,7 +32,6 @@ from typing import Any
 import httpx
 import jwt
 import uvicorn
-from yoao_plugin_sdk.inference.runtime.backend_auth import backend_auth_headers
 from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
@@ -113,8 +112,8 @@ def _approved_artifact(
 def _validate_artifacts() -> dict[str, Any]:
     approval_ref = _required_env("VALIDATION_MODEL_APPROVAL_REF")
     model_dir = (
-        Path(_required_env("AAP_PLUGIN_DATA_DIR")) / "models"
-        if os.environ.get("AAP_PLUGIN_TOKEN_FILE")
+        Path(_required_env("YOAO_PLUGIN_DATA_DIR")) / "models"
+        if os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
         else Path(os.getenv("ONNXTOOLS_MODEL_DIR", "/app/models"))
     )
     det_path = model_dir / os.getenv("ONNXTOOLS_DET_MODEL", "rtdetr-2024080100.onnx")
@@ -444,12 +443,10 @@ async def _http_client(app: Any):
                 await server_task
                 raise RuntimeError("qualification HTTP server exited before startup")
             await asyncio.sleep(0.01)
-        plugin_token_path = os.environ.get("AAP_PLUGIN_TOKEN_FILE")
-        headers = (
-            {"Authorization": "Bearer " + Path(plugin_token_path).read_text().strip()}
-            if plugin_token_path
-            else backend_auth_headers("onnxtools")
-        )
+        plugin_token_path = _required_env("YOAO_PLUGIN_TOKEN_FILE")
+        headers = {
+            "Authorization": "Bearer " + Path(plugin_token_path).read_text(encoding="utf-8").strip()
+        }
         async with httpx.AsyncClient(
             headers=headers,
             base_url=f"http://127.0.0.1:{port}",
@@ -545,18 +542,18 @@ async def _run_with_authority(
     resource_id = _required_env("VALIDATION_GPU_RESOURCE_ID")
     fixture_approval_ref = _required_env("VALIDATION_FIXTURE_APPROVAL_REF")
     progress["stage"] = "deployment_identity"
-    plugin_id = _required_env("AAP_PLUGIN_ID")
+    plugin_id = _required_env("YOAO_PLUGIN_ID")
     progress["backend_name"] = plugin_id
-    plugin_version = _required_env("AAP_PLUGIN_VERSION")
-    artifact = _required_env("AAP_PLUGIN_OCI_ARTIFACT")
-    asset_manifest_sha256 = _required_env("AAP_PLUGIN_ASSET_MANIFEST_SHA256")
+    plugin_version = _required_env("YOAO_PLUGIN_VERSION")
+    artifact = _required_env("YOAO_PLUGIN_OCI_ARTIFACT")
+    asset_manifest_sha256 = _required_env("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     if SHA256_PATTERN.fullmatch(asset_manifest_sha256) is None:
-        raise RuntimeError("AAP_PLUGIN_ASSET_MANIFEST_SHA256 must be a SHA-256 digest")
+        raise RuntimeError("YOAO_PLUGIN_ASSET_MANIFEST_SHA256 must be a SHA-256 digest")
     if (
-        _required_env("AAP_PLUGIN_REGISTRY_ID") != registry_id
-        or _required_env("AAP_ROUTE_REGISTRY_ID") != registry_id
-        or _required_env("AAP_PLUGIN_GPU_RESOURCE_ID") != resource_id
-        or _required_env("AAP_PLUGIN_DEVICE") != "cuda:0"
+        _required_env("YOAO_PLUGIN_REGISTRY_ID") != registry_id
+        or _required_env("ROUTE_REGISTRY_ID") != registry_id
+        or _required_env("YOAO_PLUGIN_GPU_RESOURCE_ID") != resource_id
+        or _required_env("YOAO_PLUGIN_DEVICE") != "cuda:0"
     ):
         raise RuntimeError("qualification and plugin deployment identities differ")
     progress["stage"] = "artifact_validation"
@@ -592,9 +589,9 @@ async def _run_with_authority(
         raise RuntimeError("approved artifact changed during evidence collection")
     progress["artifacts"] = artifact_records
     progress["stage"] = "hardware_identity"
-    _required_env("AAP_PLUGIN_TOKEN_FILE")
+    _required_env("YOAO_PLUGIN_TOKEN_FILE")
     requested_uuid = _required_env("VALIDATION_GPU_UUID")
-    if _required_env("AAP_PLUGIN_GPU_UUID") != requested_uuid:
+    if _required_env("YOAO_PLUGIN_GPU_UUID") != requested_uuid:
         raise RuntimeError("qualification and plugin GPU identities differ")
     gpu = _gpu_metadata(requested_uuid)
     progress["gpu"] = {**gpu, "runtime_version": None}
@@ -611,18 +608,14 @@ async def _run_with_authority(
     progress["gpu"] = {**gpu, "runtime_version": cuda_version}
 
     private_key = Ed25519PrivateKey.generate()
-    route_secret = secrets.token_urlsafe(48)
-    route_file = private_dir / "route-token"
+    route_secret = Path(_required_env("YOAO_PLUGIN_TOKEN_FILE")).read_text(encoding="utf-8").strip()
     keyring_file = private_dir / "gpu-keyring.json"
-    route_file.write_text(route_secret, encoding="utf-8")
     keyring_file.write_text(
         json.dumps({"validation": encode_ed25519_public_key(private_key.public_key())}),
         encoding="utf-8",
     )
-    route_file.chmod(0o600)
     keyring_file.chmod(0o600)
-    os.environ["ROUTE_CONTROL_TOKEN_FILE"] = str(route_file)
-    os.environ["AAP_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
+    os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
     os.environ["ONNXTOOLS_IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["ONNXTOOLS_BUILD_TIMEOUT"] = "300"
 

@@ -31,7 +31,6 @@ Idle Unload (双 backend 并存场景的显存让渡机制):
 from __future__ import annotations
 
 from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 
 import asyncio
 import functools
@@ -68,8 +67,6 @@ from yoao_plugin_sdk.inference.runtime import (
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -167,17 +164,6 @@ MAX_PREDICT_REQUEST_BYTES = 6 * 1024 * 1024
 PVS_SESSION_TTL_SECONDS = 300.0
 
 
-def _plugin_env(name: str, legacy_name: str) -> str | None:
-    return migrated_value(os.environ, name, legacy_name)
-
-
-def _require_plugin_env(name: str, legacy_name: str) -> str:
-    value = _plugin_env(name, legacy_name)
-    if value is None:
-        raise KeyError(name)
-    return value
-
-
 class AppState(str, Enum):
     """Explicit process shell lifecycle state."""
 
@@ -256,15 +242,11 @@ async def lifespan(app: FastAPI):
     if plugin_options:
         from sam3_plugin.catalog import catalog_sha256
 
-        manifest_sha = _plugin_env(
-            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
-        )
+        manifest_sha = os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
         if manifest_sha and manifest_sha != catalog_sha256():
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
         device_policy = DevicePolicy.resolve()
-        keyring_file = _plugin_env(
-            "YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE"
-        )
+        keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if not keyring_file:
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
         raw_keyring = Path(keyring_file).read_text(encoding="utf-8").strip()
@@ -282,9 +264,7 @@ async def lifespan(app: FastAPI):
     if plugin_options and not verify_keyring:
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
     runtime.plugin_gpu_facts = (
-        observed_single_nvidia_gpu(
-            _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
-        )
+        observed_single_nvidia_gpu(os.environ["YOAO_PLUGIN_GPU_UUID"])
         if plugin_options
         else None
     )
@@ -415,9 +395,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="sam3-backend", version=BACKEND_VERSION, lifespan=lifespan)
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_routing_controller(app)
-    install_backend_auth(app, "sam3")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 async def _buffer_bounded_predict_body(request: Request) -> None:
@@ -505,15 +483,11 @@ def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
 
 
 def _qualification_weights(*, required: bool = False) -> list[dict[str, Any]]:
-    if not required and not _plugin_env(
-        "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
-    ):
+    if not required and not os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE"):
         return []
     from sam3_plugin.catalog import descriptor
 
-    root = Path(
-        _require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")
-    ).resolve(strict=True)
+    root = Path(os.environ["YOAO_PLUGIN_DATA_DIR"]).resolve(strict=True)
     weights = []
     for item in descriptor()["assets"]:
         path = (root / item["path"]).resolve(strict=True)

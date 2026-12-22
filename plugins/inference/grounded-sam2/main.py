@@ -28,7 +28,6 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 from yoao_task_contract import normalize_modality_fields
 
 import asyncio
@@ -58,8 +57,6 @@ from yoao_plugin_sdk.inference.runtime import (
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -185,17 +182,6 @@ BACKEND_VERSION = os.getenv("BACKEND_VERSION", "0.10.1")
 VIDEO_SESSION_TTL_SECONDS = 300.0
 
 
-def _plugin_env(name: str, legacy_name: str) -> str | None:
-    return migrated_value(os.environ, name, legacy_name)
-
-
-def _require_plugin_env(name: str, legacy_name: str) -> str:
-    value = _plugin_env(name, legacy_name)
-    if value is None:
-        raise KeyError(name)
-    return value
-
-
 class AppState(str, Enum):
     """Explicit process shell lifecycle state."""
 
@@ -218,11 +204,7 @@ class DevicePolicy:
 
     @classmethod
     def resolve(cls, *, plugin_mode: bool) -> "DevicePolicy":
-        configured = (
-            _require_plugin_env("YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
-            if plugin_mode
-            else "cuda"
-        )
+        configured = os.environ["YOAO_PLUGIN_DEVICE"] if plugin_mode else "cuda"
         return cls(
             configured_device=configured,
             strict_cuda=plugin_mode and configured == "cuda:0",
@@ -290,15 +272,13 @@ async def lifespan(app: FastAPI):
     app.state.runtime = runtime
 
     if options and (
-        manifest_sha := _plugin_env(
-            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
-        )
+        manifest_sha := os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     ):
         if manifest_sha != catalog_sha256():
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
     strict_cuda = device_policy.strict_cuda
     keyring_file = (
-        _plugin_env("YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE")
+        os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if strict_cuda
         else None
     )
@@ -313,9 +293,7 @@ async def lifespan(app: FastAPI):
     if strict_cuda and not verify_keyring:
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
     runtime.plugin_gpu_facts = (
-        observed_single_nvidia_gpu(
-            _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
-        )
+        observed_single_nvidia_gpu(os.environ["YOAO_PLUGIN_GPU_UUID"])
         if strict_cuda
         else None
     )
@@ -429,9 +407,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="grounded-sam2-backend", version=BACKEND_VERSION, lifespan=lifespan)
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_routing_controller(app)
-    install_backend_auth(app, "gsam2")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 async def _buffer_bounded_predict_body(request: Request) -> None:
@@ -591,20 +567,16 @@ def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
 
 
 def _qualification_weights() -> list[dict[str, Any]]:
-    report_path = _plugin_env(
-        "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
-    )
+    report_path = os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
     if not report_path:
         return []
-    root = Path(
-        _require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")
-    ).resolve(strict=True)
+    root = Path(os.environ["YOAO_PLUGIN_DATA_DIR"]).resolve(strict=True)
     with Path(report_path).open("rb") as source:
         raw = source.read(1024 * 1024 + 1)
     if len(raw) > 1024 * 1024:
         raise ValueError("Qualification report is too large")
-    if hashlib.sha256(raw).hexdigest() != _plugin_env(
-        "YOAO_PLUGIN_QUALIFICATION_SHA256", "AAP_PLUGIN_QUALIFICATION_SHA256"
+    if hashlib.sha256(raw).hexdigest() != os.environ.get(
+        "YOAO_PLUGIN_QUALIFICATION_SHA256"
     ):
         raise ValueError("Qualification report differs from the approved digest")
     report = json.loads(raw)

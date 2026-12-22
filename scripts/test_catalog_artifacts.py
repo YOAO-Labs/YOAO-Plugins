@@ -7,11 +7,13 @@ import importlib.util
 import io
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 import zipfile
 
 import pytest
+from yoao_plugin_sdk.manifest import validate_manifest_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR_PATH = ROOT / "scripts" / "validate-catalog.py"
@@ -30,6 +32,15 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
     index = validator.build_catalog_index(ROOT)
     assert index["schema_version"] == 1
     by_id = {item["plugin_id"]: item for item in index["plugins"]}
+
+    for entry in index["plugins"]:
+        assert entry.get("manifest_file") == "manifest.json"
+        assert "uv_manifest_file" not in entry
+
+    for inference_id in ("yolo", "rapidocr", "sam3", "grounded-sam2", "onnxtools", "libreyolo"):
+        assert inference_id in by_id, f"missing {inference_id} in catalog index"
+        assert by_id[inference_id]["extension_point"] == "inference"
+        assert by_id[inference_id]["protocol_version"] == "yoao-inference/v2"
 
     for required in ("rapidocr", "yolo", "yoao.trainer.ultralytics", "yoao.trainer.libreyolo"):
         assert required in by_id, f"missing {required} in catalog index"
@@ -53,16 +64,30 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
     )
     assert {t["execution_mode"] for t in yolo["target_artifacts"]} == {"container", "uv_venv"}
 
-    # Trainers publish yoao-trainer/v1 entrypoint digests and target matrices.
-    # LibreYOLO's requirements.lock omits torch/torchvision/cuda (supplied by Docker base), so only container is advertised.
     assert len(by_id["yoao.trainer.ultralytics"]["entrypoint_digest"]) == 64
     assert len(by_id["yoao.trainer.libreyolo"]["entrypoint_digest"]) == 64
     assert {t["execution_mode"] for t in by_id["yoao.trainer.libreyolo"]["target_artifacts"]} == {"container"}
 
-    # On-disk catalog-index.json matches freshly built index.
     assert (ROOT / "catalog-index.json").is_file()
     on_disk = json.loads((ROOT / "catalog-index.json").read_text(encoding="utf-8"))
     assert on_disk == index
+
+
+def test_inference_dockerfiles_stamp_valid_v1_manifest_labels() -> None:
+    inference_root = ROOT / "plugins" / "inference"
+    dockerfiles = sorted(
+        p for p in inference_root.glob("*/Dockerfile*") if p.name in {"Dockerfile", "Dockerfile.cpu"}
+    )
+    assert len(dockerfiles) == 6
+    for df in dockerfiles:
+        text = df.read_text(encoding="utf-8")
+        match = re.search(r"^LABEL\s+io\.yoao\.plugin\.manifest='([^']+)'\s*$", text, re.MULTILINE)
+        assert match is not None, f"{df} missing io.yoao.plugin.manifest label"
+        embedded = json.loads(match.group(1))
+        parsed = validate_manifest_dict(embedded)
+        assert parsed.manifest_schema == "yoao-extension-manifest/v1"
+        assert parsed.extension_point == "inference"
+        assert parsed.extension["execution_mode"] == "container"
 
 
 @pytest.mark.skipif("UV_RELEASE_DIR" not in os.environ, reason="requires built release archives")
@@ -82,20 +107,23 @@ def test_catalog_resolves_complete_portable_packages():
             archive = release / Path(url.path).name
             assert hashlib.sha256(archive.read_bytes()).hexdigest() == target["package_sha256"]
             with zipfile.ZipFile(archive) as package:
-                manifest = json.loads(package.read("yoao-plugin.json"))
+                manifest = json.loads(package.read("manifest.json"))
+                ext = manifest["extension"]
                 lock = package.read("requirements.lock")
                 assert lock == (ROOT / plugin["repo_path"] / target["lockfile"]).read_bytes()
                 assert (
                     hashlib.sha256(lock).hexdigest()
-                    == manifest["lockfile_sha256"]
+                    == ext["lockfile_sha256"]
                     == target["lockfile_sha256"]
                 )
+                assert manifest["manifest_schema"] == "yoao-extension-manifest/v1"
+                assert manifest["extension_point"] == "inference"
                 assert manifest["plugin_id"] == plugin["plugin_id"]
                 assert manifest["version"] == plugin["version"]
                 assert manifest["entrypoint"] == target["entrypoint"]
-                assert manifest["resource"]["device"] == target["device"]
-                assert (manifest["resource"]["gpu_memory_mb"] > 0) == (target["device"] == "cuda")
-                (inner,) = manifest["target_artifacts"]
+                assert ext["compute"]["device"] == target["device"]
+                assert (ext["compute"]["gpu_memory_mb"] > 0) == (target["device"] == "cuda")
+                (inner,) = ext["target_artifacts"]
                 for key in ("os", "arch", "device", "execution_mode", "python_version"):
                     assert inner[key] == target[key]
                 assert "package_url" not in inner and "package_sha256" not in inner
@@ -103,7 +131,7 @@ def test_catalog_resolves_complete_portable_packages():
                 wheels = {
                     line.split()[0][2:] for line in lock.decode().splitlines() if line.startswith("./wheels/")
                 }
-                assert set(package.namelist()) == {"requirements.lock", "yoao-plugin.json", *wheels}
+                assert set(package.namelist()) == {"requirements.lock", "manifest.json", *wheels}
                 assert all(name.endswith(".whl") for name in wheels)
                 for name in wheels:
                     assert hashlib.sha256(package.read(name)).hexdigest().encode() in lock
@@ -111,10 +139,10 @@ def test_catalog_resolves_complete_portable_packages():
                 with zipfile.ZipFile(io.BytesIO(package.read(sdk))) as wheel:
                     for module in ("uv_cuda", "uv_qualification"):
                         assert f"yoao_plugin_sdk/inference/runtime/{module}.py" in wheel.namelist()
-                plan = manifest["weight_plan"]
+                plan = ext["weight_plan"]
                 assert plan["weights"] == plugin["weights"]
-                assert "weights" not in manifest
-                assert {s["model_id"] for s in plan["selections"]} == {m["id"] for m in manifest["models"]}
+                assert "weights" not in ext
+                assert {s["model_id"] for s in plan["selections"]} == {m["id"] for m in ext["models"]}
                 assert {asset["path"] for s in plan["selections"] for asset in s["assets"]} == {
                     w["path"] for w in plugin["weights"]
                 }

@@ -7,7 +7,6 @@ services:
     ports:
       - "8004:8004"
     environment:
-      BACKEND_AUTH_DIR: /run/aap-inference-auth
       ONNXTOOLS_MODEL_DIR: /app/models
       ONNXTOOLS_DET_MODEL: ${ONNXTOOLS_DET_MODEL:-rtdetr-2024080100.onnx}
       ONNXTOOLS_VA_MODEL: ${ONNXTOOLS_VA_MODEL:-va_260612.onnx}
@@ -23,12 +22,6 @@ services:
       NVIDIA_VISIBLE_DEVICES: ${ONNXTOOLS_GPU_DEVICE_ID:-0}
       GPU_PHYSICAL_DEVICE_TOKEN: ${ONNXTOOLS_GPU_DEVICE_ID:-0}
     volumes:
-      - type: bind
-        source: ${ML_MANAGED_AUTH_DIR:-./data/inference-auth}/onnxtools
-        target: /run/aap-inference-auth
-        read_only: true
-        bind:
-          create_host_path: false
       - type: bind
         source: ${ONNXTOOLS_MODELS_PATH:-./data/onnxtools-models}
         target: /app/models

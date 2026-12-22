@@ -36,7 +36,6 @@ def uv_service(tmp_path, monkeypatch):
         "YOAO_PLUGIN_GPU_UUID", "YOAO_PLUGIN_GPU_RESOURCE_ID",
         "YOAO_PLUGIN_IMAGE_ID", "YOAO_PLUGIN_OCI_ARTIFACT",
         "YOAO_PLUGIN_QUALIFICATION_FILE", "YOAO_PLUGIN_QUALIFICATION_SHA256",
-        "ROUTE_CONTROL_TOKEN", "ROUTE_CONTROL_TOKEN_FILE",
     ):
         monkeypatch.delenv(name, raising=False)
     for name, value in {
@@ -60,20 +59,21 @@ def uv_service(tmp_path, monkeypatch):
 
 
 def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service, tmp_path):
-    manifest = json.loads(Path(uv_service.__file__).with_name("yoao-plugin.json").read_bytes())
+    manifest = json.loads(Path(uv_service.__file__).with_name("manifest.json").read_bytes())
+    ext = manifest["extension"]
     with TestClient(uv_service.app, headers=AUTH) as client:
         assert client.get("/setup", headers={"Authorization": "Bearer wrong"}).status_code == 403
         setup = client.get("/setup").json()
         assert setup["protocol_version"] == PROTOCOL_VERSION
         assert setup["plugin_identity"] == {key: manifest[key] for key in ("plugin_id", "version")}
         assert setup["registry_id"] == REGISTRY
-        assert setup["runtime_info"]["device"] == manifest["resource"]["device"] == "cpu"
+        assert setup["runtime_info"]["device"] == ext["compute"]["device"] == "cpu"
         assert setup["managed_model_compatibility"] == []
         assert setup["terminal_lifecycle"] == {"terminal_drain_endpoint": "/lifecycle/terminal-drain"}
         assert "managed_lifecycle" not in setup
         models = {model["id"]: model for model in setup["models"]}
-        assert set(models) == {model["id"] for model in manifest["models"]}
-        for expected in manifest["models"]:
+        assert set(models) == {model["id"] for model in ext["models"]}
+        for expected in ext["models"]:
             model = models[expected["id"]]
             assert {key: model[key] for key in expected} == expected
             assert model["resource_profile"]["device"] == "cpu"
@@ -86,7 +86,7 @@ def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service
         assert response.status_code == 200
         assert response.headers[GPU_HEALTH_CHALLENGE_HEADER] == challenge
         health = response.json()
-        assert health["pool_topology"] == setup["pool_topology"] == manifest["pools"]
+        assert health["pool_topology"] == setup["pool_topology"] == ext["pools"]
         assert health["compute"]["configured_device"] == "cpu"
         assert health["compute"]["cpu_fallback_supported"] is False
         assert health["gpu_info"] is None

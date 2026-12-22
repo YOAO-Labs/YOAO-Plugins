@@ -107,7 +107,7 @@ jobs:
               rapidocr-*-linux-amd64-cpu)
                 uv pip install --python .venv/bin/python -r requirements.lock
                 uv pip check --python .venv/bin/python
-                .venv/bin/python -I -c 'import main, onnxruntime, uvicorn; assert main.app'
+                YOAO_PLUGIN_HOST=127.0.0.1 .venv/bin/python -I -c 'import main, onnxruntime, uvicorn; assert main.app'
                 ;;
               *-linux-arm64-*)
                 uv pip install --dry-run --python-platform aarch64-unknown-linux-gnu --python .venv/bin/python -r requirements.lock
@@ -255,7 +255,7 @@ jobs:
           uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/yolo-publisher/yoao_yolo_plugin-*.whl
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/plugins/inference/yolo/.venv/bin/python" -I -m scripts.prepare_assets --help
-          "$GITHUB_WORKSPACE/plugins/inference/yolo/.venv/bin/python" -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("yolo_plugin").joinpath("pretrained-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-yolo-plugin").locate_file(f).is_file() for f in distribution("yoao-yolo-plugin").files)'
+          YOAO_PLUGIN_HOST=127.0.0.1 "$GITHUB_WORKSPACE/plugins/inference/yolo/.venv/bin/python" -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("yolo_plugin").joinpath("pretrained-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-yolo-plugin").locate_file(f).is_file() for f in distribution("yoao-yolo-plugin").files)'
       - name: Run complete YOLO CPU suite
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider
       - name: Verify plugin-owned selection descriptors
@@ -304,7 +304,7 @@ jobs:
           uv pip install --python "$(command -v python)" --no-deps "$RUNNER_TEMP"/rapidocr-publisher/yoao_rapidocr_plugin-*.whl
           cd "$RUNNER_TEMP"
           python -I -m plugin_assets --help
-          python -I -c 'import site; from pathlib import Path; from importlib.metadata import distribution; import main, pretrained_manifest; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert pretrained_manifest.descriptor()["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-rapidocr-plugin").locate_file(f).is_file() for f in distribution("yoao-rapidocr-plugin").files)'
+          YOAO_PLUGIN_HOST=127.0.0.1 python -I -c 'import site; from pathlib import Path; from importlib.metadata import distribution; import main, pretrained_manifest; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert pretrained_manifest.descriptor()["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-rapidocr-plugin").locate_file(f).is_file() for f in distribution("yoao-rapidocr-plugin").files)'
       - name: Run complete RapidOCR CPU suite
         run: python -m pytest -q -p no:cacheprovider plugins/inference/rapidocr/tests
 
@@ -346,7 +346,7 @@ jobs:
           uv pip install --python "$(command -v python)" --no-deps "$RUNNER_TEMP"/onnxtools-publisher/yoao_onnxtools_plugin-*.whl
           cd "$RUNNER_TEMP"
           python -I -m uvicorn --version
-          python -I -c 'import json, site, sys; from pathlib import Path; from importlib.metadata import distribution; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads((Path(sys.prefix)/"share/yoao-onnxtools-plugin/pretrained-model-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-onnxtools-plugin").locate_file(f).is_file() for f in distribution("yoao-onnxtools-plugin").files)'
+          YOAO_PLUGIN_HOST=127.0.0.1 python -I -c 'import json, site, sys; from pathlib import Path; from importlib.metadata import distribution; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads((Path(sys.prefix)/"share/yoao-onnxtools-plugin/pretrained-model-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-onnxtools-plugin").locate_file(f).is_file() for f in distribution("yoao-onnxtools-plugin").files)'
       - name: Run complete ONNXTools CPU suite
         run: python -m pytest -q -p no:cacheprovider plugins/inference/onnxtools/tests
 
@@ -387,7 +387,7 @@ jobs:
           uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/grounded-sam2-publisher/yoao_grounded_sam2_plugin-*.whl
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/plugins/inference/grounded-sam2/.venv/bin/python" -I -m uvicorn --version
-          "$GITHUB_WORKSPACE/plugins/inference/grounded-sam2/.venv/bin/python" -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("grounded_sam2_plugin").joinpath("pretrained-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-grounded-sam2-plugin").locate_file(f).is_file() for f in distribution("yoao-grounded-sam2-plugin").files)'
+          YOAO_PLUGIN_HOST=127.0.0.1 "$GITHUB_WORKSPACE/plugins/inference/grounded-sam2/.venv/bin/python" -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("grounded_sam2_plugin").joinpath("pretrained-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-grounded-sam2-plugin").locate_file(f).is_file() for f in distribution("yoao-grounded-sam2-plugin").files)'
       - name: Run complete Grounded-SAM2 CPU suite
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider
 
@@ -433,6 +433,6 @@ jobs:
           uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/sam3-publisher/yoao_sam3_plugin-*.whl
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/plugins/inference/sam3/.venv/bin/python" -I -m uvicorn --version
-          "$GITHUB_WORKSPACE/plugins/inference/sam3/.venv/bin/python" -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("sam3_plugin").joinpath("pretrained-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-sam3-plugin").locate_file(f).is_file() for f in distribution("yoao-sam3-plugin").files)'
+          YOAO_PLUGIN_HOST=127.0.0.1 "$GITHUB_WORKSPACE/plugins/inference/sam3/.venv/bin/python" -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import main; assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("sam3_plugin").joinpath("pretrained-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-sam3-plugin").locate_file(f).is_file() for f in distribution("yoao-sam3-plugin").files)'
       - name: Run complete SAM3 CPU suite
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider

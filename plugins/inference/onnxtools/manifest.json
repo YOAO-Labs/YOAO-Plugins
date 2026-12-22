@@ -1,0 +1,98 @@
+{
+  "manifest_schema": "yoao-extension-manifest/v1",
+  "extension_point": "inference",
+  "plugin_id": "onnxtools",
+  "version": "0.3.0",
+  "display_name": "ONNX Tools",
+  "description": "Two-stage vehicle detection and attribute classification inference plugin built on onnxtools and ONNX Runtime.",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/onnxtools",
+  "publisher": "YOAO Official",
+  "license": "MIT",
+  "protocol_version": "yoao-inference/v2",
+  "entrypoint": [
+    "python3",
+    "-m",
+    "uvicorn",
+    "main:app",
+    "--host",
+    "0.0.0.0",
+    "--port",
+    "8004",
+    "--workers",
+    "1"
+  ],
+  "capabilities": [
+    "inference",
+    "detection",
+    "classification"
+  ],
+  "resource": {
+    "memory_mb": 2048
+  },
+  "extension": {
+    "execution_mode": "container",
+    "models": [
+      {
+        "id": "vehicle-attr",
+        "task": "detect",
+        "is_interactive": false,
+        "supported_prompts": [
+          "none"
+        ],
+        "supported_inputs": [
+          "full_image",
+          "crop"
+        ],
+        "supported_geometric_outputs": [
+          "bbox"
+        ]
+      },
+      {
+        "id": "vehicle-detect",
+        "task": "detect",
+        "is_interactive": false,
+        "supported_prompts": [
+          "none"
+        ],
+        "supported_inputs": [
+          "full_image",
+          "crop"
+        ],
+        "supported_geometric_outputs": [
+          "bbox"
+        ]
+      },
+      {
+        "id": "vehicle-attr-classify",
+        "task": "classify",
+        "is_interactive": false,
+        "supported_prompts": [
+          "none"
+        ],
+        "supported_inputs": [
+          "full_image",
+          "crop"
+        ],
+        "supported_geometric_outputs": []
+      }
+    ],
+    "pools": {
+      "pipeline": {
+        "cap": 1
+      },
+      "detector": {
+        "cap": 1
+      },
+      "va": {
+        "cap": 1
+      }
+    },
+    "compute": {
+      "device": "cuda",
+      "gpu_memory_mb": 2048
+    },
+    "asset_manifest_sha256": "5260902edaa46bbcde22dd3ac9f9d791d82a99d072501f41109236f563ff944c",
+    "allowed_asset_sources": [],
+    "managed_model_compatibility": []
+  }
+}

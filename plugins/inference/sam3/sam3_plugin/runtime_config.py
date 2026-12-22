@@ -3,16 +3,10 @@ from __future__ import annotations
 
 import os
 
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
-
 
 def checkpoint_dir() -> str:
-    token_file = migrated_value(
-        os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-    )
-    data_dir = migrated_value(
-        os.environ, "YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR"
-    )
+    token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
+    data_dir = os.environ.get("YOAO_PLUGIN_DATA_DIR")
     if token_file:
         if data_dir is None:
             raise KeyError("YOAO_PLUGIN_DATA_DIR")
@@ -23,13 +17,9 @@ def checkpoint_dir() -> str:
 
 
 def configured_device() -> str:
-    token_file = migrated_value(
-        os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-    )
+    token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
     if token_file:
-        device = migrated_value(
-            os.environ, "YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE"
-        )
+        device = os.environ.get("YOAO_PLUGIN_DEVICE")
         if device is None:
             raise KeyError("YOAO_PLUGIN_DEVICE")
     else:
