@@ -52,8 +52,10 @@ from yoao_plugin_sdk.inference.runtime import (
     WorkloadOperation,
     artifact_evidence,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     effective_device_value,
     fetch_image,
+    plugin_manifest_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
@@ -179,6 +181,10 @@ MAX_PREDICT_REQUEST_BYTES = 6 * 1024 * 1024
 
 # /setup 协议标准化暴露 backend 镜像版本 (与 FastAPI app.version 同源).
 BACKEND_VERSION = os.getenv("BACKEND_VERSION", "0.10.1")
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-grounded-sam2-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 VIDEO_SESSION_TTL_SECONDS = 300.0
 
 
@@ -200,11 +206,11 @@ class DevicePolicy:
 
     @property
     def cpu_fallback_supported(self) -> bool:
-        return not self.strict_cuda
+        return self.configured_device != "cuda:0"
 
     @classmethod
     def resolve(cls, *, plugin_mode: bool) -> "DevicePolicy":
-        configured = os.environ["YOAO_PLUGIN_DEVICE"] if plugin_mode else "cuda"
+        configured = os.environ.get("YOAO_PLUGIN_DEVICE") or "cuda"
         return cls(
             configured_device=configured,
             strict_cuda=plugin_mode and configured == "cuda:0",
@@ -352,7 +358,7 @@ async def lifespan(app: FastAPI):
         ),
         legacy_unload_fn=_legacy_unload_image,
         **(options or {
-            "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None,
+            "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
             "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID") or None,
         }),
     )
@@ -964,12 +970,11 @@ async def health(response: Response) -> dict:
             "cpu_fallback_supported": runtime.device_policy.cpu_fallback_supported,
         },
         "residency": residency_payload,
+        "pool_topology": _pool_topology(),
         "idle_unload_seconds": IDLE_UNLOAD_SECONDS,
     }
-    if runtime.plugin_mode or plugin_lifecycle_options():
-        payload["pool_topology"] = _pool_topology()
-        if runtime.device_policy.configured_device == "cpu":
-            payload["gpu_info"] = None
+    if runtime.device_policy.configured_device == "cpu":
+        payload["gpu_info"] = None
     return payload
 
 
@@ -1229,6 +1234,15 @@ def setup() -> dict:
                 cuda_build=runtime.plugin_cuda_runtime,
                 physical_gpu_uuid=runtime.plugin_gpu_facts["device_uuid"],
             )
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        base.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=_pool_topology(),
+                runtime_versions=_plugin_runtime_versions(),
+                device=runtime.device_policy.configured_device.partition(":")[0],
+            )
+        )
     if runtime.plugin_lifecycle_verified or (
         MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options())
     ):

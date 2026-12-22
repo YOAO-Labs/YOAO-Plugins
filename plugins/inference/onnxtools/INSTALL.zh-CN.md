@@ -8,7 +8,8 @@
 
 本仓库与构建镜像均不包含模型权重。`pretrained-model-assets.json` 记录了两个 ONNX 文件（检测模型 `rtdetr-2024080100.onnx` 与属性分类模型 `va_260612.onnx`）的预期大小与 SHA-256 摘要。
 
-- 插件模式（设置 `YOAO_PLUGIN_TOKEN_FILE`）下，须将已审批权重只读挂载到 `YOAO_PLUGIN_DATA_DIR/models`。
+- 使用 Compose 独立部署时，将 `YOAO_PLUGIN_TOKEN_FILE` 设为宿主机上的私有 Bearer 令牌文件路径。Compose 会以只读方式挂载该文件。配置令牌不会注册服务。
+- 已注册的受管服务须将已审批权重只读挂载到 `YOAO_PLUGIN_DATA_DIR/models`。
 - 独立模式下，从 `ONNXTOOLS_MODEL_DIR`（默认 `/app/models`）加载权重。
 
 ## 关键配置

@@ -8,7 +8,8 @@
 
 本仓库与构建镜像均不包含模型权重或分词器文件。服务强制开启 Hugging Face 离线模式（`HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`），缺失权重时直接报错而不自动联网下载。`grounded_sam2_plugin/pretrained-assets.json` 记录了 SAM 2.1、GroundingDINO 与 `bert-base-uncased` 文件的 SHA-256 摘要。
 
-- 插件模式（设置 `YOAO_PLUGIN_TOKEN_FILE`）下，权重位于 `YOAO_PLUGIN_DATA_DIR/checkpoints`。
+- 使用 Compose 独立部署时，将 `YOAO_PLUGIN_TOKEN_FILE` 设为宿主机上的私有 Bearer 令牌文件路径。Compose 会以只读方式挂载该文件。配置令牌不会注册服务。
+- 已注册的受管服务从 `YOAO_PLUGIN_DATA_DIR/checkpoints` 读取权重。
 - 独立模式下，默认从 `CHECKPOINT_DIR`（`/app/checkpoints`）读取权重。
 - 所有图像变体均须在 `checkpoints/bert-base-uncased/` 下准备完整的本地 BERT 文件（`config.json`、`tokenizer.json`、`tokenizer_config.json`、`vocab.txt`、`model.safetensors`）。
 - 管理员可在独立的获准环境中运行 `scripts/download_checkpoints.py` 下载 SAM 2.1 与 GroundingDINO 权重；BERT 文件须另行准备。

@@ -31,7 +31,7 @@ RUN --mount=type=bind,from=first-party,target=/first-party \
 COPY plugins/inference/onnxtools/pyproject.toml plugins/inference/onnxtools/LICENSE plugins/inference/onnxtools/main.py \
      plugins/inference/onnxtools/predictor.py plugins/inference/onnxtools/schemas.py plugins/inference/onnxtools/attribute_schema.py \
      plugins/inference/onnxtools/handle_pool.py /build/yoao-onnxtools-plugin/
-COPY plugins/inference/onnxtools/pretrained-model-assets.json /build/yoao-onnxtools-plugin/
+COPY plugins/inference/onnxtools/manifest.json plugins/inference/onnxtools/pretrained-model-assets.json /build/yoao-onnxtools-plugin/
 COPY plugins/inference/onnxtools/scripts/create_plugin_manifest.py /build/yoao-onnxtools-plugin/scripts/
 COPY plugins/inference/onnxtools/scripts/validate_managed_lifecycle.py /build/yoao-onnxtools-plugin/scripts/
 RUN python3 -m pip install --no-build-isolation --no-deps /build/yoao-onnxtools-plugin \

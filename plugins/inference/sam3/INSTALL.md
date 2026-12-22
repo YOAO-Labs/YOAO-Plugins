@@ -8,7 +8,8 @@ Use this guide to stage weights, configure `yoao-sam3-plugin`, and verify runtim
 
 No weights are bundled in this repository or built images, and the service never downloads checkpoints at startup. `sam3_plugin/pretrained-assets.json` pins the expected paths, sizes, and SHA-256 digests for `checkpoints/sam3.pt` (`facebook/sam3`) and `checkpoints/sam3.1_multiplex.pt` (`facebook/sam3.1`).
 
-- In plugin mode (`YOAO_PLUGIN_TOKEN_FILE` set), mount approved weights under `YOAO_PLUGIN_DATA_DIR/checkpoints`.
+- For standalone Compose, set `YOAO_PLUGIN_TOKEN_FILE` to the host path of a private Bearer token file. Compose mounts it read-only. Authentication does not register the service.
+- For a registered service, mount approved weights under `YOAO_PLUGIN_DATA_DIR/checkpoints`.
 - In standalone mode, checkpoints default to `CHECKPOINT_DIR` (`/app/checkpoints`).
 - Both Hugging Face repositories are separately gated. Authorized administrators must obtain access independently and may run `scripts/download_checkpoints.py` in a separate preparation environment; never bake credentials into container images.
 

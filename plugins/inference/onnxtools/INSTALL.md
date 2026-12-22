@@ -8,7 +8,8 @@ Use this guide to stage weights, configure `yoao-onnxtools-plugin`, and verify r
 
 No model weights are bundled in this repository or built images. `pretrained-model-assets.json` describes the two ONNX files (`rtdetr-2024080100.onnx` for vehicle detection and `va_260612.onnx` for attribute classification) with their expected sizes and SHA-256 digests.
 
-- In plugin mode (`YOAO_PLUGIN_TOKEN_FILE` set), mount approved weights read-only under `YOAO_PLUGIN_DATA_DIR/models`.
+- For standalone Compose, set `YOAO_PLUGIN_TOKEN_FILE` to the host path of a private Bearer token file. Compose mounts it read-only. Authentication does not register the service.
+- For a registered service, mount approved weights read-only under `YOAO_PLUGIN_DATA_DIR/models`.
 - In standalone mode, mount weights under `ONNXTOOLS_MODEL_DIR` (default `/app/models`).
 
 ## Configuration

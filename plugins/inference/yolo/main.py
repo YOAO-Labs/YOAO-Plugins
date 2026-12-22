@@ -41,11 +41,13 @@ from yoao_plugin_sdk.inference.runtime import (
     ManagedGpuLifecycle,
     WorkloadOperation,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     effective_device,
     effective_device_value,
     free_gpu_memory,
     is_device_error,
     latch_cpu,
+    plugin_manifest_identity,
     versions_payload,
     validate_single_gpu_device_set,
 )
@@ -155,6 +157,10 @@ logging.basicConfig(
 
 BACKEND_VERSION = "0.1.1"  # backend 仓自身版本, 与 ultralytics 版本独立
 MODEL_VERSION = "ultralytics-8.4.x"
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-yolo-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 
 _PLUGIN_DATA_DIR = os.environ.get("YOAO_PLUGIN_DATA_DIR")
 DEVICE = (
@@ -508,6 +514,8 @@ async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
     plugin_mode = bool(plugin_options)
+    if _UV_PLAN and not plugin_mode:
+        raise RuntimeError("YOLO uv weight plans require a registered plugin instance")
     device_policy = DevicePolicy.resolve(plugin_mode=plugin_mode)
     runtime = AppRuntime(
         state=AppState.STARTING,
@@ -590,7 +598,7 @@ async def lifespan(app: FastAPI):
             runtime.plugin_lifecycle_verified if plugin_options else MANAGED_LIFECYCLE_VERIFIED
         ),
         **(plugin_options or {
-            "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None,
+            "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
             "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID") or None,
         }),
     )
@@ -717,11 +725,11 @@ async def health(response: Response) -> dict[str, Any]:
             for key in ("cap", "current_size", "loaded_keys", "last_evict")
         },
         "residency": residency_payload,
-        "gpu_info": gpu_info,
+        "pool_topology": {"models": {"cap": pool_snapshot["cap"]}},
+        "gpu_info": gpu_info if configured_device != "cpu" else None,
         "host": host,
     }
     if runtime.plugin_mode or plugin_lifecycle_options():
-        payload["pool_topology"] = {"models": {"cap": pool_snapshot["cap"]}}
         if not runtime.device_policy.strict_cuda or "uuid_source" not in gpu_info:
             payload["gpu_info"] = None
     return payload
@@ -1260,19 +1268,24 @@ def setup() -> dict[str, Any]:
                 for variant in axis["variants"]:
                     if "vram_gb" in variant:
                         variant["vram_gb"] = 0
+    pools = {"models": {"cap": MODEL_POOL_CAP}}
     if runtime.plugin_mode or plugin_lifecycle_options():
-        payload.update(
-            plugin_setup_fields(
-                {"models": {"cap": MODEL_POOL_CAP}},
-                _plugin_runtime_versions(runtime.plugin_cuda_runtime),
-            )
-        )
+        payload.update(plugin_setup_fields(pools, _plugin_runtime_versions(runtime.plugin_cuda_runtime)))
         if runtime.plugin_gpu_facts:
             payload["runtime_info"].update(
                 driver_version=runtime.plugin_gpu_facts["driver_version"],
                 total_memory_mb=runtime.plugin_gpu_facts["total_memory_mb"],
                 cuda_build=torch.version.cuda if _UV_PLAN else runtime.plugin_cuda_runtime,
             )
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        payload.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=pools,
+                runtime_versions=_plugin_runtime_versions(),
+                device=configured_device.partition(":")[0],
+            )
+        )
     if runtime.uv_gpu is not None:
         payload["uv_gpu_qualification"] = runtime.uv_gpu.report
         payload["uv_model_cycles"] = runtime.uv_gpu.model_cycles

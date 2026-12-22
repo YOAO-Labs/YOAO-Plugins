@@ -8,7 +8,8 @@ Use this guide to stage weights, configure `yoao-grounded-sam2-plugin`, and veri
 
 No checkpoints or tokenizers are bundled in this repository or built images. The service enforces Hugging Face offline mode (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`) and fails fast when required files are missing. `grounded_sam2_plugin/pretrained-assets.json` pins the official SAM 2.1, GroundingDINO, and `bert-base-uncased` files with SHA-256 digests.
 
-- In plugin mode (`YOAO_PLUGIN_TOKEN_FILE` set), stage approved checkpoints under `YOAO_PLUGIN_DATA_DIR/checkpoints`.
+- For standalone Compose, set `YOAO_PLUGIN_TOKEN_FILE` to the host path of a private Bearer token file. Compose mounts it read-only. Authentication does not register the service.
+- For a registered service, stage approved checkpoints under `YOAO_PLUGIN_DATA_DIR/checkpoints`.
 - In standalone mode, checkpoints default to `CHECKPOINT_DIR` (`/app/checkpoints`).
 - Every image variant also requires local `bert-base-uncased` files under `checkpoints/bert-base-uncased/` (`config.json`, `tokenizer.json`, `tokenizer_config.json`, `vocab.txt`, `model.safetensors`).
 - Administrators can run `scripts/download_checkpoints.py` in a separate authorized environment to fetch SAM 2.1 and GroundingDINO weights; BERT files must be staged separately.

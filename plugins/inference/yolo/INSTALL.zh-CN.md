@@ -10,7 +10,8 @@
 
 本仓库与构建镜像均不包含模型权重。`yolo_plugin/pretrained-assets.json` 描述了 30 个受控检测与分割基础模型（`yolov8`、`yolo11`、`yolo26` × `n/s/m/l/x`）以及 6 个推理与文本编码器资产（`yolo11s-pose.pt`、`yolo11s-obb.pt`、`yolov8s-worldv2.pt`、`yoloe-11s-seg.pt`、`ViT-B-32.pt`、`mobileclip_blt.ts`）。
 
-- 插件模式（设置 `YOAO_PLUGIN_TOKEN_FILE`）下，可变权重与回执位于 `YOAO_PLUGIN_DATA_DIR/checkpoints`，已校验受控资产位于 `YOAO_PLUGIN_DATA_DIR/model-assets`。
+- 使用 Compose 独立部署时，将 `YOAO_PLUGIN_TOKEN_FILE` 设为宿主机上的私有 Bearer 令牌文件路径。Compose 会以只读方式挂载该文件。配置令牌不会注册服务。
+- 已注册的受管容器将可变权重与回执放在 `YOAO_PLUGIN_DATA_DIR/checkpoints`，已校验受控资产位于 `YOAO_PLUGIN_DATA_DIR/model-assets`。
 - 独立模式下默认从 `YOLO_CHECKPOINTS_DIR`（`/app/checkpoints`）读取权重。
 - 管理员可使用 `python -m scripts.prepare_assets`（从已审批的本地权重文件准备受控资产）或 `python -m scripts.download_weights`（按需下载闭集官方权重）。
 - 设置 `YOLO_STRICT_OFFLINE=1` 可禁止 Ultralytics 联网下载权重；离线使用开放词汇模型时仍须提前准备本地文本编码器并隔离网络。
@@ -21,7 +22,7 @@
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `YOAO_PLUGIN_TOKEN_FILE` | 空 | 设置后启用插件模式；私有 Bearer 令牌文件路径（不少于 32 个字符） |
+| `YOAO_PLUGIN_TOKEN_FILE` | Compose 独立部署时必填 | 私有 Bearer 令牌文件路径（不少于 32 个字符） |
 | `YOAO_PLUGIN_DEVICE` / `YOLO_DEVICE` | `cuda:0` | 运行设备（`cpu` 或 `cuda:0`）；插件模式读取 `YOAO_PLUGIN_DEVICE` |
 | `YOAO_PLUGIN_DATA_DIR` / `YOLO_CHECKPOINTS_DIR` | `/app/checkpoints` | 资产根目录；插件模式使用 `YOAO_PLUGIN_DATA_DIR` |
 | `YOLO_MODEL_POOL_CAP` | `2` | 模型池最大常驻模型数 |

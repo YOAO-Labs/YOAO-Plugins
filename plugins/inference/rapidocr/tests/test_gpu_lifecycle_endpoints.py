@@ -321,6 +321,7 @@ def test_setup_and_health_publish_verified_managed_lifecycle(managed_client) -> 
     health = client.get("/health").json()
 
     assert setup["managed_lifecycle"]["protocol_version"] == "1"
+    assert "plugin_identity" not in setup
     assert health["residency"]["state"] == "unloaded"
     assert health["residency"]["gpu_loaded"] is False
     assert set(health["residency"]["pools"]) == {"engines"}

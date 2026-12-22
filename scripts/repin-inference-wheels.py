@@ -57,6 +57,7 @@ def main():
         "python", "-I",
     ]
     subprocess.run(run + ["-c", (
+        "from yoao_plugin_sdk.inference.runtime import direct_plugin_setup_fields, plugin_manifest_identity; "
         "from yoao_plugin_sdk.inference.runtime.plugin_service import install_plugin_boundary; "
         "from yoao_inference_contract.plugin import InferenceExtensionV1, parse_inference_manifest; "
         "from yoao_plugin_sdk.manifest import InferenceExtensionV1 as PluginExtension; "

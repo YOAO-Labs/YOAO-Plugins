@@ -8,7 +8,8 @@
 
 本仓库与构建镜像均不包含模型权重，服务启动时也不会自动下载权重。`sam3_plugin/pretrained-assets.json` 记录了 `checkpoints/sam3.pt`（`facebook/sam3`）与 `checkpoints/sam3.1_multiplex.pt`（`facebook/sam3.1`）的路径、大小与 SHA-256 摘要。
 
-- 插件模式（设置 `YOAO_PLUGIN_TOKEN_FILE`）下，权重挂载到 `YOAO_PLUGIN_DATA_DIR/checkpoints`。
+- 使用 Compose 独立部署时，将 `YOAO_PLUGIN_TOKEN_FILE` 设为宿主机上的私有 Bearer 令牌文件路径。Compose 会以只读方式挂载该文件。配置令牌不会注册服务。
+- 已注册的受管服务须将权重挂载到 `YOAO_PLUGIN_DATA_DIR/checkpoints`。
 - 独立模式下，默认从 `CHECKPOINT_DIR`（`/app/checkpoints`）读取权重。
 - 上述两个 Hugging Face 仓库均为独立门控（gated）仓库。获准管理员须分别申请访问权限，并可在独立的准备环境中运行 `scripts/download_checkpoints.py`；切勿将访问凭据打入容器镜像。
 

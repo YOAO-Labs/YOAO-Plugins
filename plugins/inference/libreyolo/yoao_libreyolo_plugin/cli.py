@@ -21,6 +21,7 @@ def serve(args, provider_factory=Provider):
     from importlib.metadata import version
     import torch
     import uvicorn
+    from yoao_plugin_sdk.inference.runtime import plugin_manifest_identity
     from yoao_plugin_sdk.inference.runtime.managed_models import ManagedModelStore
     from yoao_plugin_sdk.inference import DetectionConfig, create_detection_app
     from yoao_protocol_v2.lifecycle import load_verify_keyring
@@ -29,8 +30,8 @@ def serve(args, provider_factory=Provider):
     from .qualification import current_gpu, verify_qualification
 
     data = Path(os.environ.get("YOAO_PLUGIN_DATA_DIR", "/var/lib/yoao-libreyolo"))
-    registry = os.environ.get("YOAO_PLUGIN_REGISTRY_ID")
-    resource = os.environ.get("YOAO_PLUGIN_GPU_RESOURCE_ID")
+    registry = os.environ.get("YOAO_PLUGIN_REGISTRY_ID") or None
+    resource = os.environ.get("YOAO_PLUGIN_GPU_RESOURCE_ID") or None
     keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
     local = args.local
     if local and (
@@ -64,6 +65,7 @@ def serve(args, provider_factory=Provider):
         torch.backends.cudnn.allow_tf32 = False
     gpu_facts = current_gpu(physical_gpu_uuid) if physical_gpu_uuid else None
     provider = provider_factory()
+    execution_scope = "managed" if registry else "direct"
 
     def runtime_info():
         facts = {
@@ -83,7 +85,7 @@ def serve(args, provider_factory=Provider):
             **actual_versions,
             "cuda_build": torch.version.cuda,
             "device": "cpu" if args.device == "cpu" else "cuda",
-            "execution_scope": "local" if local else "managed",
+            "execution_scope": "local" if local else execution_scope,
             "precision": None,
             "half": None,
             "amp": None,
@@ -112,7 +114,7 @@ def serve(args, provider_factory=Provider):
     if "t" not in available:
         raise ValueError("Prepare the pinned YOLOv9t asset before starting the service")
     origins = csv("YOAO_PLUGIN_ASSET_ORIGINS")
-    managed = not local or bool(origins)
+    managed = bool(registry or origins)
     store = (
         ManagedModelStore(
             data / "managed",
@@ -159,7 +161,7 @@ def serve(args, provider_factory=Provider):
         catalog=available,
         default_model="t",
         series="yolov9",
-        versions={"libreyolo": "1.6.0"},
+        versions=actual_versions,
         managed_store=store,
         runtime_receipt=runtime_receipt if managed else None,
         install_request_model=install_request_model(origins) if managed else None,
@@ -178,7 +180,9 @@ def serve(args, provider_factory=Provider):
         expected_registry_id=registry,
         expected_gpu_resource_id=resource,
         physical_gpu_uuid=physical_gpu_uuid,
-        plugin_identity={"plugin_id": "libreyolo", "version": "0.1.0"},
+        plugin_identity=plugin_manifest_identity(
+            "yoao-libreyolo-plugin", source_root=Path(__file__).resolve().parents[1]
+        ),
         runtime_info=runtime_info,
         allowed_image_hosts=csv("YOAO_PLUGIN_IMAGE_HOSTS"),
         evictable_verified=qualified,

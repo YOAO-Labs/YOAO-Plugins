@@ -32,7 +32,9 @@ from yoao_plugin_sdk.inference.runtime import (
     WorkloadOperation,
     artifact_evidence,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     physical_gpu_identity,
+    plugin_manifest_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
@@ -94,6 +96,11 @@ logging.basicConfig(
 )
 
 BACKEND_VERSION = "0.4.0"
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-onnxtools-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
+_POOL_TOPOLOGY = {name: {"cap": 1} for name in HANDLE_ORDER}
 MODEL_VERSION = "onnxtools-rtdetr+va"
 VA_MODEL_VERSION = "onnxtools-va"
 DET_ONLY_MODEL_VERSION = "onnxtools-rtdetr"
@@ -205,7 +212,9 @@ class AppRuntime:
     idle_task: asyncio.Task[None] | None = None
     provider_preference: list[str] | None = None
     gpu_facts: dict[str, Any] | None = None
-    runtime_versions: dict[str, str] = field(default_factory=dict)
+    runtime_versions: dict[str, str] = field(
+        default_factory=lambda: {"python": platform.python_version(), "backend": BACKEND_VERSION}
+    )
     lifecycle_verified: bool = False
 
 
@@ -371,14 +380,9 @@ async def lifespan(app: FastAPI):
     runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
     app.state.runtime = runtime
 
-    if policy.plugin_mode:
-        import onnxruntime
+    import onnxruntime
 
-        runtime.runtime_versions = {
-            "python": platform.python_version(),
-            "onnxruntime": str(onnxruntime.__version__),
-            "backend": BACKEND_VERSION,
-        }
+    runtime.runtime_versions["onnxruntime"] = str(onnxruntime.__version__)
     if policy.strict_cuda:
         if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
             raise RuntimeError("CUDA plugin requires the ONNX Runtime CUDA provider")
@@ -412,7 +416,7 @@ async def lifespan(app: FastAPI):
                     {"sha256": weight["sha256"], "size_bytes": weight["size_bytes"]}
                 )
         runtime.lifecycle_verified = plugin_verified_lifecycle(
-            pool_topology={name: {"cap": 1} for name in HANDLE_ORDER},
+            pool_topology=_POOL_TOPOLOGY,
             runtime_versions=runtime.runtime_versions,
             gpu_facts=runtime.gpu_facts or {},
             expected_weights=expected_weights,
@@ -440,8 +444,7 @@ async def lifespan(app: FastAPI):
         **(
             plugin_options
             or {
-                "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID")
-                or None,
+                "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
                 "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID")
                 or None,
             }
@@ -524,7 +527,9 @@ async def health(response: Response) -> dict[str, Any]:
         else DevicePolicy.resolve()
     )
     gpu_info = {}
-    if not policy.plugin_mode or runtime.gpu_facts:
+    if runtime.gpu_facts or (not policy.plugin_mode and (
+        policy.configured_device != "cpu" or _GPU_LIFECYCLE_REGISTRY_ID
+    )):
         gpu_info = {
             key: value for key, value in physical_gpu_identity().items()
             if key in ("physical_device_token", "device_index")
@@ -544,6 +549,7 @@ async def health(response: Response) -> dict[str, Any]:
         "runtime_state": runtime.state.value,
         "loaded_handles": pool_snapshot["current_size"],
         "pool": _pool_status(pool_snapshot),
+        "pool_topology": _POOL_TOPOLOGY,
         "compute": {
             "configured_device": policy.configured_device,
             "effective_provider": pool_snapshot["provider"],
@@ -557,7 +563,6 @@ async def health(response: Response) -> dict[str, Any]:
         payload["compute"]["effective_device"] = (
             "cuda:0" if device == "cuda" else device
         )
-        payload["pool_topology"] = {name: {"cap": 1} for name in HANDLE_ORDER}
         payload["ort_session_counts"] = dict(HANDLE_SESSION_COUNTS)
     return payload
 
@@ -655,10 +660,7 @@ def setup() -> dict[str, Any]:
             mode="json"
         )
     if policy.plugin_mode:
-        fields = plugin_setup_fields(
-            {name: {"cap": 1} for name in HANDLE_ORDER},
-            runtime.runtime_versions,
-        )
+        fields = plugin_setup_fields(_POOL_TOPOLOGY, runtime.runtime_versions)
         fields["runtime_info"]["ort_session_counts"] = dict(HANDLE_SESSION_COUNTS)
         if policy.strict_cuda and runtime.gpu_facts is not None:
             fields["runtime_info"].update(
@@ -669,6 +671,15 @@ def setup() -> dict[str, Any]:
                 }
             )
         payload.update(fields)
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        payload.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=_POOL_TOPOLOGY,
+                runtime_versions=runtime.runtime_versions,
+                device=policy.configured_device,
+            )
+        )
     return payload
 
 

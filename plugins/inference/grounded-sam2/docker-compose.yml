@@ -6,7 +6,10 @@ services:
     profiles: ["gpu"]
     ports:
       - "8001:8001"
+    secrets:
+      - yoao_plugin_token
     environment:
+      YOAO_PLUGIN_TOKEN_FILE: /run/secrets/yoao_plugin_token
       SAM_VARIANT: ${SAM_VARIANT:-tiny}
       DINO_VARIANT: ${DINO_VARIANT:-T}
       BOX_THRESHOLD: ${BOX_THRESHOLD:-0.35}
@@ -50,6 +53,9 @@ services:
       timeout: 10s
       retries: 3
       start_period: 120s
+secrets:
+  yoao_plugin_token:
+    file: ${YOAO_PLUGIN_TOKEN_FILE:?Set the path to the private plugin token file}
 volumes:
   gsam2_checkpoints:
   gsam2_hf_cache:

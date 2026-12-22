@@ -10,7 +10,8 @@
 
 插件共使用 RapidOCR `3.9.0` 对应的 13 个 ONNX 文件（5 个检测、2 个方向分类、6 个识别）。本仓库与构建镜像均不包含模型权重。
 
-- 插件模式（设置 `YOAO_PLUGIN_TOKEN_FILE`）下，权重位于 `YOAO_PLUGIN_DATA_DIR/models`，启动时依据 `python -m plugin_assets` 生成的 `data/assets.json` 校验摘要并拒绝未列入清单的文件。
+- 直连 CPU 服务时，设置 `RAPIDOCR_DEVICE=cpu`，将 `RAPIDOCR_MODEL_DIR` 指向已安装的模型目录，`YOAO_PLUGIN_TOKEN_FILE` 指向私有 Bearer 令牌文件。使用 Compose 时，宿主机上的令牌文件以只读方式挂载，宿主机模型目录由 `RAPIDOCR_MODELS_PATH` 指定。配置令牌不会注册服务。
+- 已注册的受管容器从 `YOAO_PLUGIN_DATA_DIR/models` 读取权重，启动时依据 `python -m plugin_assets` 生成的 `data/assets.json` 校验摘要并拒绝未列入清单的文件。
 - 独立模式下，从 `RAPIDOCR_MODEL_DIR` 读取权重。
 - 管理员可运行 `python -m pretrained_manifest` 查看全部 13 个文件的路径与 SHA-256 清单，或在获准环境中运行 `python -m download_models --models-dir /path/to/models` 显式准备权重。
 

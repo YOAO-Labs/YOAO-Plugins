@@ -25,6 +25,9 @@ include = ["yoao_libreyolo_plugin", "yoao_libreyolo_plugin.*"]
 [tool.setuptools.package-data]
 yoao_libreyolo_plugin = ["controlled-model-assets.json"]
 
+[tool.setuptools.data-files]
+"share/yoao-libreyolo-plugin" = ["manifest.json"]
+
 [tool.uv.sources]
 yoao-libreyolo-native = { path = "native", editable = false }
 yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }

@@ -49,6 +49,9 @@ packages = ["scripts", "grounded_sam2_plugin"]
 [tool.setuptools.package-data]
 grounded_sam2_plugin = ["pretrained-assets.json"]
 
+[tool.setuptools.data-files]
+"share/yoao-grounded-sam2-plugin" = ["manifest.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

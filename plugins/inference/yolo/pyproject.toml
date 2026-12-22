@@ -51,6 +51,9 @@ include-package-data = true
 [tool.setuptools.package-data]
 yolo_plugin = ["pretrained-assets.json"]
 
+[tool.setuptools.data-files]
+"share/yoao-yolo-plugin" = ["manifest.json"]
+
 [tool.uv.sources]
 yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
 yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }

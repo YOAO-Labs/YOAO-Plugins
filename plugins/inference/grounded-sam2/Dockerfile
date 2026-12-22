@@ -38,7 +38,8 @@ COPY scripts/first-party-requirements.lock /tmp/
 RUN --mount=type=bind,from=first-party,target=/first-party \
     python -m pip install --no-deps --no-index --find-links=/first-party \
         --require-hashes -r /tmp/first-party-requirements.lock
-COPY plugins/inference/grounded-sam2/*.py plugins/inference/grounded-sam2/pyproject.toml plugins/inference/grounded-sam2/README.md plugins/inference/grounded-sam2/LICENSE /tmp/grounded-sam2/
+COPY plugins/inference/grounded-sam2/*.py plugins/inference/grounded-sam2/pyproject.toml plugins/inference/grounded-sam2/manifest.json \
+     plugins/inference/grounded-sam2/README.md plugins/inference/grounded-sam2/LICENSE /tmp/grounded-sam2/
 COPY plugins/inference/grounded-sam2/grounded_sam2_plugin/ /tmp/grounded-sam2/grounded_sam2_plugin/
 COPY plugins/inference/grounded-sam2/scripts/ /tmp/grounded-sam2/scripts/
 RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/grounded-sam2 \

@@ -6,7 +6,10 @@ services:
     profiles: ["gpu-yolo"]
     ports:
       - "8003:8003"
+    secrets:
+      - yoao_plugin_token
     environment:
+      YOAO_PLUGIN_TOKEN_FILE: /run/secrets/yoao_plugin_token
       YOLO_DEVICE: ${YOLO_DEVICE:-cuda:0}
       YOLO_MODEL_POOL_CAP: ${YOLO_MODEL_POOL_CAP:-2}
       YOLO_BUILD_TIMEOUT: ${YOLO_BUILD_TIMEOUT:-30}
@@ -42,5 +45,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+secrets:
+  yoao_plugin_token:
+    file: ${YOAO_PLUGIN_TOKEN_FILE:?Set the path to the private plugin token file}
 volumes:
   yolo_checkpoints:

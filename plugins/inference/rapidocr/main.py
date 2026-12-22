@@ -37,7 +37,9 @@ from yoao_plugin_sdk.inference.runtime import (
     PerfHudSample,
     WorkloadOperation,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     physical_gpu_identity,
+    plugin_manifest_identity,
     run_blocking_until_complete,
     validate_single_gpu_device_set,
     versions_payload,
@@ -104,6 +106,10 @@ logging.basicConfig(
 
 BACKEND_VERSION = "0.1.0"
 MODEL_VERSION = "rapidocr-v3.9.0"
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-rapidocr-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 
 POOL_CAP = int(os.environ.get("RAPIDOCR_POOL_CAP", "3"))
 BUILD_TIMEOUT = float(os.environ.get("RAPIDOCR_BUILD_TIMEOUT", "30"))
@@ -181,6 +187,7 @@ class AppRuntime:
     cuda_runtime: str | None = None
     lifecycle_verified: bool = False
     uv_gpu: UvGpuQualification | None = None
+    models_dir: Path | None = None
     installed_assets: frozenset[str] | None = None
     on_demand_assets: OnDemandAssets | None = None
     perf_hud: NvmlPerfHudCollector | None = None
@@ -193,7 +200,9 @@ class AppRuntime:
             return await run_blocking_until_complete(
                 self.on_demand_assets.resolve, model_id, variants
             )
-        return catalog.resolve(model_id, variants, installed_assets=self.installed_assets)
+        return catalog.resolve(
+            model_id, variants, installed_assets=self.installed_assets, models_dir=self.models_dir
+        )
 
 
 def _runtime() -> AppRuntime:
@@ -278,11 +287,12 @@ async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
     policy = DevicePolicy.resolve(plugin_options)
-    uv_plan = os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    uv = os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    uv_plan = uv and policy.plugin_mode
     if uv_plan:
-        if not policy.plugin_mode:
-            raise RuntimeError("RapidOCR uv weight plans require a registered plugin instance")
         policy = replace(policy, cpu_fallback_supported=False)
+    elif uv and os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256"):
+        raise RuntimeError("RapidOCR uv weight plans require a registered plugin instance")
     runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
     app.state.runtime = runtime
 
@@ -294,18 +304,20 @@ async def lifespan(app: FastAPI):
             if (
                 not re.fullmatch(r"[0-9a-f]{64}", asset_sha)
                 or not data_dir.is_absolute()
-                or os.environ.get("YOAO_PLUGIN_ID") != "rapidocr"
+                or os.environ.get("YOAO_PLUGIN_ID") != _PLUGIN_IDENTITY["plugin_id"]
                 or POOL_CAP != 3
                 or os.environ.get("YOAO_PLUGIN_OCI_ARTIFACT")
                 or os.environ.get("YOAO_PLUGIN_IMAGE_ID")
             ):
                 raise RuntimeError("Invalid RapidOCR uv weight plan binding")
             runtime.on_demand_assets = OnDemandAssets(data_dir)
+            runtime.models_dir = runtime.on_demand_assets.models_dir
         else:
             weights, runtime.installed_assets = verify_assets_inventory(data_dir, asset_sha)
-            catalog.MODELS_DIR = str(data_dir / "models")
+            runtime.models_dir = data_dir / "models"
     else:
-        runtime.installed_assets = catalog.discover_installed_assets(catalog.MODELS_DIR)
+        runtime.models_dir = Path(os.environ.get("RAPIDOCR_MODEL_DIR", catalog.MODELS_DIR))
+        runtime.installed_assets = catalog.discover_installed_assets(runtime.models_dir)
     keyring_file = (
         os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if policy.plugin_mode
@@ -389,8 +401,7 @@ async def lifespan(app: FastAPI):
         **(
             plugin_options
             or {
-                "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID")
-                or None,
+                "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
                 "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID")
                 or None,
             }
@@ -414,7 +425,7 @@ async def lifespan(app: FastAPI):
     logger.info(
         "yoao-rapidocr-plugin ready (lazy): model_dir=%s cap=%d configured_device=%s "
         "idle_unload=%.0fs managed_verified=%s",
-        runtime.on_demand_assets.models_dir if runtime.on_demand_assets else catalog.MODELS_DIR,
+        runtime.models_dir,
         POOL_CAP,
         policy.configured_device,
         IDLE_UNLOAD_SECONDS,
@@ -506,7 +517,7 @@ async def health(response: Response) -> dict[str, Any]:
         else PerfHudSample()
     )
     gpu_info: dict[str, Any] = {}
-    if not policy.plugin_mode or runtime.plugin_gpu_facts:
+    if policy.configured_device != "cpu" and (not policy.plugin_mode or runtime.plugin_gpu_facts):
         gpu_info = {
             key: value
             for key, value in physical_gpu_identity().items()
@@ -568,6 +579,7 @@ async def health(response: Response) -> dict[str, Any]:
         "idle_unload_seconds": IDLE_UNLOAD_SECONDS,
         "loaded_engines": pool_snapshot["current_size"],
         "pool": _pool_status(pool_snapshot),
+        "pool_topology": {"engines": {"cap": pool_snapshot["cap"]}},
         "compute": {
             "configured_device": policy.configured_device,
             "effective_provider": pool_snapshot["provider"],
@@ -577,12 +589,10 @@ async def health(response: Response) -> dict[str, Any]:
         "host": host_info or None,
         "residency": residency_payload,
     }
-    if policy.plugin_mode:
-        payload["pool_topology"] = {"engines": {"cap": pool_snapshot["cap"]}}
-        if policy.strict_cuda:
-            payload["ort_session_counts"] = {
-                "engines": len(COMPONENTS) * pool_snapshot["cap"]
-            }
+    if policy.strict_cuda:
+        payload["ort_session_counts"] = {
+            "engines": len(COMPONENTS) * pool_snapshot["cap"]
+        }
     return payload
 
 
@@ -611,13 +621,9 @@ def setup() -> dict[str, Any]:
             installed_assets=runtime.installed_assets,
         ),
     }
+    pools = {"engines": {"cap": POOL_CAP}}
     if policy.plugin_mode:
-        payload.update(
-            plugin_setup_fields(
-                {"engines": {"cap": POOL_CAP}},
-                _plugin_runtime_versions(runtime.cuda_runtime),
-            )
-        )
+        payload.update(plugin_setup_fields(pools, _plugin_runtime_versions(runtime.cuda_runtime)))
         if policy.strict_cuda and runtime.plugin_gpu_facts is not None:
             payload["runtime_info"].update(
                 driver_version=runtime.plugin_gpu_facts["driver_version"],
@@ -627,6 +633,15 @@ def setup() -> dict[str, Any]:
             payload["runtime_info"]["ort_session_counts"] = {
                 "engines": len(COMPONENTS) * POOL_CAP
             }
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        payload.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=pools,
+                runtime_versions=_plugin_runtime_versions(),
+                device=policy.configured_device,
+            )
+        )
     lifecycle_verified = (
         runtime.lifecycle_verified
         if runtime.state is AppState.READY

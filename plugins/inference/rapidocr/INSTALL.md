@@ -10,7 +10,8 @@ For official uv packages with a weight plan, install the service first. Select v
 
 This plugin uses 13 ONNX files from RapidOCR `3.9.0` (5 detection, 2 orientation classification, 6 recognition). Weights are not bundled in this repository or built images.
 
-- In plugin mode (`YOAO_PLUGIN_TOKEN_FILE` set), verified weights reside under `YOAO_PLUGIN_DATA_DIR/models`; at startup the service validates digests against `data/assets.json` generated with `python -m plugin_assets` and rejects unlisted files.
+- For direct CPU inference, set `RAPIDOCR_DEVICE=cpu`, `RAPIDOCR_MODEL_DIR` to your installed models, and `YOAO_PLUGIN_TOKEN_FILE` to a private Bearer token file. Compose mounts the host token file read-only and uses `RAPIDOCR_MODELS_PATH` for the host model directory. Authentication does not register the service.
+- For a registered container, verified weights reside under `YOAO_PLUGIN_DATA_DIR/models`; at startup the service validates digests against `data/assets.json` generated with `python -m plugin_assets` and rejects unlisted files.
 - In standalone mode, weights are loaded from `RAPIDOCR_MODEL_DIR`.
 - Operators can inspect the 13-file catalog of paths and SHA-256 digests with `python -m pretrained_manifest`, or explicitly fetch weights in an authorized environment with `python -m download_models --models-dir /path/to/models`.
 

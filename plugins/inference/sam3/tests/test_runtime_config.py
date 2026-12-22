@@ -15,3 +15,13 @@ def test_native_rejects_cpu_device(monkeypatch):
     monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cpu")
     with pytest.raises(RuntimeError, match="CPU inference is unsupported"):
         configured_device()
+
+
+def test_direct_service_rejects_cpu_before_reporting_ready(monkeypatch):
+    from fastapi.testclient import TestClient
+    import main
+
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cpu")
+    with pytest.raises(RuntimeError, match="CPU inference is unsupported"):
+        with TestClient(main.app):
+            pytest.fail("GPU-only service started on CPU")

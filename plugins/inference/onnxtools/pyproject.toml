@@ -32,7 +32,7 @@ build-backend = "setuptools.build_meta"
 py-modules = ["main", "predictor", "schemas", "attribute_schema", "handle_pool"]
 
 [tool.setuptools.data-files]
-"share/yoao-onnxtools-plugin" = ["pretrained-model-assets.json", "scripts/validate_managed_lifecycle.py", "scripts/create_plugin_manifest.py"]
+"share/yoao-onnxtools-plugin" = ["manifest.json", "pretrained-model-assets.json", "scripts/validate_managed_lifecycle.py", "scripts/create_plugin_manifest.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

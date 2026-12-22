@@ -63,7 +63,9 @@ from yoao_plugin_sdk.inference.runtime import (
     WorkloadOperation,
     artifact_evidence,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     fetch_image,
+    plugin_manifest_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
@@ -150,6 +152,10 @@ MODEL_VERSION = MODEL_VARIANT  # "sam3" (图像模型即 facebook/sam3 单档)
 _VIDEO_MODEL_VERSION = "SAM 3.1"
 # /setup 协议标准化暴露 backend 镜像版本 (与 FastAPI app.version 同源).
 BACKEND_VERSION = os.getenv("BACKEND_VERSION", "0.10.1")
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-sam3-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 IMAGE_DOWNLOAD_TIMEOUT = float(os.getenv("IMAGE_DOWNLOAD_TIMEOUT", "30"))
 EMBEDDING_CACHE_SIZE = int(os.getenv("SAM3_EMBEDDING_CACHE_SIZE", "32"))
 
@@ -209,7 +215,7 @@ def _default_runtime() -> AppRuntime:
     plugin_mode = bool(plugin_lifecycle_options())
     return AppRuntime(
         state=AppState.STARTING,
-        device_policy=DevicePolicy(configured_device="cuda:0"),
+        device_policy=DevicePolicy.resolve(),
         plugin_mode=plugin_mode,
     )
 
@@ -239,19 +245,18 @@ async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
     plugin_mode = bool(plugin_options)
+    device_policy = DevicePolicy.resolve()
     if plugin_options:
         from sam3_plugin.catalog import catalog_sha256
 
         manifest_sha = os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
         if manifest_sha and manifest_sha != catalog_sha256():
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
-        device_policy = DevicePolicy.resolve()
         keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if not keyring_file:
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
         raw_keyring = Path(keyring_file).read_text(encoding="utf-8").strip()
     else:
-        device_policy = DevicePolicy(configured_device="cuda:0")
         raw_keyring = os.getenv("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
     runtime = AppRuntime(
         state=AppState.STARTING,
@@ -348,7 +353,7 @@ async def lifespan(app: FastAPI):
         ),
         legacy_unload_fn=_legacy_unload_all,
         **(plugin_options or {
-            "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None,
+            "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
             "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID") or None,
         }),
     )
@@ -917,7 +922,7 @@ async def health(response: Response) -> dict:
         },
         "residency": residency_payload,
         "idle_unload_seconds": IDLE_UNLOAD_SECONDS,
-        **({"pool_topology": _PLUGIN_POOLS} if (runtime.plugin_mode or plugin_lifecycle_options()) else {}),
+        "pool_topology": _PLUGIN_POOLS,
     }
 
 
@@ -1184,6 +1189,15 @@ def setup() -> dict:
                 total_memory_mb=runtime.plugin_gpu_facts["total_memory_mb"],
                 cuda_build=runtime.plugin_cuda_runtime,
             )
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        base.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=_PLUGIN_POOLS,
+                runtime_versions=_plugin_runtime_versions(),
+                device="cuda",
+            )
+        )
     if runtime.plugin_lifecycle_verified or (
         MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options())
     ):
