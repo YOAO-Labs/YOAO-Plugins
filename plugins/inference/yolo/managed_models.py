@@ -17,10 +17,8 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     load_plugin_token,
     require_plugin_bearer,
 )
-from training_contract.model_return import ultralytics_identity
-from training_contract.inference_runtime import inference_runtime
-from training_contract.models import model_spec
-from training_contract.native_architecture import (
+from yolo_plugin.qualification import inference_runtime, model_spec, ultralytics_identity
+from yolo_plugin.architecture import (
     validate_architecture_yaml,
     matches_architecture_signature,
 )
@@ -245,7 +243,7 @@ class ManagedModelStore(_ManagedModelStore):
             if expected["framework_version"] == "8.4.177" and not segmentation:
                 family, scale = "yolo11", model.model.yaml.get("scale")
             base_model = f"{family}{scale}{'-seg' if segmentation else ''}"
-            spec = model_spec("ultralytics", base_model)
+            spec = model_spec(base_model)
             architecture = model.model.yaml
             head = model.model.model[-1]
             validate_architecture_yaml(

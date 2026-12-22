@@ -118,7 +118,10 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
 
 def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_path):
     env = _plugin_env(tmp_path)
+    del env["YOAO_PLUGIN_TOKEN_FILE"]
     env.update(
+        YOAO_PLUGIN_HOST="127.0.0.1",
+        YOAO_PLUGIN_INSTALLATION_ID="24975bc2-74b7-491d-8011-02553472cb5b",
         YOAO_PLUGIN_EXECUTION_MODE="uv_venv",
         YOAO_PLUGIN_ASSET_MANIFEST_SHA256="a" * 64,
         YOAO_PLUGIN_MANAGED_MODEL_COMPATIBILITY=json.dumps(
@@ -140,8 +143,6 @@ def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_pat
 
         root = Path(os.environ["YOAO_PLUGIN_DATA_DIR"])
         models = root / "models"
-        token = Path(os.environ["YOAO_PLUGIN_TOKEN_FILE"]).read_text()
-        auth = {"Authorization": "Bearer " + token}
         # Give the test its own installed catalog, never change a released digest.
         package = shutil.copytree("yolo_plugin", root.parent / "yolo_plugin")
         sys.path.insert(0, str(root.parent))
@@ -152,7 +153,7 @@ def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_pat
 
         sys.addaudithook(offline)
         import main
-        with TestClient(main.app, headers=auth) as client:
+        with TestClient(main.app) as client:
             health = client.get("/health").json()
             setup = client.get("/setup").json()
             assert health["ready"] and not health["loaded"]
@@ -233,7 +234,7 @@ def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_pat
                     assert {m["model_variants"]["series"] for m in metadata} == {"yolov8", "yolo11"}
                     assert any(m["artifact_sha256"] == expected_sha for m in metadata)
             assert len(selections) == 4
-        with TestClient(main.app, headers=auth) as restarted:
+        with TestClient(main.app) as restarted:
             reboot = restarted.get("/health").json()
             assert not reboot["loaded"]
             assert reboot["residency"]["boot_id"] != health["residency"]["boot_id"]

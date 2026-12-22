@@ -1,6 +1,6 @@
 """Create a native installation intent only for an inspected digest-pinned image.
 
-Requires yoao-inference-contract and its dependencies. This emits no approval:
+Requires yoao-sdk[protocol] and its dependencies. This emits no approval:
 the platform must authorize both the installation and its assets.
 """
 import argparse

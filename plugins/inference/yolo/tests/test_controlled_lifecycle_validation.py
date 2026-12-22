@@ -121,7 +121,7 @@ async def test_installation_cannot_pass_on_receipt_drift_or_missing_conflict_gua
 
 
 def _installed(controlled):
-    from training_contract.model_return import segmentation_identity
+    from yolo_plugin.qualification import segmentation_identity
 
     controlled.receipt = {
         **controlled.reference,
@@ -139,7 +139,7 @@ def test_new_fixture_freezes_each_model_and_runtime_without_changing_legacy(
     controlled, base_model
 ):
     from scripts.controlled_segmentation_validation import _read_fixture
-    from training_contract.model_return import segmentation_identity
+    from yolo_plugin.qualification import segmentation_identity
 
     controlled.fixture.update(
         schema=2, base_model=base_model, framework_version="8.4.183"

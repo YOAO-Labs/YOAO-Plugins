@@ -7,7 +7,26 @@ import gc
 from importlib.metadata import version
 
 import numpy as np
-from training_contract.model_return import LIBRE_FORMAT, LIBRE_RUNTIME
+
+LIBRE_FORMAT = "libreyolo-native-state-dict-1.0"
+LIBRE_RUNTIME = {
+    "revision": 1,
+    "libreyolo": "1.6.0",
+    "torch": "2.14.1+cu132",
+    "torchvision": "0.29.1+cu132",
+    "device": "cpu",
+}
+
+
+def checkpoint_identity(size):
+    if size not in {"t", "s", "m", "c"}:
+        raise ValueError("Unsupported LibreYOLO model size")
+    return {
+        "model_family": "yolo9",
+        "model_size": size,
+        "artifact_format": LIBRE_FORMAT,
+        "runtime_qualification": LIBRE_RUNTIME.copy(),
+    }
 
 
 class ModelState(StrEnum):

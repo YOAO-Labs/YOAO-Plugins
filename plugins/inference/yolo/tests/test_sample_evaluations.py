@@ -767,7 +767,7 @@ async def test_old_weights_require_explicit_runtime_pin_and_emit_actual_version(
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
     import main
-    from training_contract.inference_runtime import inference_runtime
+    from yolo_plugin.qualification import inference_runtime
 
     req, _body, _profile = qualified_batch(EvaluationRequestStore(tmp_path))
     req.context.sample_evaluation = None

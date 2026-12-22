@@ -30,8 +30,7 @@ ENGLISH = {"model_id": "ocr-rec", "model_variants": {"version": "v5", "size": "m
 
 @pytest.fixture
 def uv_service(tmp_path, monkeypatch):
-    token = tmp_path / "token"
-    token.write_text(TOKEN)
+    monkeypatch.delenv("YOAO_PLUGIN_TOKEN_FILE", raising=False)
     for name in (
         "YOAO_PLUGIN_GPU_UUID", "YOAO_PLUGIN_GPU_RESOURCE_ID",
         "YOAO_PLUGIN_IMAGE_ID", "YOAO_PLUGIN_OCI_ARTIFACT",
@@ -39,7 +38,6 @@ def uv_service(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
     for name, value in {
-        "YOAO_PLUGIN_TOKEN_FILE": str(token),
         "YOAO_PLUGIN_REGISTRY_ID": REGISTRY,
         "ROUTE_REGISTRY_ID": REGISTRY,
         "YOAO_PLUGIN_DEVICE": "cpu",
@@ -58,11 +56,23 @@ def uv_service(tmp_path, monkeypatch):
     return importlib.import_module(main.__name__)
 
 
-def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service, tmp_path):
-    manifest = json.loads(Path(uv_service.__file__).with_name("manifest.json").read_bytes())
-    ext = manifest["extension"]
-    with TestClient(uv_service.app, headers=AUTH) as client:
+def test_explicit_credential_still_secures_supervised_loopback(uv_service, tmp_path, monkeypatch):
+    token = tmp_path / "token"
+    token.write_text(TOKEN)
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token))
+    monkeypatch.delitem(sys.modules, main.__name__)
+    secured = importlib.import_module(main.__name__)
+    with TestClient(secured.app) as client:
+        assert client.get("/setup").status_code == 403
         assert client.get("/setup", headers={"Authorization": "Bearer wrong"}).status_code == 403
+        assert client.get("/setup", headers=AUTH).status_code == 200
+        assert client.post("/warmup", headers=AUTH, json=ENGLISH).status_code == 503
+
+
+def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service, tmp_path):
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "manifest.json").read_bytes())
+    ext = manifest["extension"]
+    with TestClient(uv_service.app) as client:
         setup = client.get("/setup").json()
         assert setup["protocol_version"] == PROTOCOL_VERSION
         assert setup["plugin_identity"] == {key: manifest[key] for key in ("plugin_id", "version")}
@@ -134,7 +144,7 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(
     monkeypatch.setattr(predictor, "RapidOCR", construct)
     context = ENGLISH
     request = {"tasks": [{"id": "t1", "file_path": "crop.png"}], "context": context}
-    with TestClient(uv_service.app, headers=AUTH) as client:
+    with TestClient(uv_service.app) as client:
         boot = client.get("/health").json()["residency"]["boot_id"]
         assert client.post("/predict", json=request).status_code == 422
         install_models(pinned_models)
@@ -163,7 +173,7 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(
         replacement.replace(rec)
         assert client.post("/warmup", json=context).json()["cache_hit"] is True
 
-    with TestClient(uv_service.app, headers=AUTH) as restarted:
+    with TestClient(uv_service.app) as restarted:
         assert restarted.get("/health").json()["residency"]["boot_id"] != boot
         assert restarted.post("/warmup", json=context).json()["cache_hit"] is False
         assert len(builds) == 2
@@ -203,7 +213,7 @@ def test_uv_construction_reads_verified_bytes_after_source_replacement(
         build()
 
     monkeypatch.setattr(predictor, "RapidOCR", construct)
-    with TestClient(uv_service.app, headers=AUTH) as client:
+    with TestClient(uv_service.app) as client:
         uv_service.app.state.runtime.uv_gpu = SimpleNamespace(verify_model=verify_model)
         response = client.post("/warmup", json=ENGLISH)
         assert response.status_code == (503 if fail_build else 200), response.text
@@ -219,7 +229,7 @@ def test_uv_cold_build_rejects_source_changed_after_resolution(
     snapshots.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(snapshots))
     builds = []
-    with TestClient(uv_service.app, headers=AUTH) as client:
+    with TestClient(uv_service.app) as client:
         assets = uv_service.app.state.runtime.on_demand_assets
         resolve = assets.resolve
 

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import uvicorn
-from yoao_inference_plugin.app import create_detection_app
-from yoao_inference_plugin.types import DetectionConfig
+from yoao_plugin_sdk.inference import DetectionConfig, create_detection_app
 from yoao_protocol_v2.lifecycle import load_verify_keyring
 
 from .assets import assets, verify
@@ -21,9 +20,6 @@ def run(args, provider_factory=Provider):
         )
     if not 1 <= int(args.port) <= 65535:
         raise ValueError("Qualification server requires a valid TCP port")
-    token = args.token_file.read_text().strip()
-    if len(token) < 32:
-        raise ValueError("Plugin token must contain at least 32 characters")
     verify_keyring = load_verify_keyring(args.keyring_file.read_text())
     if not verify_keyring:
         raise ValueError("Qualification server requires at least one verification key")
@@ -33,7 +29,6 @@ def run(args, provider_factory=Provider):
     item = assets()["t"]
     path = verify(args.asset_dir / item["filename"], item)
     config = DetectionConfig(
-        token=token,
         device=args.device,
         series="yolov9",
         physical_gpu_uuid=actual_uuid,
@@ -46,7 +41,7 @@ def run(args, provider_factory=Provider):
         evictable_verified=True,
         allow_legacy_workloads=True,
     )
-    app = create_detection_app(provider_factory(), config)
+    app = create_detection_app(provider_factory(), config, bind_host="127.0.0.1")
 
     @app.get("/_local/gpu-memory")
     def gpu_memory():

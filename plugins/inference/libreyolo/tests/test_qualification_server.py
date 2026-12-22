@@ -6,11 +6,10 @@ from yoao_libreyolo_plugin import qualification_server
 
 
 def test_local_server_uses_injected_provider_and_loopback(tmp_path, monkeypatch):
-    token, keyring = tmp_path / "token", tmp_path / "keyring"
-    token.write_text("local-token-" * 4)
+    keyring = tmp_path / "keyring"
     keyring.write_text("keys")
     args = SimpleNamespace(device="cuda:0", gpu_uuid="GPU-123", asset_dir=tmp_path,
-                           token_file=token, keyring_file=keyring, registry="registry",
+                           keyring_file=keyring, registry="registry",
                            resource="resource", port=12345)
     monkeypatch.setattr(qualification_server, "verify_device", lambda device, uuid: uuid)
     monkeypatch.setattr(qualification_server, "assets", lambda: {"t": {"filename": "weights.pt"}})
@@ -26,7 +25,8 @@ def test_local_server_uses_injected_provider_and_loopback(tmp_path, monkeypatch)
     app = App()
     provider = object()
     captured = {}
-    def create(actual_provider, config):
+    def create(actual_provider, config, *, bind_host):
+        assert bind_host == "127.0.0.1"
         captured.update(provider=actual_provider, config=config)
         return app
     def serve(actual_app, **kwargs):
@@ -47,14 +47,12 @@ def test_local_server_uses_injected_provider_and_loopback(tmp_path, monkeypatch)
 def test_qualification_server_enforces_startup_guards(tmp_path, monkeypatch):
     import pytest
 
-    token, keyring = tmp_path / "token", tmp_path / "keyring"
-    token.write_text("local-token-" * 4)
+    keyring = tmp_path / "keyring"
     keyring.write_text("keys")
     base = dict(
         device="cuda:0",
         gpu_uuid="GPU-123",
         asset_dir=tmp_path,
-        token_file=token,
         keyring_file=keyring,
         registry="registry",
         resource="resource",
@@ -70,12 +68,6 @@ def test_qualification_server_enforces_startup_guards(tmp_path, monkeypatch):
     # Missing registry/resource rejected
     with pytest.raises(ValueError, match="registry"):
         qualification_server.run(SimpleNamespace(**{**base, "registry": ""}))
-
-    # Short token rejected
-    short_tok = tmp_path / "short-token"
-    short_tok.write_text("too-short")
-    with pytest.raises(ValueError, match="32"):
-        qualification_server.run(SimpleNamespace(**{**base, "token_file": short_tok}))
 
     # Empty keyring rejected
     monkeypatch.setattr(qualification_server, "load_verify_keyring", lambda data: {})

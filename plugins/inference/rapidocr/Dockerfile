@@ -23,11 +23,10 @@ RUN python3 -m pip install --require-hashes --no-deps -r /build/requirements-bui
     && python3 -m pip install --require-hashes --no-deps --no-build-isolation -r /build/requirements-runtime.txt
 
 COPY wheels/ /build/wheels/
-RUN python3 -m pip install --no-deps \
-        /build/wheels/yoao_task_contract-*.whl \
-        /build/wheels/yoao_protocol_v2-*.whl \
-        /build/wheels/yoao_lifecycle_contract-*.whl \
-        /build/wheels/yoao_plugin_sdk-*.whl \
+COPY first-party-requirements.lock /build/
+RUN python3 -m pip install --no-deps --no-index --find-links=/build/wheels \
+        --require-hashes -r /build/first-party-requirements.lock \
+    && python3 -m pip install --no-deps \
         /build/wheels/yoao_rapidocr_plugin-*.whl \
     && rm -rf /build
 COPY validate_managed_lifecycle.py /app/scripts/

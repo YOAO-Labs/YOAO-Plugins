@@ -13,25 +13,11 @@ RUN python -m venv --system-site-packages /opt/yolo-venv
 ENV VIRTUAL_ENV=/opt/yolo-venv PATH=/opt/yolo-venv/bin:$PATH
 WORKDIR /app
 COPY plugins/inference/yolo/requirements.lock /tmp/
-COPY scripts/fetch-contracts.py /tmp/fetch-contracts.py
 RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock
-# The named BuildKit context supplies local candidate artifacts; the manifest may
-# alternatively be an explicit URL. Neither source implies a published release.
-ARG CONTRACT_MANIFEST
-ARG CONTRACT_MANIFEST_SHA256
-ARG RUNTIME_WHEEL
-ARG RUNTIME_SHA256
-RUN --mount=type=bind,from=first-party-inputs,target=/first-party-inputs \
-    test -n "$CONTRACT_MANIFEST" && test -n "$CONTRACT_MANIFEST_SHA256" \
-    && test -n "$RUNTIME_WHEEL" && test -n "$RUNTIME_SHA256" \
-    && python /tmp/fetch-contracts.py --manifest "$CONTRACT_MANIFEST" \
-        --sha256 "$CONTRACT_MANIFEST_SHA256" --output /tmp/contracts \
-        --package yoao-task-contract --package yoao-lifecycle-contract \
-        --package yoao-protocol-v2 --package yoao-inference-contract \
-        --package yoao-training-contract \
-    && printf '%s  %s\n' "$RUNTIME_SHA256" "$RUNTIME_WHEEL" | sha256sum -c - \
-    && python -m pip install --no-deps /tmp/contracts/*.whl "$RUNTIME_WHEEL" \
-    && rm -rf /tmp/contracts
+COPY scripts/first-party-requirements.lock /tmp/
+RUN --mount=type=bind,from=first-party-inputs,target=/first-party \
+    python -m pip install --no-deps --no-index --find-links=/first-party \
+        --require-hashes -r /tmp/first-party-requirements.lock
 RUN python -m pip install --no-deps --no-build-isolation \
     "git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40"
 COPY plugins/inference/yolo/ /tmp/yolo/

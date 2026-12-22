@@ -84,7 +84,7 @@ def rapidocr_runtime(package, weights):
     return output.getvalue()
 
 
-def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, sdk_wheel):
+def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime):
     # Both installers run uv pip install -r requirements.lock in the unpacked directory.
     command = [
         "uv",
@@ -123,13 +123,6 @@ def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, sdk_wheel):
         data = (first_party / name).read_bytes()
         if package["wheels"] != [{"filename": name, "hash": f"sha256:{digest(data)}"}]:
             raise ValueError(f"Wheel differs from {plugin.name}/uv.lock: {name}")
-        if package["name"] == "yoao-plugin-sdk":
-            # Only the standalone release uses the SDK built from the pinned source commit.
-            if sdk_wheel.name != name or exported.count(digest(data)) != 1:
-                raise ValueError("Unexpected Plugin-SDK wheel or exported hash")
-            sdk = sdk_wheel.read_bytes()
-            exported = exported.replace(digest(data), digest(sdk))
-            data = sdk
         files[f"wheels/{name}"] = data
         exported = exported.replace(path, f"./wheels/{name}")
     if "../" in exported or "file:" in exported:
@@ -207,7 +200,7 @@ def package_manifest(template, target, lock_sha):
     )
 
 
-def build_plugin(plugin, publisher, first_party, revision, output, sdk_wheel):
+def build_plugin(plugin, publisher, first_party, revision, output):
     catalog = json.loads((plugin / "catalog-artifacts.json").read_bytes())
     template = json.loads((plugin / "manifest.json").read_bytes())
     version = tomllib.loads((plugin / "pyproject.toml").read_text())["project"]["version"]
@@ -233,7 +226,7 @@ def build_plugin(plugin, publisher, first_party, revision, output, sdk_wheel):
         profile = device if plugin.name == "rapidocr" else "runtime"
         lock_path = f"uv/{profile}/requirements.lock"
         if profile not in profiles:
-            files = runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, sdk_wheel)
+            files = runtime_inputs(plugin, device, wheel, first_party, ocr_runtime)
             (overlay / lock_path).parent.mkdir(parents=True, exist_ok=True)
             (overlay / lock_path).write_bytes(files["requirements.lock"])
             profiles[profile] = files
@@ -260,7 +253,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True, help="Full source commit SHA")
     parser.add_argument("--wheels", type=Path, required=True, help="Staged first-party inference wheels")
-    parser.add_argument("--sdk-wheel", type=Path, required=True, help="Pinned standalone Plugin-SDK wheel")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
@@ -290,7 +282,7 @@ def main():
         for slug in PLUGINS:
             checksums.extend(
                 build_plugin(
-                    source / "plugins/inference" / slug, publisher, args.wheels, args.revision, output, args.sdk_wheel
+                    source / "plugins/inference" / slug, publisher, args.wheels, args.revision, output
                 )
             )
         shutil.copytree(output / "catalog", source, dirs_exist_ok=True)

@@ -25,7 +25,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from managed_models import digest
-from training_contract.models import model_spec
+from yolo_plugin.qualification import model_spec
 
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_INPUT_BYTES = 32 * 1024 * 1024
@@ -92,7 +92,7 @@ def model_options(base_model=None):
     options = dict(FIXED_OPTIONS)
     if base_model is not None:
         options["nms"] = (
-            False if model_spec("ultralytics", base_model).end2end else None
+            False if model_spec(base_model).end2end else None
         )
     return options
 
@@ -108,7 +108,7 @@ def verify_inference_branch(model, receipt):
     base_model = receipt_base_model(receipt)
     if base_model is None:
         return
-    expected = model_spec("ultralytics", base_model).end2end
+    expected = model_spec(base_model).end2end
     observed = bool(getattr(model.predictor.model, "end2end", False))
     if observed != expected:
         raise ValueError(
@@ -205,9 +205,9 @@ def runtime_identity():
             )
         }
     )
-    for name in ("inference_runtime", "model_return", "models", "native_architecture"):
-        module = importlib.import_module(f"training_contract.{name}")
-        paths[f"training_contract/{name}.py"] = Path(module.__file__)
+    for name in ("architecture", "qualification", "catalog"):
+        module = importlib.import_module(f"yolo_plugin.{name}")
+        paths[f"yolo_plugin/{name}.py"] = Path(module.__file__)
     try:
         sources = {
             name: hashlib.sha256(path.read_bytes()).hexdigest()

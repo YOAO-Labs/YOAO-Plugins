@@ -3,30 +3,26 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import gc
 import json
 import os
 import platform
 import re
-import secrets
-import socket
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
-from contextlib import asynccontextmanager, redirect_stdout
+from contextlib import redirect_stdout
 from importlib.metadata import version as distribution_version
 from pathlib import Path
 from statistics import median
 from typing import Any
 
 import httpx
-import jwt
-import uvicorn
 from PIL import Image, ImageDraw
+from yoao_plugin_sdk.inference.runtime.plugin_service import load_plugin_token
 from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
@@ -41,13 +37,7 @@ from yoao_protocol_v2.lifecycle import (
     encode_ed25519_public_key,
     sign_admission_token,
 )
-from yoao_protocol_v2.routing import (
-    ROUTE_ADMISSION_AUDIENCE,
-    ROUTE_ADMISSION_HEADER,
-    ROUTE_ADMISSION_PROTOCOL,
-    ROUTE_CONTROL_PATH,
-    ROUTE_CONTROL_PROTOCOL,
-)
+from yoao_plugin_sdk.inference.runtime.qualification_http import bind_operator_routes, http_client
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
@@ -124,73 +114,6 @@ def _deployment_identity() -> tuple[str, str, str]:
     if os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE") or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256"):
         raise RuntimeError("qualification cannot reuse an existing report")
     return registry, resource, gpu_uuid
-
-
-@asynccontextmanager
-async def _http_client(app: Any):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind(("127.0.0.1", 0))
-    sock.listen(128)
-    sock.setblocking(False)
-    server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning", access_log=False))
-    task = asyncio.create_task(server.serve(sockets=[sock]))
-    try:
-        while not server.started:
-            if task.done():
-                await task
-                raise RuntimeError("qualification HTTP server exited before startup")
-            await asyncio.sleep(0.01)
-        bearer = Path(os.environ["YOAO_PLUGIN_TOKEN_FILE"]).read_text().strip()
-        async with httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {bearer}"},
-            base_url=f"http://127.0.0.1:{sock.getsockname()[1]}",
-            timeout=900,
-        ) as client:
-            yield client
-    finally:
-        server.should_exit = True
-        try:
-            await task
-        finally:
-            sock.close()
-
-
-async def _bind_operator_routes(client: httpx.AsyncClient, *, registry_id: str, route_secret: str) -> None:
-    key = secrets.token_bytes(32)
-    command = {
-        "schema": ROUTE_CONTROL_PROTOCOL, "command_id": str(uuid.uuid4()),
-        "registry_id": registry_id, "authority_epoch": str(uuid.uuid4()),
-        "retired_epoch": None, "challenge": secrets.token_hex(32),
-        "action": "drain", "signing_key": None,
-    }
-    headers = {"Authorization": f"Bearer {route_secret}"}
-    response = await client.post(ROUTE_CONTROL_PATH, json=command, headers=headers)
-    response.raise_for_status()
-    drained = response.json()
-    if any(drained.get(field) != command[field] for field in ("registry_id", "command_id", "challenge", "authority_epoch")) or drained.get("phase") != "drained" or drained.get("active_requests") != 0:
-        raise RuntimeError("operator route drain did not bind the reserved registry")
-    command["action"] = "bind"
-    command["signing_key"] = base64.urlsafe_b64encode(key).decode().rstrip("=")
-    response = await client.post(ROUTE_CONTROL_PATH, json=command, headers=headers)
-    response.raise_for_status()
-    bound = response.json()
-    if any(bound.get(field) != command[field] for field in ("registry_id", "command_id", "challenge", "authority_epoch")) or bound.get("backend_incarnation") != drained.get("backend_incarnation") or bound.get("phase") != "bound":
-        raise RuntimeError("operator route bind did not match the drained backend")
-
-    async def authorize(request: httpx.Request) -> None:
-        if request.method == "GET":
-            return
-        now = int(time.time())
-        claims = {
-            "schema": ROUTE_ADMISSION_PROTOCOL, "aud": ROUTE_ADMISSION_AUDIENCE,
-            "registry_id": registry_id, "backend_incarnation": bound["backend_incarnation"],
-            "authority_epoch": command["authority_epoch"], "scope_id": str(uuid.uuid4()),
-            "attempt_id": str(uuid.uuid4()), "operation": "gpu:unload" if request.url.path == "/unload" else "validation",
-            "method": request.method, "path": request.url.path, "iat": now, "exp": now + 60,
-        }
-        request.headers[ROUTE_ADMISSION_HEADER] = jwt.encode(claims, key, algorithm="HS256", headers={"typ": "JWT"})
-
-    client.event_hooks["request"].append(authorize)
 
 
 def _gpu_query(fields: str) -> list[list[str]]:
@@ -398,7 +321,7 @@ async def _run() -> dict[str, Any]:
         {"validation": encode_ed25519_public_key(private_key.public_key())}
     ))
     keyring_file.chmod(0o600)
-    route_secret = Path(_required_env("YOAO_PLUGIN_TOKEN_FILE")).read_text(encoding="utf-8").strip()
+    route_secret = load_plugin_token()
     os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
     os.environ["RAPIDOCR_BUILD_TIMEOUT"] = "300"
     os.environ["RAPIDOCR_IDLE_UNLOAD_SECONDS"] = "0"
@@ -489,8 +412,8 @@ async def _run() -> dict[str, Any]:
                 **main.plugin_lifecycle_options(),
             )
             runtime.lifecycle_verified = True
-            async with _http_client(main.app) as client:
-                await _bind_operator_routes(client, registry_id=registry_id, route_secret=route_secret)
+            async with http_client(main.app) as client:
+                await bind_operator_routes(client, registry_id=registry_id, route_secret=route_secret)
                 await checked_post(
                     client,
                     "/lifecycle/reset",

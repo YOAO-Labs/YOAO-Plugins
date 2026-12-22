@@ -151,7 +151,7 @@ class OpenVocabularyFixture:
             image.verify()
         self.baselines = {role: json.loads(self.inputs[role].read_bytes()) for role in ("world", "yoloe", "exemplar")}
         _validate_baselines(self.baselines, expected_inputs["image"])
-        from training_contract.assets import resolve_prepared_asset
+        from yolo_plugin.catalog import resolve_prepared_asset
         from ultralytics.utils import WEIGHTS_DIR
         from yolo_plugin.catalog import catalog_bytes
 

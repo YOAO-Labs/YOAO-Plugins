@@ -30,7 +30,7 @@ def test_setup_exposes_only_installed_assets_and_uninstalled_returns_422(
     models_root = tmp_path / "models"
     _populate_v5_mobile_assets(models_root)
 
-    monkeypatch.delenv("YOAO_PLUGIN_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_EXECUTION_MODE")
     monkeypatch.setenv("RAPIDOCR_DEVICE", "cpu")
     monkeypatch.setenv("RAPIDOCR_IDLE_UNLOAD_SECONDS", "0")
     monkeypatch.setattr(catalog, "MODELS_DIR", str(models_root))

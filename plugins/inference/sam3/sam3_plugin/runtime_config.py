@@ -5,25 +5,14 @@ import os
 
 
 def checkpoint_dir() -> str:
-    token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
     data_dir = os.environ.get("YOAO_PLUGIN_DATA_DIR")
-    if token_file:
-        if data_dir is None:
-            raise KeyError("YOAO_PLUGIN_DATA_DIR")
-        return os.path.join(data_dir, "checkpoints")
     if data_dir:
         return os.path.join(data_dir, "checkpoints")
     return os.environ.get("CHECKPOINT_DIR", "/app/checkpoints")
 
 
 def configured_device() -> str:
-    token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
-    if token_file:
-        device = os.environ.get("YOAO_PLUGIN_DEVICE")
-        if device is None:
-            raise KeyError("YOAO_PLUGIN_DEVICE")
-    else:
-        device = "cuda:0"
+    device = os.environ.get("YOAO_PLUGIN_DEVICE", "cuda:0")
     if device != "cuda:0":
         raise RuntimeError(
             "SAM3 requires the plugin CUDA device cuda:0; CPU inference is unsupported"

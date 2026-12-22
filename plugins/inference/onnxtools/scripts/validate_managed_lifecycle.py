@@ -8,7 +8,6 @@ real inference; evidence is emitted to stdout without changing deployment flags.
 from __future__ import annotations
 
 import asyncio
-import base64
 import ctypes
 import gc
 import hashlib
@@ -18,20 +17,18 @@ import os
 import platform
 import re
 import secrets
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
-from contextlib import asynccontextmanager, redirect_stdout
+from contextlib import redirect_stdout
 from pathlib import Path
 from statistics import median
 from typing import Any
 
 import httpx
-import jwt
-import uvicorn
+from yoao_plugin_sdk.inference.runtime.plugin_service import load_plugin_token
 from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
@@ -49,13 +46,7 @@ from yoao_protocol_v2.lifecycle import (
     encode_ed25519_public_key,
     sign_admission_token,
 )
-from yoao_protocol_v2.routing import (
-    ROUTE_ADMISSION_AUDIENCE,
-    ROUTE_ADMISSION_HEADER,
-    ROUTE_ADMISSION_PROTOCOL,
-    ROUTE_CONTROL_PATH,
-    ROUTE_CONTROL_PROTOCOL,
-)
+from yoao_plugin_sdk.inference.runtime.qualification_http import bind_operator_routes, http_client
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
@@ -113,7 +104,7 @@ def _validate_artifacts() -> dict[str, Any]:
     approval_ref = _required_env("VALIDATION_MODEL_APPROVAL_REF")
     model_dir = (
         Path(_required_env("YOAO_PLUGIN_DATA_DIR")) / "models"
-        if os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
+        if os.environ.get("YOAO_PLUGIN_DATA_DIR")
         else Path(os.getenv("ONNXTOOLS_MODEL_DIR", "/app/models"))
     )
     det_path = model_dir / os.getenv("ONNXTOOLS_DET_MODEL", "rtdetr-2024080100.onnx")
@@ -425,112 +416,6 @@ async def _provider_evidence(
     return evidence
 
 
-@asynccontextmanager
-async def _http_client(app: Any):
-    """Serve the qualified app on an ephemeral loopback port in this process."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind(("127.0.0.1", 0))
-    sock.listen(128)
-    sock.setblocking(False)
-    port = sock.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(app, lifespan="off", log_level="warning", access_log=False)
-    )
-    server_task = asyncio.create_task(server.serve(sockets=[sock]))
-    try:
-        while not server.started:
-            if server_task.done():
-                await server_task
-                raise RuntimeError("qualification HTTP server exited before startup")
-            await asyncio.sleep(0.01)
-        plugin_token_path = _required_env("YOAO_PLUGIN_TOKEN_FILE")
-        headers = {
-            "Authorization": "Bearer " + Path(plugin_token_path).read_text(encoding="utf-8").strip()
-        }
-        async with httpx.AsyncClient(
-            headers=headers,
-            base_url=f"http://127.0.0.1:{port}",
-            timeout=600,
-        ) as client:
-            yield client
-    finally:
-        server.should_exit = True
-        try:
-            await server_task
-        finally:
-            sock.close()
-
-
-async def _bind_operator_routes(
-    client: httpx.AsyncClient, *, registry_id: str, route_secret: str
-) -> None:
-    """Bind an isolated operator authority through the actual HTTP control endpoint."""
-    signing_key = secrets.token_bytes(32)
-    command = {
-        "schema": ROUTE_CONTROL_PROTOCOL,
-        "command_id": str(uuid.uuid4()),
-        "registry_id": registry_id,
-        "authority_epoch": str(uuid.uuid4()),
-        "retired_epoch": None,
-        "challenge": secrets.token_hex(32),
-        "action": "drain",
-        "signing_key": None,
-    }
-    headers = {"Authorization": f"Bearer {route_secret}"}
-    drained = await client.post(ROUTE_CONTROL_PATH, json=command, headers=headers)
-    drained.raise_for_status()
-    observed = drained.json()
-    if (
-        observed.get("registry_id") != registry_id
-        or observed.get("command_id") != command["command_id"]
-        or observed.get("challenge") != command["challenge"]
-        or observed.get("authority_epoch") != command["authority_epoch"]
-        or observed.get("phase") != "drained"
-        or observed.get("active_requests") != 0
-    ):
-        raise RuntimeError("operator route drain did not bind the reserved registry")
-    command["action"] = "bind"
-    command["signing_key"] = base64.urlsafe_b64encode(signing_key).decode().rstrip("=")
-    bound = await client.post(ROUTE_CONTROL_PATH, json=command, headers=headers)
-    bound.raise_for_status()
-    reply = bound.json()
-    if (
-        reply.get("registry_id") != registry_id
-        or reply.get("command_id") != command["command_id"]
-        or reply.get("challenge") != command["challenge"]
-        or reply.get("authority_epoch") != command["authority_epoch"]
-        or reply.get("backend_incarnation") != observed.get("backend_incarnation")
-        or reply.get("phase") != "bound"
-    ):
-        raise RuntimeError("operator route bind did not match the drained backend")
-    incarnation = reply["backend_incarnation"]
-
-    async def authorize(request: httpx.Request) -> None:
-        if request.method == "GET":
-            return
-        operation = "gpu:unload" if request.url.path == "/unload" else "validation"
-        now = int(time.time())
-        claims = {
-            "schema": ROUTE_ADMISSION_PROTOCOL,
-            "aud": ROUTE_ADMISSION_AUDIENCE,
-            "registry_id": registry_id,
-            "backend_incarnation": incarnation,
-            "authority_epoch": command["authority_epoch"],
-            "scope_id": str(uuid.uuid4()),
-            "attempt_id": str(uuid.uuid4()),
-            "operation": operation,
-            "method": request.method,
-            "path": request.url.path,
-            "iat": now,
-            "exp": now + 60,
-        }
-        request.headers[ROUTE_ADMISSION_HEADER] = jwt.encode(
-            claims, signing_key, algorithm="HS256", headers={"typ": "JWT"}
-        )
-
-    client.event_hooks["request"].append(authorize)
-
-
 async def _run_with_authority(
     private_dir: Path, progress: dict[str, Any]
 ) -> dict[str, Any]:
@@ -608,7 +493,7 @@ async def _run_with_authority(
     progress["gpu"] = {**gpu, "runtime_version": cuda_version}
 
     private_key = Ed25519PrivateKey.generate()
-    route_secret = Path(_required_env("YOAO_PLUGIN_TOKEN_FILE")).read_text(encoding="utf-8").strip()
+    route_secret = load_plugin_token()
     keyring_file = private_dir / "gpu-keyring.json"
     keyring_file.write_text(
         json.dumps({"validation": encode_ed25519_public_key(private_key.public_key())}),
@@ -745,8 +630,8 @@ async def _run_with_authority(
             return health
 
         progress["stage"] = "route_and_lifecycle_admission"
-        async with _http_client(main.app) as client:
-            await _bind_operator_routes(
+        async with http_client(main.app) as client:
+            await bind_operator_routes(
                 client, registry_id=registry_id, route_secret=route_secret
             )
             reset = await checked_post(

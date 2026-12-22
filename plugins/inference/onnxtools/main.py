@@ -120,7 +120,7 @@ VEHICLE_TYPES = [
 
 MODEL_DIR = (
     os.path.join(os.environ.get("YOAO_PLUGIN_DATA_DIR") or "", "models")
-    if os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
+    if os.environ.get("YOAO_PLUGIN_DATA_DIR")
     else os.environ.get("ONNXTOOLS_MODEL_DIR", "/app/models")
 )
 DET_MODEL = os.environ.get("ONNXTOOLS_DET_MODEL", "rtdetr-2024080100.onnx")

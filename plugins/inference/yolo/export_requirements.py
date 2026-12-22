@@ -11,11 +11,7 @@ lines = [
 excluded = {
     "yoao-yolo-plugin",
     "yoao-plugin-sdk",
-    "yoao-inference-contract",
-    "yoao-lifecycle-contract",
-    "yoao-protocol-v2",
-    "yoao-training-contract",
-    "yoao-task-contract",
+    "yoao-sdk",
     "clip",
     "torch",
     "torchvision",

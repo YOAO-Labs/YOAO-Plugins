@@ -5,10 +5,8 @@ description = "Grounded-SAM-2 inference plugin for YOAO"
 license = { file = "LICENSE" }
 requires-python = ">=3.10,<3.11"
 dependencies = [
-    "yoao-plugin-sdk==0.1.0",
-    "yoao-lifecycle-contract==0.1.0",
-    "yoao-protocol-v2==0.2.0",
-    "yoao-task-contract==0.1.0",
+    "yoao-plugin-sdk[inference-runtime]==0.1.0",
+    "yoao-sdk[protocol]==0.20.0",
     "torch==2.3.1",
     "torchvision==0.18.1",
     "fastapi>=0.110",
@@ -58,9 +56,7 @@ asyncio_mode = "auto"
 
 [tool.uv.sources]
 yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-lifecycle-contract = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
-yoao-protocol-v2 = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }
-yoao-task-contract = { path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" }
+yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
 torch = { index = "pytorch-cu121" }
 torchvision = { index = "pytorch-cu121" }
 

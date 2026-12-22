@@ -18,7 +18,7 @@ import pytest
 from fastapi import HTTPException
 
 from managed_models import InstallRequest, ManagedModelStore, digest
-from training_contract.model_return import segmentation_identity
+from yolo_plugin.qualification import segmentation_identity
 
 RAW = b"qualified private checkpoint"
 HTTP_CLIENT = httpx.AsyncClient

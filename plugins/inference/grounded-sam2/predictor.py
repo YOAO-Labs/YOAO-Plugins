@@ -100,13 +100,10 @@ DEFAULT_SIMPLIFY_TOLERANCE = 1.0
 # tolerance 过低). 不影响返回正确性, 仅是运维信号.
 VERTEX_COUNT_WARN_THRESHOLD = 200
 
-_PLUGIN_TOKEN_FILE = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
+_PLUGIN_DATA_DIR = os.environ.get("YOAO_PLUGIN_DATA_DIR")
 CHECKPOINT_DIR = (
-    os.path.join(
-        os.environ.get("YOAO_PLUGIN_DATA_DIR") or "",
-        "checkpoints",
-    )
-    if _PLUGIN_TOKEN_FILE
+    os.path.join(_PLUGIN_DATA_DIR, "checkpoints")
+    if _PLUGIN_DATA_DIR
     else os.getenv("CHECKPOINT_DIR", "/app/checkpoints")
 )
 # Prepared by an administrator; never resolve BERT through the Hugging Face Hub.
@@ -153,13 +150,8 @@ class GroundedSAM2Predictor:
         self.dino_variant = dino_variant
         self.box_threshold = box_threshold
         self.text_threshold = text_threshold
-        token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
-        plugin_device = (
-            os.environ.get("YOAO_PLUGIN_DEVICE")
-            if token_file
-            else None
-        )
-        self._strict_cuda = bool(token_file) and plugin_device == "cuda:0"
+        plugin_device = os.environ.get("YOAO_PLUGIN_DEVICE")
+        self._strict_cuda = plugin_device == "cuda:0"
         self.device = effective_device(plugin_device or "cuda")
         if plugin_device == "cuda:0" and self.device != "cuda:0":
             raise RuntimeError("CUDA plugin cannot fall back to CPU")

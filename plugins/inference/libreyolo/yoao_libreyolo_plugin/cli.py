@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .assets import assets, prepare, verify
 from .device import verify_device
-from .provider import Provider
+from .provider import Provider, inference_runtime
 
 
 def csv(name):
@@ -21,18 +21,14 @@ def serve(args, provider_factory=Provider):
     from importlib.metadata import version
     import torch
     import uvicorn
-    from yoao_backend_runtime.managed_models import ManagedModelStore
-    from yoao_inference_plugin import DetectionConfig, create_detection_app
+    from yoao_plugin_sdk.inference.runtime.managed_models import ManagedModelStore
+    from yoao_plugin_sdk.inference import DetectionConfig, create_detection_app
     from yoao_protocol_v2.lifecycle import load_verify_keyring
-    from training_contract.inference_runtime import inference_runtime
     from .install import inspect, install_request_model, validate_installed_receipt
-    from training_contract.model_return import LIBRE_FORMAT, LIBRE_RUNTIME
+    from libreyolo_native import LIBRE_FORMAT, LIBRE_RUNTIME
     from .qualification import current_gpu, verify_qualification
 
     data = Path(os.environ.get("YOAO_PLUGIN_DATA_DIR", "/var/lib/yoao-libreyolo"))
-    token = Path(args.token_file).read_text().strip()
-    if len(token) < 32:
-        raise ValueError("Plugin token must contain at least 32 characters")
     registry = os.environ.get("YOAO_PLUGIN_REGISTRY_ID")
     resource = os.environ.get("YOAO_PLUGIN_GPU_RESOURCE_ID")
     keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
@@ -131,7 +127,7 @@ def serve(args, provider_factory=Provider):
     def runtime_receipt(receipt):
         return {
             **receipt,
-            "inference_runtime": inference_runtime(receipt, "1.6.0", device=kind),
+            "inference_runtime": inference_runtime(kind),
         }
 
     qualification_path = os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
@@ -144,15 +140,7 @@ def serve(args, provider_factory=Provider):
     if qualification_path:
         if kind != "cuda":
             raise ValueError("GPU lifecycle evidence cannot qualify a CPU deployment")
-        profile = inference_runtime(
-            {
-                "framework": "libreyolo",
-                "framework_version": "1.6.0",
-                "task": "detection",
-            },
-            "1.6.0",
-            device="cuda",
-        )["qualification"]
+        profile = inference_runtime("cuda")["qualification"]
         qualified = verify_qualification(
             qualification_path,
             report_sha256=qualification_sha,
@@ -167,7 +155,6 @@ def serve(args, provider_factory=Provider):
         )
 
     config = DetectionConfig(
-        token=token,
         device=args.device,
         catalog=available,
         default_model="t",
@@ -197,7 +184,8 @@ def serve(args, provider_factory=Provider):
         evictable_verified=qualified,
         allow_legacy_workloads=args.local,
     )
-    uvicorn.run(create_detection_app(provider, config), host=args.host, port=args.port)
+    app = create_detection_app(provider, config, bind_host=args.host)
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 def main(provider_factory=Provider):
@@ -217,11 +205,6 @@ def main(provider_factory=Provider):
             command.add_argument(
                 "--device", default=os.environ.get("YOAO_PLUGIN_DEVICE", "cpu")
             )
-            command.add_argument(
-                "--token-file",
-                default=os.environ.get("YOAO_PLUGIN_TOKEN_FILE"),
-                required=not os.environ.get("YOAO_PLUGIN_TOKEN_FILE"),
-            )
             command.add_argument("--host", default="127.0.0.1")
             command.add_argument("--port", type=int, default=8000)
             command.add_argument(
@@ -240,7 +223,6 @@ def main(provider_factory=Provider):
     qualification.add_argument("--device", required=True)
     qualification.add_argument("--gpu-uuid", required=True)
     qualification.add_argument("--asset-dir", type=Path, required=True)
-    qualification.add_argument("--token-file", type=Path, required=True)
     qualification.add_argument("--keyring-file", type=Path, required=True)
     qualification.add_argument("--registry", required=True)
     qualification.add_argument("--resource", required=True)

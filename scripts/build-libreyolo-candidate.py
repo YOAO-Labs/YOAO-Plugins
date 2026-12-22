@@ -29,11 +29,6 @@ PACKAGES = ("plugins/inference/libreyolo/native",)
 PLUGIN = "plugins/inference/libreyolo"
 LOCK = "plugins/inference/libreyolo/third-party-requirements.lock"
 ASSETS = "plugins/inference/libreyolo/yoao_libreyolo_plugin/controlled-model-assets.json"
-CONTRACT_PACKAGES = (
-    "yoao-task-contract", "yoao-protocol-v2", "yoao-lifecycle-contract",
-    "yoao-inference-contract", "yoao-training-contract",
-)
-SDK_PACKAGES = ("yoao-backend-runtime", "yoao-inference-plugin-sdk")
 
 
 def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
@@ -75,10 +70,7 @@ def main() -> None:
         type=Path,
         help="optional reusable directory for downloaded, hash-verified wheels",
     )
-    parser.add_argument("--contracts-manifest", required=True, type=Path, help="local contract manifest or artifact directory")
-    parser.add_argument("--contracts-sha256", required=True, help="contract manifest SHA256")
-    parser.add_argument("--sdk-manifest", required=True, type=Path, help="local SDK manifest or artifact directory")
-    parser.add_argument("--sdk-sha256", required=True, help="SDK manifest SHA256")
+    parser.add_argument("--manifest", required=True, type=Path, help="local inference SDK manifest")
     args = parser.parse_args()
     if (
         sys.version_info[:2] != (3, 11)
@@ -139,18 +131,10 @@ def main() -> None:
             else temporary / "downloads"
         )
         downloads.mkdir(parents=True, exist_ok=True)
-        for manifest, digest, packages in (
-            (args.contracts_manifest, args.contracts_sha256, CONTRACT_PACKAGES),
-            (args.sdk_manifest, args.sdk_sha256, SDK_PACKAGES),
-        ):
-            manifest = manifest.resolve(strict=True)
-            if manifest.is_dir():
-                manifest = manifest / "manifest.json"
-            run(
-                sys.executable, str(source / "scripts/fetch-contracts.py"),
-                "--manifest", str(manifest), "--sha256", digest, "--output", str(wheelhouse),
-                *(argument for package in packages for argument in ("--package", package)),
-            )
+        run(
+            "bash", str(source / "scripts/prepare-inference-wheels.sh"),
+            "--manifest", str(args.manifest.resolve(strict=True)), str(wheelhouse),
+        )
         run(
             sys.executable,
             "-m",
@@ -233,8 +217,9 @@ def main() -> None:
             )
         if (
             "yoao-libreyolo-plugin" not in seen
-            or "yoao-inference-plugin-sdk" not in seen
-            or "yoao-sdk" in seen
+            or "yoao-plugin-sdk" not in seen
+            or "yoao-sdk" not in seen
+            or "yoao-libreyolo-native" not in seen
             or "ultralytics" in seen
         ):
             raise ValueError("unexpected candidate distribution set")

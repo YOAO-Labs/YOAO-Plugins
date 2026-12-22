@@ -238,7 +238,7 @@ def test_detection_requires_two_exact_cold_cycles_and_separate_box_evidence(cont
 def test_detection_evidence_retains_only_the_pinned_inference_runtime(
     controlled, change
 ):
-    from training_contract.inference_runtime import inference_runtime
+    from yolo_plugin.qualification import inference_runtime
 
     response, snapshot = _prediction(controlled)
     runtime = inference_runtime(controlled.receipt, "8.4.183")

@@ -22,8 +22,7 @@ from sample_evaluations import (
     verify_inference_branch,
 )
 from schemas import Context
-from training_contract.model_return import ultralytics_identity
-from training_contract.models import models_for_framework
+from yolo_plugin.qualification import model_spec, models, ultralytics_identity
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +46,7 @@ def expected(model, names):
 
 
 @pytest.mark.parametrize(
-    "model", models_for_framework("ultralytics"), ids=lambda item: item.id
+    "model", models().values(), ids=lambda item: item.id
 )
 def test_every_family_and_scale_reloads_only_its_exact_native_architecture(
     tmp_path, model
@@ -86,9 +85,8 @@ def test_every_family_and_scale_reloads_only_its_exact_native_architecture(
 def test_controlled_prediction_and_sample_profiles_observe_the_expected_native_branch(
     tmp_path, monkeypatch, base_model
 ):
-    from training_contract.models import model_spec
 
-    spec = model_spec("ultralytics", base_model)
+    spec = model_spec(base_model)
     model = YOLO(spec.yaml_filename)
     ref = expected(spec, [model.names[index] for index in range(len(model.names))])
     from schemas import resolve_predict_plan
@@ -123,10 +121,9 @@ def test_controlled_prediction_and_sample_profiles_observe_the_expected_native_b
 
 @pytest.mark.parametrize("base_model", ["yolo26n", "yolo26n-seg"])
 def test_qualified_native_install_rejects_nonfinite_tensors(tmp_path, base_model):
-    from training_contract.models import model_spec
 
     model = YOLO(base_model + ".yaml")
-    ref = expected(model_spec("ultralytics", base_model), list(model.names.values()))
+    ref = expected(model_spec(base_model), list(model.names.values()))
     with torch.no_grad():
         model.model.model[0].conv.weight[0, 0, 0, 0] = float("nan")
     path = tmp_path / "nonfinite.pt"

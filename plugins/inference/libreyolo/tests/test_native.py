@@ -10,13 +10,13 @@ import torch
 
 from libreyolo_native import (
     LibreDetectionModel,
+    checkpoint_identity,
     ordered_names,
     validate_metadata,
     validate_pretrained_metadata,
     validate_result,
     verify_loaded_tensors,
 )
-from training_contract.model_return import libre_identity
 
 
 def expected(size="t", names=None):
@@ -24,7 +24,7 @@ def expected(size="t", names=None):
         "framework": "libreyolo",
         "framework_version": "1.6.0",
         "classes": names or ["car", "person"],
-        **libre_identity(f"LibreYOLO9{size}"),
+        **checkpoint_identity(size),
     }
 
 
@@ -187,7 +187,7 @@ def result(xyxy=None, scores=None, indexes=None):
 
 
 def test_all_detections_are_normalized_once_with_original_pixel_dimensions():
-    from yoao_inference_plugin.conversion import rectangles
+    from yoao_plugin_sdk.inference.authoring.conversion import rectangles
     from yoao_libreyolo_plugin.provider import Model, Provider
 
     raw = result()

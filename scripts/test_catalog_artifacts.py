@@ -93,6 +93,8 @@ def test_inference_dockerfiles_stamp_valid_v1_manifest_labels() -> None:
 @pytest.mark.skipif("UV_RELEASE_DIR" not in os.environ, reason="requires built release archives")
 def test_catalog_resolves_complete_portable_packages():
     release = Path(os.environ["UV_RELEASE_DIR"])
+    pin = json.loads((ROOT / ".github/actions/stage-inference-wheels/manifest.json").read_bytes())
+    assert {item["name"] for item in pin["files"]} == {"yoao-plugin-sdk", "yoao-sdk"}
     index = json.loads((ROOT / "catalog-index.json").read_bytes())
     packages = set()
     for plugin in index["plugins"]:
@@ -108,6 +110,12 @@ def test_catalog_resolves_complete_portable_packages():
             assert hashlib.sha256(archive.read_bytes()).hexdigest() == target["package_sha256"]
             with zipfile.ZipFile(archive) as package:
                 manifest = json.loads(package.read("manifest.json"))
+                validate_manifest_dict(manifest)
+                assert manifest["extension"]["execution_mode"] == "uv_venv"
+                assert manifest["extension"]["lockfile"] == "requirements.lock"
+                for item in pin["files"]:
+                    wheel = package.read(f"wheels/{item['file']}")
+                    assert hashlib.sha256(wheel).hexdigest() == item["sha256"]
                 ext = manifest["extension"]
                 lock = package.read("requirements.lock")
                 assert lock == (ROOT / plugin["repo_path"] / target["lockfile"]).read_bytes()

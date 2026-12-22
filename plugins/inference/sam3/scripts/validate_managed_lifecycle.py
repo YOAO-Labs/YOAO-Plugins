@@ -29,6 +29,7 @@ import cv2
 import httpx
 import numpy as np
 from PIL import Image, ImageDraw
+from yoao_plugin_sdk.inference.runtime.plugin_service import load_plugin_token
 from yoao_plugin_sdk.inference.runtime import (
     artifact_evidence,
     build_managed_lifecycle_evidence,
@@ -374,7 +375,7 @@ async def _run() -> dict[str, Any]:
     keyring_file = private_path / "gpu-keyring.json"
     keyring_file.write_text(json.dumps({"validation": encode_ed25519_public_key(private_key.public_key())}))
     keyring_file.chmod(0o600)
-    route_secret = Path(_required_env("YOAO_PLUGIN_TOKEN_FILE")).read_text(encoding="utf-8").strip()
+    route_secret = load_plugin_token()
     os.environ["YOAO_PLUGIN_GPU_KEYRING_FILE"] = str(keyring_file)
     os.environ["SAM3_IDLE_UNLOAD_SECONDS"] = "0"
     os.environ["SAM3_MODEL_POOL_BUILD_TIMEOUT"] = "300"

@@ -3,7 +3,7 @@ import hashlib
 import json
 
 import pytest
-from training_contract.model_return import libre_identity
+from libreyolo_native import checkpoint_identity
 
 from yoao_libreyolo_plugin.install import install_request_model, validate_installed_receipt
 from yoao_libreyolo_plugin.provider import validate_receipt
@@ -15,7 +15,7 @@ def receipt():
     return {"model_version_id": "c4b2d973-f22e-4218-9e39-9fcfce5fc956", "sha256": "a" * 64,
             "classes_digest": digest, "classes": classes, "framework": "libreyolo",
             "framework_version": "1.6.0", "task": "detection", "artifact_size_bytes": 123,
-            **libre_identity("LibreYOLO9t")}
+            **checkpoint_identity("t")}
 
 
 def test_receipt_class_order_and_qualification_are_immutable():
@@ -54,7 +54,7 @@ def test_installed_receipt_checks_artifact_length(tmp_path):
 async def test_installed_native_receipt_rejects_corrupted_qualification(tmp_path, monkeypatch):
     import httpx
     from fastapi import HTTPException
-    from yoao_backend_runtime.managed_models import ManagedModelStore
+    from yoao_plugin_sdk.inference.runtime.managed_models import ManagedModelStore
 
     raw = b"controlled checkpoint"
     fields = {**receipt(), "sha256": hashlib.sha256(raw).hexdigest(),
@@ -63,7 +63,7 @@ async def test_installed_native_receipt_rejects_corrupted_qualification(tmp_path
     body = install_request_model(["https://assets.example"]).model_validate(fields)
     client = httpx.AsyncClient
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=raw))
-    monkeypatch.setattr("yoao_backend_runtime.managed_models.httpx.AsyncClient",
+    monkeypatch.setattr("yoao_plugin_sdk.inference.runtime.managed_models.httpx.AsyncClient",
                         lambda **kwargs: client(transport=transport, **kwargs))
     store = ManagedModelStore(tmp_path, inspect=lambda *_: None,
                               validate_receipt=validate_installed_receipt)

@@ -169,7 +169,7 @@ async def test_operator_route_binding_enforces_real_admission(tmp_path, monkeypa
         headers={"Authorization": f"Bearer {secret}"},
     ) as client:
         assert (await client.post("/predict")).status_code == 503
-        await validator._bind_operator_routes(client, registry_id=registry, route_secret=secret)
+        await validator.bind_operator_routes(client, registry_id=registry, route_secret=secret)
         assert (await client.post("/predict")).json() == {"accepted": True}
         client.event_hooks["request"].clear()
         assert (await client.post("/predict")).status_code == 401

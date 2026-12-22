@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 from yoao_task_contract import normalize_task
-from training_contract.assets import resolve_prepared_asset
+from yolo_plugin.catalog import resolve_prepared_asset
 
 import asyncio
 import copy
@@ -156,15 +156,12 @@ logging.basicConfig(
 BACKEND_VERSION = "0.1.1"  # backend 仓自身版本, 与 ultralytics 版本独立
 MODEL_VERSION = "ultralytics-8.4.x"
 
-_PLUGIN_TOKEN_FILE = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
+_PLUGIN_DATA_DIR = os.environ.get("YOAO_PLUGIN_DATA_DIR")
 DEVICE = (
-    os.environ["YOAO_PLUGIN_DEVICE"]
-    if _PLUGIN_TOKEN_FILE
-    else os.environ.get("YOLO_DEVICE", "cuda:0")
+    os.environ.get("YOAO_PLUGIN_DEVICE") or os.environ.get("YOLO_DEVICE", "cuda:0")
 )
 _UV_PLAN = bool(
-    _PLUGIN_TOKEN_FILE
-    and os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
     and os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
 )
 _MODEL_MATRIX = uv_weights.MODEL_MATRIX if _UV_PLAN else MODEL_MATRIX
@@ -180,13 +177,13 @@ STRICT_OFFLINE = _UV_PLAN or os.environ.get("YOLO_STRICT_OFFLINE", "0") not in (
     "False",
 )
 CHECKPOINTS_DIR = (
-    Path(os.environ["YOAO_PLUGIN_DATA_DIR"]).resolve() / "checkpoints"
-    if _PLUGIN_TOKEN_FILE
+    Path(_PLUGIN_DATA_DIR).resolve() / "checkpoints"
+    if _PLUGIN_DATA_DIR
     else Path(os.environ.get("YOLO_CHECKPOINTS_DIR", "/app/checkpoints"))
 )
 MODEL_ASSETS_DIR = (
-    Path(os.environ["YOAO_PLUGIN_DATA_DIR"]).resolve() / "model-assets"
-    if _PLUGIN_TOKEN_FILE
+    Path(_PLUGIN_DATA_DIR).resolve() / "model-assets"
+    if _PLUGIN_DATA_DIR
     else Path("/model-assets")
 )
 if _UV_PLAN:

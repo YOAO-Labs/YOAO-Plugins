@@ -2,7 +2,7 @@ import hashlib
 import json
 
 import pytest
-from yoao_backend_runtime.lifecycle_evidence import build_managed_lifecycle_evidence
+from yoao_plugin_sdk.inference.runtime.lifecycle_evidence import build_managed_lifecycle_evidence
 from yoao_lifecycle_contract import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
 from yoao_libreyolo_plugin import qualification
 

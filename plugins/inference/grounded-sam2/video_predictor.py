@@ -125,13 +125,8 @@ class SAM2VideoTracker:
         self.sam_variant = sam_variant
         self.max_window_frames = max_window_frames
         self.max_context_frames = max_context_frames
-        token_file = os.environ.get("YOAO_PLUGIN_TOKEN_FILE")
-        plugin_device = (
-            os.environ.get("YOAO_PLUGIN_DEVICE")
-            if token_file
-            else None
-        )
-        self._strict_cuda = bool(token_file) and plugin_device == "cuda:0"
+        plugin_device = os.environ.get("YOAO_PLUGIN_DEVICE")
+        self._strict_cuda = plugin_device == "cuda:0"
         self.device = effective_device(plugin_device or "cuda")
         if plugin_device == "cuda:0" and self.device != "cuda:0":
             raise RuntimeError("CUDA plugin cannot fall back to CPU")

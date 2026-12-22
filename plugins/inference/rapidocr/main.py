@@ -281,7 +281,7 @@ async def lifespan(app: FastAPI):
     uv_plan = os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
     if uv_plan:
         if not policy.plugin_mode:
-            raise RuntimeError("RapidOCR uv weight plans require plugin authentication")
+            raise RuntimeError("RapidOCR uv weight plans require a registered plugin instance")
         policy = replace(policy, cpu_fallback_supported=False)
     runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
     app.state.runtime = runtime

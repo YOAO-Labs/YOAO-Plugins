@@ -103,7 +103,7 @@ def build_manifest_document(
 
 def run(args) -> None:
     from yoao_plugin_sdk.manifest import ExtensionManifestV1
-    from training_contract.model_return import LIBRE_FORMAT
+    from libreyolo_native import LIBRE_FORMAT
 
     inspection = json.loads(
         subprocess.check_output(
@@ -135,7 +135,7 @@ def run(args) -> None:
             gpu_memory_mb=args.gpu_memory_mb,
             allowed_asset_sources=args.asset_origin,
             plugin_version=version("yoao-libreyolo-plugin"),
-            sdk_compatibility=version("yoao-inference-plugin-sdk"),
+            sdk_compatibility=version("yoao-plugin-sdk"),
             asset_manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
             managed_format=LIBRE_FORMAT,
         )

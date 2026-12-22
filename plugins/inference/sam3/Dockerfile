@@ -28,10 +28,10 @@ RUN python3.12 -m pip install --no-deps --require-hashes -r /tmp/build-requireme
     && python3.12 -m pip install --no-deps --require-hashes -r /tmp/cuda-requirements.lock \
     && python3.12 -m pip install --no-build-isolation --no-deps --require-hashes -r /tmp/requirements.lock \
     && python3.12 -m pip install --no-build-isolation --no-deps --require-hashes -r /tmp/fairscale-requirements.lock
-# The named build context contains candidate wheels and a hash-pinned lock.
-COPY --from=first-party / /tmp/first-party/
-RUN python3.12 -m pip install --no-deps --no-index --find-links=/tmp/first-party \
-    --require-hashes -r /tmp/first-party/requirements.lock
+COPY scripts/first-party-requirements.lock /tmp/
+RUN --mount=type=bind,from=first-party,target=/first-party \
+    python3.12 -m pip install --no-deps --no-index --find-links=/first-party \
+        --require-hashes -r /tmp/first-party-requirements.lock
 COPY plugins/inference/sam3/ /tmp/sam3-plugin/
 RUN test -f /tmp/sam3-plugin/vendor/sam3/pyproject.toml \
     && patch --batch --forward --fuzz=0 -d /tmp/sam3-plugin/vendor/sam3 -p1 < /tmp/sam3-plugin/patches/0001-request-scoped-autocast.patch \
