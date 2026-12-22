@@ -25,7 +25,6 @@ PLUGIN_CATEGORIES: tuple[tuple[str, str], ...] = (
     ("inference", "inference"),
     ("trainer", "trainer"),
     ("format-adapter", "format_adapter"),
-    ("notification-channel", "notification_channel"),
     ("theme", "theme"),
 )
 

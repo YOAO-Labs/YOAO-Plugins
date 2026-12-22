@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-YOAO（You Only Annotate Once）的官方插件仓库，集中维护平台使用的推理、训练、通知渠道、格式适配器与主题插件。
+YOAO（You Only Annotate Once）的官方插件仓库，集中维护平台使用的推理、训练、格式适配器与主题插件。
 
 插件开发 SDK 与共享推理运行时由 [YOAO-Labs/Plugin-SDK](https://github.com/YOAO-Labs/Plugin-SDK) 维护。各插件目录提供 `README.md` / `README.zh-CN.md` 用于插件介绍，以及 `INSTALL.md` / `INSTALL.zh-CN.md` 用于安装与配置。
 
@@ -35,14 +35,6 @@ uv 发布流程用固定提交构建 Plugin-SDK，不替换现有镜像中的 SD
 | --- | --- | --- |
 | [Ultralytics YOLO](plugins/trainer/ultralytics/README.zh-CN.md) | [安装指南](plugins/trainer/ultralytics/INSTALL.zh-CN.md) | 基于 Ultralytics YOLO 的目标检测与实例分割训练器插件，支持 YOLOv8、YOLO11 与 YOLO26 及离线增强预览（运行时依赖为 AGPL-3.0-only） |
 | [LibreYOLO](plugins/trainer/libreyolo/README.zh-CN.md) | [安装指南](plugins/trainer/libreyolo/INSTALL.zh-CN.md) | 基于 LibreYOLO（LibreYOLO9）的目标检测训练器插件（MIT 许可，无 Ultralytics 依赖） |
-
-### 通知渠道插件（`plugins/notification-channel/`）
-
-| 插件 | 安装 | 说明 |
-| --- | --- | --- |
-| [飞书私信（Feishu DM）](plugins/notification-channel/feishu-dm/README.zh-CN.md) | [安装指南](plugins/notification-channel/feishu-dm/INSTALL.zh-CN.md) | 零依赖 Node.js 飞书私信通知渠道插件，向绑定用户的 `open_id` 发送任务与作业卡片消息 |
-| [钉钉企业通知（DingTalk DM）](plugins/notification-channel/dingtalk-dm/README.zh-CN.md) | [安装指南](plugins/notification-channel/dingtalk-dm/INSTALL.zh-CN.md) | 零依赖 Node.js 钉钉企业内部应用机器人插件，向绑定成员的 `user_id` 发送 ActionCard 或 Markdown 通知消息 |
-| [企业微信应用通知（WeCom DM）](plugins/notification-channel/wecom-dm/README.zh-CN.md) | [安装指南](plugins/notification-channel/wecom-dm/INSTALL.zh-CN.md) | 零依赖 Node.js 企业微信自建应用插件，向绑定成员的 `userid` 推送通知，开启企业微信「微信插件」后支持个人微信直收 |
 
 ### 格式适配器插件（`plugins/format-adapter/`）
 

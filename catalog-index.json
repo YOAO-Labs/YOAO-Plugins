@@ -567,36 +567,6 @@
       "manifest_file": "manifest.json"
     },
     {
-      "slug": "dingtalk-dm",
-      "extension_point": "notification_channel",
-      "repo_path": "plugins/notification-channel/dingtalk-dm",
-      "plugin_id": "yoao-dingtalk-dm",
-      "version": "1.0.0",
-      "license": "MIT",
-      "protocol_version": "yoao-notification-channel/v1",
-      "manifest_file": "manifest.json"
-    },
-    {
-      "slug": "feishu-dm",
-      "extension_point": "notification_channel",
-      "repo_path": "plugins/notification-channel/feishu-dm",
-      "plugin_id": "yoao-feishu-dm",
-      "version": "1.0.0",
-      "license": "MIT",
-      "protocol_version": "yoao-notification-channel/v1",
-      "manifest_file": "manifest.json"
-    },
-    {
-      "slug": "wecom-dm",
-      "extension_point": "notification_channel",
-      "repo_path": "plugins/notification-channel/wecom-dm",
-      "plugin_id": "yoao-wecom-dm",
-      "version": "1.0.0",
-      "license": "MIT",
-      "protocol_version": "yoao-notification-channel/v1",
-      "manifest_file": "manifest.json"
-    },
-    {
       "slug": "catppuccin",
       "extension_point": "theme",
       "repo_path": "plugins/theme/catppuccin",
