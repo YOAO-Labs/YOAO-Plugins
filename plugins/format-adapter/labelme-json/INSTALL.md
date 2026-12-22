@@ -4,43 +4,31 @@ English | [简体中文](INSTALL.zh-CN.md) | [Plugin Overview](README.md)
 
 ## Running
 
-**Bare Node.js process:**
+YOAO runs this plugin directly as a local `stdio-v1` subprocess using the entrypoint declared in `manifest.json` (`["node", "src/main.mjs"]`). No Docker container, HTTP listener, port, or bearer token is required.
+
+To invoke the plugin manually for local verification:
 
 ```sh
 cd plugins/format-adapter/labelme-json
-YOAO_FORMAT_ADAPTER_TOKEN="replace-with-random-token" \
-HOST=127.0.0.1 \
-PORT=8092 \
-node src/server.mjs
+YOAO_FORMAT_INPUT_DIR=/path/to/input-dir \
+YOAO_FORMAT_OUTPUT_DIR=/path/to/output-dir \
+YOAO_FORMAT_PACKAGE_DIR="$(pwd)" \
+node src/main.mjs <<'EOF'
+{"type":"meta","protocol_version":"yoao-format-adapter/stdio-v1","operation":"parse_import","format_id":"labelme-json","media_type":"image","input_handle":"sample.json","mapping":{},"options":{}}
+{"type":"end"}
+EOF
 ```
 
-**Hardened OCI container:**
+## Environment variables
 
-```sh
-docker build -t yoao-format-labelme-json:2.0.0 plugins/format-adapter/labelme-json
-docker run --rm \
-  --read-only \
-  --cap-drop ALL \
-  --security-opt no-new-privileges \
-  --memory 128m \
-  --user 1000:1000 \
-  -e YOAO_FORMAT_ADAPTER_TOKEN="replace-with-random-token" \
-  -p 127.0.0.1:8092:8092 \
-  yoao-format-labelme-json:2.0.0
-```
-
-Register the endpoint URL and `YOAO_FORMAT_ADAPTER_TOKEN` in YOAO's admin format-adapter settings (`/api/v1/admin/format-adapters`).
-
-## Configuration
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `YOAO_FORMAT_ADAPTER_TOKEN` | Yes | None | Bearer token required from YOAO |
-| `HOST` | No | `127.0.0.1` (`0.0.0.0` in image) | HTTP listen host |
-| `PORT` | No | `8092` | HTTP listen port (`0` to `65535`) |
+| Variable | Required | Description |
+| --- | --- | --- |
+| `YOAO_FORMAT_INPUT_DIR` | For `parse_import` | Root directory containing staged import files; `input_handle` must resolve inside this directory |
+| `YOAO_FORMAT_OUTPUT_DIR` | Optional | Host-provisioned output scratch directory |
+| `YOAO_FORMAT_PACKAGE_DIR` | Optional | Installed plugin package directory |
 
 ## Runtime requirements
 
-- **Runtime**: Node.js `>=20.0.0` (container image uses `node:22-alpine`), zero third-party npm dependencies
-- **Resources and container**: `manifest.json` declares `memory_mb: 128` and `allowed_egress_hosts: []`; runs as non-root with a read-only root filesystem
+- **Runtime**: Node.js `>=20.0.0`, zero third-party npm dependencies
+- **Isolation**: Pure stdio subprocess with no listening sockets and no outbound network access
 - **Tests**: run `node --test test/plugin.test.mjs` inside `plugins/format-adapter/labelme-json`

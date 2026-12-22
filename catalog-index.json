@@ -561,9 +561,9 @@
       "extension_point": "format_adapter",
       "repo_path": "plugins/format-adapter/labelme-json",
       "plugin_id": "yoao.format.labelme-json",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "license": "MIT",
-      "protocol_version": "yoao-format-adapter/v2",
+      "protocol_version": "yoao-format-adapter/stdio-v1",
       "manifest_file": "manifest.json"
     },
     {

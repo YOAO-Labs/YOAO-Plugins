@@ -1,46 +1,34 @@
-# LabelMe JSON 格式适配器安装与部署
+# LabelMe JSON 格式适配器安装与运行
 
 [English](INSTALL.md) | 简体中文 | [插件介绍](README.zh-CN.md)
 
 ## 运行方式
 
-**直接以 Node.js 运行：**
+YOAO 宿主直接按照 `manifest.json` 声明的入口（`["node", "src/main.mjs"]`）以本地 `stdio-v1` 子进程方式运行本插件，无需 Docker 容器、HTTP 服务端口或 Bearer 令牌。
+
+如需在本地命令行直接验证：
 
 ```sh
 cd plugins/format-adapter/labelme-json
-YOAO_FORMAT_ADAPTER_TOKEN="replace-with-random-token" \
-HOST=127.0.0.1 \
-PORT=8092 \
-node src/server.mjs
+YOAO_FORMAT_INPUT_DIR=/path/to/input-dir \
+YOAO_FORMAT_OUTPUT_DIR=/path/to/output-dir \
+YOAO_FORMAT_PACKAGE_DIR="$(pwd)" \
+node src/main.mjs <<'EOF'
+{"type":"meta","protocol_version":"yoao-format-adapter/stdio-v1","operation":"parse_import","format_id":"labelme-json","media_type":"image","input_handle":"sample.json","mapping":{},"options":{}}
+{"type":"end"}
+EOF
 ```
 
-**受限非 root 容器运行：**
+## 环境变量
 
-```sh
-docker build -t yoao-format-labelme-json:2.0.0 plugins/format-adapter/labelme-json
-docker run --rm \
-  --read-only \
-  --cap-drop ALL \
-  --security-opt no-new-privileges \
-  --memory 128m \
-  --user 1000:1000 \
-  -e YOAO_FORMAT_ADAPTER_TOKEN="replace-with-random-token" \
-  -p 127.0.0.1:8092:8092 \
-  yoao-format-labelme-json:2.0.0
-```
-
-在 YOAO 管理端格式适配器设置（`/api/v1/admin/format-adapters`）中填写插件地址与 `YOAO_FORMAT_ADAPTER_TOKEN` 即可完成注册。
-
-## 关键配置
-
-| 环境变量 | 必填 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `YOAO_FORMAT_ADAPTER_TOKEN` | 是 | 无 | YOAO 平台调用本插件的 Bearer 密钥 |
-| `HOST` | 否 | `127.0.0.1`（镜像默认 `0.0.0.0`） | HTTP 监听地址 |
-| `PORT` | 否 | `8092` | HTTP 监听端口（`0` 至 `65535`） |
+| 环境变量 | 是否必填 | 说明 |
+| --- | --- | --- |
+| `YOAO_FORMAT_INPUT_DIR` | `parse_import` 必填 | 宿主暂存导入文件的根目录，`input_handle` 必须安全解析到该目录之内 |
+| `YOAO_FORMAT_OUTPUT_DIR` | 可选 | 宿主分配的输出临时目录 |
+| `YOAO_FORMAT_PACKAGE_DIR` | 可选 | 插件包安装目录 |
 
 ## 运行环境与依赖
 
-- **运行时**：Node.js `>=20.0.0`（容器镜像基于 `node:22-alpine`），零第三方 npm 运行时依赖
-- **资源与容器**：`manifest.json` 声明 `memory_mb: 128` 与 `allowed_egress_hosts: []`，支持非 root 用户与只读根文件系统
+- **运行时**：Node.js `>=20.0.0`，零第三方 npm 运行时依赖
+- **隔离特性**：纯 stdio 子进程，不监听网络端口，无需外网访问
 - **本地测试**：在 `plugins/format-adapter/labelme-json` 目录运行 `node --test test/plugin.test.mjs`

@@ -2,28 +2,25 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "format_adapter",
   "plugin_id": "yoao.format.labelme-json",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "display_name": "LabelMe JSON",
   "description": "Zero-dependency Node.js LabelMe JSON rectangle and polygon format adapter.",
-  "homepage": "https://github.com/yoao-ai/yoao-plugins",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/format-adapter/labelme-json",
   "publisher": "YOAO Official",
   "license": "MIT",
-  "protocol_version": "yoao-format-adapter/v2",
-  "entrypoint": ["node", "src/server.mjs"],
+  "protocol_version": "yoao-format-adapter/stdio-v1",
+  "entrypoint": ["node", "src/main.mjs"],
   "capabilities": ["import", "export"],
-  "resource": {
-    "memory_mb": 128
-  },
   "extension": {
     "format_id": "labelme-json",
-    "adapter_version": "2.0.0",
+    "adapter_version": "3.0.0",
     "manifest_version": "1",
     "group": "labelme",
     "group_label": "LabelMe",
     "group_description": "LabelMe JSON desktop annotation format.",
     "media_types": ["image"],
     "import": {
-      "accept": [".json"],
+      "accept": [".json", ".ndjson"],
       "options": {
         "type": "object",
         "additionalProperties": false,
@@ -51,7 +48,6 @@
         }
       },
       "includes_media": false
-    },
-    "allowed_egress_hosts": []
+    }
   }
 }
