@@ -2043,7 +2043,7 @@ dependencies = [
     { name = "pydantic" },
 ]
 wheels = [
-    { filename = "yoao_sdk-0.20.0-py3-none-any.whl", hash = "sha256:d56ea9c98eef4c4aa2189bca1e4b6ac4984c53574b68683b79692e932a91ab44" },
+    { filename = "yoao_sdk-0.20.0-py3-none-any.whl", hash = "sha256:402114c3eff5061bfcdf47e32a62be216f62d1b89100f547b55c336bc0b71298" },
 ]
 
 [package.optional-dependencies]
