@@ -2,7 +2,7 @@
   "schema_version": 1,
   "python_version": ">=3.11,<3.14",
   "lockfile": "uv.lock",
-  "lockfile_sha256": "d1c9368a4d1d6b708a4dac5560e8db887b00ac55eb527ebe407658429fcf7cc7",
+  "lockfile_sha256": "1dc18bc459179302eabae8024c36cd3159da1846e85e42012128bc6081f6f5cf",
   "artifact": "ghcr.io/yoao-labs/plugin-yolo:cuda",
   "entrypoint": [
     "python",
@@ -82,7 +82,7 @@
       "python_version": ">=3.11,<3.14",
       "artifact": "ghcr.io/yoao-labs/plugin-yolo:cuda",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "d1c9368a4d1d6b708a4dac5560e8db887b00ac55eb527ebe407658429fcf7cc7",
+      "lockfile_sha256": "1dc18bc459179302eabae8024c36cd3159da1846e85e42012128bc6081f6f5cf",
       "entrypoint": [
         "python",
         "-m",
@@ -100,7 +100,7 @@
       "python_version": ">=3.11,<3.14",
       "artifact": "ghcr.io/yoao-labs/plugin-yolo:cpu",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "d1c9368a4d1d6b708a4dac5560e8db887b00ac55eb527ebe407658429fcf7cc7",
+      "lockfile_sha256": "1dc18bc459179302eabae8024c36cd3159da1846e85e42012128bc6081f6f5cf",
       "entrypoint": [
         "python",
         "-m",
@@ -117,7 +117,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "d1c9368a4d1d6b708a4dac5560e8db887b00ac55eb527ebe407658429fcf7cc7",
+      "lockfile_sha256": "1dc18bc459179302eabae8024c36cd3159da1846e85e42012128bc6081f6f5cf",
       "entrypoint": [
         "python",
         "-m",
@@ -134,7 +134,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "d1c9368a4d1d6b708a4dac5560e8db887b00ac55eb527ebe407658429fcf7cc7",
+      "lockfile_sha256": "1dc18bc459179302eabae8024c36cd3159da1846e85e42012128bc6081f6f5cf",
       "entrypoint": [
         "python",
         "-m",

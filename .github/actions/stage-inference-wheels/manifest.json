@@ -10,10 +10,10 @@
     {
       "file": "yoao_sdk-0.20.0-py3-none-any.whl",
       "name": "yoao-sdk",
-      "sha256": "a80a6ffd6ba876d74e9c0066c63528c28aac9a03b6938c644c53e79a87fac8a3",
-      "source_date_epoch": 1797957082,
+      "sha256": "ad5ab0ce6399e5596cda37066384e4f3c22797db532b24afddf1a61f7d0e59f7",
+      "source_date_epoch": 1797959546,
       "source_repository": "https://github.com/YOAO-Labs/YOAO",
-      "source_revision": "3b30bac2fd1e10952c4f2fe719ef9340f95cee54",
+      "source_revision": "0644a8b8651e57294524e286229ede751ad99e2a",
       "version": "0.20.0"
     },
     {
