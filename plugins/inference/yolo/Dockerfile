@@ -13,25 +13,11 @@ RUN python -m venv --system-site-packages /opt/yolo-venv
 ENV VIRTUAL_ENV=/opt/yolo-venv PATH=/opt/yolo-venv/bin:$PATH
 WORKDIR /app
 COPY plugins/inference/yolo/requirements.lock /tmp/
-COPY scripts/fetch-contracts.py /tmp/fetch-contracts.py
 RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock
-# The named BuildKit context supplies local candidate artifacts; the manifest may
-# alternatively be an explicit URL. Neither source implies a published release.
-ARG CONTRACT_MANIFEST
-ARG CONTRACT_MANIFEST_SHA256
-ARG RUNTIME_WHEEL
-ARG RUNTIME_SHA256
-RUN --mount=type=bind,from=first-party-inputs,target=/first-party-inputs \
-    test -n "$CONTRACT_MANIFEST" && test -n "$CONTRACT_MANIFEST_SHA256" \
-    && test -n "$RUNTIME_WHEEL" && test -n "$RUNTIME_SHA256" \
-    && python /tmp/fetch-contracts.py --manifest "$CONTRACT_MANIFEST" \
-        --sha256 "$CONTRACT_MANIFEST_SHA256" --output /tmp/contracts \
-        --package yoao-task-contract --package yoao-lifecycle-contract \
-        --package yoao-protocol-v2 --package yoao-inference-contract \
-        --package yoao-training-contract \
-    && printf '%s  %s\n' "$RUNTIME_SHA256" "$RUNTIME_WHEEL" | sha256sum -c - \
-    && python -m pip install --no-deps /tmp/contracts/*.whl "$RUNTIME_WHEEL" \
-    && rm -rf /tmp/contracts
+COPY scripts/first-party-requirements.lock /tmp/
+RUN --mount=type=bind,from=first-party-inputs,target=/first-party \
+    python -m pip install --no-deps --no-index --find-links=/first-party \
+        --require-hashes -r /tmp/first-party-requirements.lock
 RUN python -m pip install --no-deps --no-build-isolation \
     "git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40"
 COPY plugins/inference/yolo/ /tmp/yolo/
@@ -42,5 +28,6 @@ RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/yolo 
     && mkdir -p /app/checkpoints /app/.config/Ultralytics \
     && ln -sfn /app/checkpoints/weights /app/weights
 ENV CUDA_VERSION=13.2
+LABEL io.yoao.plugin.manifest='{"manifest_schema":"yoao-extension-manifest/v1","extension_point":"inference","plugin_id":"yolo","version":"0.1.0","display_name":"Ultralytics YOLO","description":"YOLO (Ultralytics) inference plugin for YOAO — det/seg/pose/obb multi-task, multi-series.","homepage":"https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/yolo","publisher":"YOAO Official","license":"AGPL-3.0-only","protocol_version":"yoao-inference/v2","entrypoint":["uvicorn","main:app","--host","0.0.0.0","--port","8003","--workers","1"],"capabilities":["inference","detection","segmentation","pose","obb","managed_models"],"resource":{"memory_mb":4096},"extension":{"execution_mode":"container","models":[{"id":"detect","task":"detect","is_interactive":false,"supported_prompts":["none"],"supported_inputs":["full_image","crop"],"supported_geometric_outputs":["bbox"]},{"id":"segment","task":"segment","is_interactive":false,"supported_prompts":["none"],"supported_inputs":["full_image","crop"],"supported_geometric_outputs":["polygon","mask_rle"]},{"id":"pose","task":"pose","is_interactive":false,"supported_prompts":["none"],"supported_inputs":["full_image","crop"],"supported_geometric_outputs":["keypoint"]},{"id":"obb","task":"obb","is_interactive":false,"supported_prompts":["none"],"supported_inputs":["full_image","crop"],"supported_geometric_outputs":["rotated_bbox"]}],"pools":{"models":{"cap":2}},"compute":{"device":"cuda","gpu_memory_mb":2048},"asset_manifest_sha256":"e8d9278a83750e4bc636d8a911cc9ec6f691eaf1f84b181a08f6defc5fa0cfc8","allowed_asset_sources":[],"managed_model_compatibility":[{"framework":"ultralytics","format":null,"runtime_device":"cuda"}]}}'
 EXPOSE 8003
 ENTRYPOINT ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8003", "--workers", "1"]

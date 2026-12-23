@@ -49,8 +49,7 @@ def test_plugin_setup_does_not_accept_first_party_lifecycle_flag(monkeypatch):
 
 
 def test_health_returns_503_after_lifespan_shutdown(monkeypatch):
-    monkeypatch.delenv("YOAO_PLUGIN_TOKEN_FILE", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("YOAO_PLUGIN_EXECUTION_MODE")
     monkeypatch.setenv("RAPIDOCR_DEVICE", "cpu")
     monkeypatch.setenv("RAPIDOCR_IDLE_UNLOAD_SECONDS", "0")
 

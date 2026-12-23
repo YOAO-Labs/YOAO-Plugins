@@ -6,11 +6,12 @@ services:
     profiles: ["gpu-yolo"]
     ports:
       - "8003:8003"
+    secrets:
+      - yoao_plugin_token
     environment:
-      BACKEND_AUTH_DIR: /run/aap-inference-auth
+      YOAO_PLUGIN_TOKEN_FILE: /run/secrets/yoao_plugin_token
       YOLO_DEVICE: ${YOLO_DEVICE:-cuda:0}
       YOLO_MODEL_POOL_CAP: ${YOLO_MODEL_POOL_CAP:-2}
-      YOLO_MANAGED_MODELS_TOKEN: ${YOLO_MANAGED_MODELS_TOKEN:-}
       YOLO_BUILD_TIMEOUT: ${YOLO_BUILD_TIMEOUT:-30}
       YOLO_IDLE_UNLOAD_SECONDS: ${YOLO_IDLE_UNLOAD_SECONDS:-600}
       YOLO_IDLE_CHECK_INTERVAL: ${YOLO_IDLE_CHECK_INTERVAL:-60}
@@ -23,12 +24,6 @@ services:
       NVIDIA_VISIBLE_DEVICES: ${YOLO_GPU_DEVICE_ID:-0}
       GPU_PHYSICAL_DEVICE_TOKEN: ${YOLO_GPU_DEVICE_ID:-0}
     volumes:
-      - type: bind
-        source: ${ML_MANAGED_AUTH_DIR:-./data/inference-auth}/yolo
-        target: /run/aap-inference-auth
-        read_only: true
-        bind:
-          create_host_path: false
       - yolo_checkpoints:/app/checkpoints
       - ${TRAINING_MODELS_PATH:-./training/models}:/model-assets:ro
     deploy:
@@ -50,5 +45,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+secrets:
+  yoao_plugin_token:
+    file: ${YOAO_PLUGIN_TOKEN_FILE:?Set the path to the private plugin token file}
 volumes:
   yolo_checkpoints:

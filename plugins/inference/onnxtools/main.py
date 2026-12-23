@@ -32,12 +32,12 @@ from yoao_plugin_sdk.inference.runtime import (
     WorkloadOperation,
     artifact_evidence,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     physical_gpu_identity,
+    plugin_manifest_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -72,7 +72,6 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_control_token_header_values,
 )
 from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 
 from attribute_schema import OUTPUT_ATTRIBUTE_SCHEMA
 from handle_pool import (
@@ -97,6 +96,11 @@ logging.basicConfig(
 )
 
 BACKEND_VERSION = "0.4.0"
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-onnxtools-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
+_POOL_TOPOLOGY = {name: {"cap": 1} for name in HANDLE_ORDER}
 MODEL_VERSION = "onnxtools-rtdetr+va"
 VA_MODEL_VERSION = "onnxtools-va"
 DET_ONLY_MODEL_VERSION = "onnxtools-rtdetr"
@@ -121,13 +125,9 @@ VEHICLE_TYPES = [
     "school_bus",
 ]
 
-def _plugin_env(name: str, retired_name: str) -> str | None:
-    return migrated_value(os.environ, name, retired_name)
-
-
 MODEL_DIR = (
-    os.path.join(_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR") or "", "models")
-    if _plugin_env("YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE")
+    os.path.join(os.environ.get("YOAO_PLUGIN_DATA_DIR") or "", "models")
+    if os.environ.get("YOAO_PLUGIN_DATA_DIR")
     else os.environ.get("ONNXTOOLS_MODEL_DIR", "/app/models")
 )
 DET_MODEL = os.environ.get("ONNXTOOLS_DET_MODEL", "rtdetr-2024080100.onnx")
@@ -212,7 +212,9 @@ class AppRuntime:
     idle_task: asyncio.Task[None] | None = None
     provider_preference: list[str] | None = None
     gpu_facts: dict[str, Any] | None = None
-    runtime_versions: dict[str, str] = field(default_factory=dict)
+    runtime_versions: dict[str, str] = field(
+        default_factory=lambda: {"python": platform.python_version(), "backend": BACKEND_VERSION}
+    )
     lifecycle_verified: bool = False
 
 
@@ -378,14 +380,9 @@ async def lifespan(app: FastAPI):
     runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
     app.state.runtime = runtime
 
-    if policy.plugin_mode:
-        import onnxruntime
+    import onnxruntime
 
-        runtime.runtime_versions = {
-            "python": platform.python_version(),
-            "onnxruntime": str(onnxruntime.__version__),
-            "backend": BACKEND_VERSION,
-        }
+    runtime.runtime_versions["onnxruntime"] = str(onnxruntime.__version__)
     if policy.strict_cuda:
         if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
             raise RuntimeError("CUDA plugin requires the ONNX Runtime CUDA provider")
@@ -395,11 +392,9 @@ async def lifespan(app: FastAPI):
         runtime.runtime_versions["cuda_image"] = cuda_image
         runtime.runtime_versions["cuda"] = observed_cuda_runtime_version()
         runtime.gpu_facts = observed_single_nvidia_gpu(
-            _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID") or ""
+            os.environ.get("YOAO_PLUGIN_GPU_UUID") or ""
         )
-        keyring_path = _plugin_env(
-            "YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE"
-        )
+        keyring_path = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if not keyring_path:
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
         raw_keyring = Path(keyring_path).read_text(encoding="utf-8").strip()
@@ -414,16 +409,14 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
     if policy.plugin_mode:
         expected_weights = []
-        if policy.strict_cuda and _plugin_env(
-            "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
-        ):
+        if policy.strict_cuda and os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE"):
             for name in (DET_MODEL, VA_MODEL):
                 weight = artifact_evidence(Path(MODEL_DIR) / name, kind="weight")
                 expected_weights.append(
                     {"sha256": weight["sha256"], "size_bytes": weight["size_bytes"]}
                 )
         runtime.lifecycle_verified = plugin_verified_lifecycle(
-            pool_topology={name: {"cap": 1} for name in HANDLE_ORDER},
+            pool_topology=_POOL_TOPOLOGY,
             runtime_versions=runtime.runtime_versions,
             gpu_facts=runtime.gpu_facts or {},
             expected_weights=expected_weights,
@@ -451,8 +444,7 @@ async def lifespan(app: FastAPI):
         **(
             plugin_options
             or {
-                "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID")
-                or None,
+                "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
                 "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID")
                 or None,
             }
@@ -490,9 +482,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="onnxtools-backend", version=BACKEND_VERSION, lifespan=lifespan)
 app.state.runtime = AppRuntime(state=AppState.STARTING)
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_routing_controller(app)
-    install_backend_auth(app, "onnxtools")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 def _echo_gpu_health_challenge(request: Request, response: Response) -> None:
@@ -537,13 +527,15 @@ async def health(response: Response) -> dict[str, Any]:
         else DevicePolicy.resolve()
     )
     gpu_info = {}
-    if not policy.plugin_mode or runtime.gpu_facts:
+    if runtime.gpu_facts or (not policy.plugin_mode and (
+        policy.configured_device != "cpu" or _GPU_LIFECYCLE_REGISTRY_ID
+    )):
         gpu_info = {
             key: value for key, value in physical_gpu_identity().items()
             if key in ("physical_device_token", "device_index")
         }
         if runtime.gpu_facts:
-            requested = _plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+            requested = os.environ.get("YOAO_PLUGIN_GPU_UUID")
             if requested:
                 gpu_info.setdefault("physical_device_token", requested)
             gpu_info.update(runtime.gpu_facts, uuid_source="observed")
@@ -557,6 +549,7 @@ async def health(response: Response) -> dict[str, Any]:
         "runtime_state": runtime.state.value,
         "loaded_handles": pool_snapshot["current_size"],
         "pool": _pool_status(pool_snapshot),
+        "pool_topology": _POOL_TOPOLOGY,
         "compute": {
             "configured_device": policy.configured_device,
             "effective_provider": pool_snapshot["provider"],
@@ -570,7 +563,6 @@ async def health(response: Response) -> dict[str, Any]:
         payload["compute"]["effective_device"] = (
             "cuda:0" if device == "cuda" else device
         )
-        payload["pool_topology"] = {name: {"cap": 1} for name in HANDLE_ORDER}
         payload["ort_session_counts"] = dict(HANDLE_SESSION_COUNTS)
     return payload
 
@@ -668,10 +660,7 @@ def setup() -> dict[str, Any]:
             mode="json"
         )
     if policy.plugin_mode:
-        fields = plugin_setup_fields(
-            {name: {"cap": 1} for name in HANDLE_ORDER},
-            runtime.runtime_versions,
-        )
+        fields = plugin_setup_fields(_POOL_TOPOLOGY, runtime.runtime_versions)
         fields["runtime_info"]["ort_session_counts"] = dict(HANDLE_SESSION_COUNTS)
         if policy.strict_cuda and runtime.gpu_facts is not None:
             fields["runtime_info"].update(
@@ -682,6 +671,15 @@ def setup() -> dict[str, Any]:
                 }
             )
         payload.update(fields)
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        payload.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=_POOL_TOPOLOGY,
+                runtime_versions=runtime.runtime_versions,
+                device=policy.configured_device,
+            )
+        )
     return payload
 
 

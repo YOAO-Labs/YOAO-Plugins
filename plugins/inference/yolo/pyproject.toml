@@ -8,10 +8,8 @@ requires-python = ">=3.11,<3.14"
 
 # Binary packages are supplied by the matching immutable Docker base.
 dependencies = [
-    "yoao-plugin-sdk",
-    "yoao-lifecycle-contract",
-    "yoao-protocol-v2",
-    "yoao-task-contract",
+    "yoao-plugin-sdk[inference-runtime]==0.1.0",
+    "yoao-sdk[protocol]==0.20.0",
     "torch==2.14.1",
     "torchvision==0.29.1",
     "fastapi>=0.110",
@@ -25,7 +23,6 @@ dependencies = [
     "cryptography>=43.0.0",
     "PyJWT>=2.10,<3",
     "ultralytics==8.4.183",
-    "yoao-training-contract",
     "clip",
     "setuptools>=68",
     "wheel",
@@ -38,7 +35,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "yoao-inference-contract",
     "pytest>=8",
     "pytest-asyncio>=0.23",
 ]
@@ -55,13 +51,12 @@ include-package-data = true
 [tool.setuptools.package-data]
 yolo_plugin = ["pretrained-assets.json"]
 
+[tool.setuptools.data-files]
+"share/yoao-yolo-plugin" = ["manifest.json"]
+
 [tool.uv.sources]
 yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-inference-contract = { path = "../../../.artifacts/python/first-party/yoao_inference_contract-0.1.0-py3-none-any.whl" }
-yoao-lifecycle-contract = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
-yoao-protocol-v2 = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }
-yoao-task-contract = { path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" }
-yoao-training-contract = { path = "../../../.artifacts/python/first-party/yoao_training_contract-0.1.0-py3-none-any.whl" }
+yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 clip = { git = "https://github.com/ultralytics/CLIP.git", rev = "7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40" }

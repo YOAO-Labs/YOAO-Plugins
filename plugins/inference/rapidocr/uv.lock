@@ -2301,14 +2301,6 @@ wheels = [
 ]
 
 [[package]]
-name = "yoao-lifecycle-contract"
-version = "0.1.0"
-source = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
-wheels = [
-    { filename = "yoao_lifecycle_contract-0.1.0-py3-none-any.whl", hash = "sha256:d8047859a72cb22c83c187bb81ed5e49d67c78df2f8f5a9b5852b226ebb5c7ed" },
-]
-
-[[package]]
 name = "yoao-plugin-sdk"
 version = "0.1.0"
 source = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
@@ -2316,7 +2308,17 @@ dependencies = [
     { name = "pydantic" },
 ]
 wheels = [
-    { filename = "yoao_plugin_sdk-0.1.0-py3-none-any.whl", hash = "sha256:dc358e5af3d5bec7c77f144af8e30b31557337a3e26e1ac421ee3a237b7fb551" },
+    { filename = "yoao_plugin_sdk-0.1.0-py3-none-any.whl", hash = "sha256:d9873e9921b38a57c9f48746eab0779e1d8ce0f212b708d2fe673cb55fced94d" },
+]
+
+[package.optional-dependencies]
+inference-runtime = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-20-yoao-rapidocr-plugin-cpu' and extra == 'extra-20-yoao-rapidocr-plugin-cuda')" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11' or (extra == 'extra-20-yoao-rapidocr-plugin-cpu' and extra == 'extra-20-yoao-rapidocr-plugin-cuda')" },
+    { name = "yoao-sdk", extra = ["protocol"] },
 ]
 
 [package.metadata]
@@ -2328,7 +2330,6 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'inference-runtime'", specifier = ">=0.110" },
     { name = "httpx", marker = "extra == 'inference'", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'inference-runtime'", specifier = ">=0.27" },
-    { name = "httpx", marker = "extra == 'notification'", specifier = ">=0.27" },
     { name = "numpy", marker = "extra == 'mask'", specifier = ">=1.24" },
     { name = "opencv-python-headless", marker = "extra == 'mask'", specifier = ">=4.8" },
     { name = "pillow", marker = "extra == 'inference'", specifier = ">=10.0" },
@@ -2345,35 +2346,7 @@ requires-dist = [
     { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'" },
     { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'" },
 ]
-provides-extras = ["inference-runtime", "inference", "mask", "qualification", "notification", "format", "trainer", "dev"]
-
-[[package]]
-name = "yoao-protocol-v2"
-version = "0.2.0"
-source = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }
-dependencies = [
-    { name = "cryptography" },
-    { name = "fastapi" },
-    { name = "pydantic" },
-    { name = "pyjwt" },
-    { name = "yoao-task-contract" },
-]
-wheels = [
-    { filename = "yoao_protocol_v2-0.2.0-py3-none-any.whl", hash = "sha256:128281a63d363fa0b597d89f0636d824615a737378e5954ae642c19dd26b87d7" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cryptography", specifier = ">=43.0.0" },
-    { name = "fastapi", specifier = ">=0.110" },
-    { name = "numpy", marker = "extra == 'test'", specifier = ">=1.24" },
-    { name = "pydantic", specifier = ">=2.5" },
-    { name = "pyjwt", specifier = ">=2.10,<3" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0" },
-    { name = "pytest-asyncio", marker = "extra == 'test'", specifier = ">=0.24" },
-    { name = "yoao-task-contract" },
-]
-provides-extras = ["test"]
+provides-extras = ["inference-runtime", "inference", "mask", "qualification", "format", "trainer", "dev"]
 
 [[package]]
 name = "yoao-rapidocr-plugin"
@@ -2391,10 +2364,8 @@ dependencies = [
     { name = "pyjwt" },
     { name = "rapidocr" },
     { name = "uvicorn", extra = ["standard"] },
-    { name = "yoao-lifecycle-contract" },
-    { name = "yoao-plugin-sdk" },
-    { name = "yoao-protocol-v2" },
-    { name = "yoao-task-contract" },
+    { name = "yoao-plugin-sdk", extra = ["inference-runtime"] },
+    { name = "yoao-sdk", extra = ["protocol"] },
 ]
 
 [package.optional-dependencies]
@@ -2439,17 +2410,58 @@ requires-dist = [
     { name = "setuptools", marker = "extra == 'build'", specifier = "==80.9.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27" },
     { name = "wheel", marker = "extra == 'build'", specifier = "==0.45.1" },
-    { name = "yoao-lifecycle-contract", path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" },
-    { name = "yoao-plugin-sdk", path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" },
-    { name = "yoao-protocol-v2", path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" },
-    { name = "yoao-task-contract", path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" },
+    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" },
+    { name = "yoao-sdk", extras = ["protocol"], path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" },
 ]
 provides-extras = ["dev", "cpu", "cuda", "build"]
 
 [[package]]
-name = "yoao-task-contract"
-version = "0.1.0"
-source = { path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" }
-wheels = [
-    { filename = "yoao_task_contract-0.1.0-py3-none-any.whl", hash = "sha256:fa625a5b6b100c41f1dd478f471b67950ab8857ac5fa6e0baa083974fc1ecdb3" },
+name = "yoao-sdk"
+version = "0.20.0"
+source = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "tomli", marker = "python_full_version < '3.11' or (extra == 'extra-20-yoao-rapidocr-plugin-cpu' and extra == 'extra-20-yoao-rapidocr-plugin-cuda')" },
 ]
+wheels = [
+    { filename = "yoao_sdk-0.20.0-py3-none-any.whl", hash = "sha256:ad5ab0ce6399e5596cda37066384e4f3c22797db532b24afddf1a61f7d0e59f7" },
+]
+
+[package.optional-dependencies]
+protocol = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "pyjwt" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", marker = "extra == 'protocol'", specifier = ">=43.0.0" },
+    { name = "cryptography", marker = "extra == 'test'", specifier = ">=43.0.0" },
+    { name = "fastapi", marker = "extra == 'protocol'", specifier = ">=0.110" },
+    { name = "fastapi", marker = "extra == 'test'", specifier = ">=0.110" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "numpy", marker = "extra == 'test'", specifier = ">=1.24" },
+    { name = "pydantic", specifier = ">=2.10.0" },
+    { name = "pyjwt", marker = "extra == 'protocol'", specifier = ">=2.10,<3" },
+    { name = "pyjwt", marker = "extra == 'test'", specifier = ">=2.10,<3" },
+    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3" },
+    { name = "pytest-asyncio", marker = "extra == 'test'", specifier = ">=0.24" },
+    { name = "respx", marker = "extra == 'test'", specifier = ">=0.21" },
+    { name = "rich", marker = "extra == 'cli'", specifier = ">=13.0" },
+    { name = "rich", marker = "extra == 'plugins'", specifier = ">=13.0" },
+    { name = "rich", marker = "extra == 'test'", specifier = ">=13.0" },
+    { name = "rich", marker = "extra == 'tui'", specifier = ">=13.0" },
+    { name = "textual", marker = "extra == 'test'", specifier = ">=8.2,<9" },
+    { name = "textual", marker = "extra == 'tui'", specifier = ">=8.2,<9" },
+    { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=2.0" },
+    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.12" },
+    { name = "typer", marker = "extra == 'plugins'", specifier = ">=0.12" },
+    { name = "typer", marker = "extra == 'test'", specifier = ">=0.12" },
+    { name = "typer", marker = "extra == 'tui'", specifier = ">=0.12" },
+    { name = "websockets", marker = "extra == 'streams'", specifier = ">=12" },
+    { name = "websockets", marker = "extra == 'test'", specifier = ">=12" },
+    { name = "websockets", marker = "extra == 'tui'", specifier = ">=12" },
+]
+provides-extras = ["protocol", "cli", "plugins", "streams", "tui", "test"]

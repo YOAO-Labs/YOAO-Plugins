@@ -24,7 +24,7 @@ authorization or redistribution grant.
 
 Env:
     HF_TOKEN                    = HuggingFace access token (required for image, video 时另需 license)
-    AAP_PLUGIN_DATA_DIR         = native plugin data root (checkpoints/ underneath)
+    YOAO_PLUGIN_DATA_DIR        = native plugin data root (checkpoints/ underneath)
     CHECKPOINT_DIR              = legacy standalone checkpoint directory
     SAM3_IMAGE_HF_REPO_ID       = facebook/sam3 (default; 图像模型仓库)
     SAM3_IMAGE_CHECKPOINT_FILE  = sam3.pt (default; 图像 PCS + inst 权重)

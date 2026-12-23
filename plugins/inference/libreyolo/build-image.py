@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 import re
 
-from yoao_inference_plugin.image_build import _locked_names, build_image
+from yoao_plugin_sdk.inference.authoring.image_build import _locked_names, build_image
 
 
 def main() -> None:
@@ -17,8 +17,8 @@ def main() -> None:
     args = parser.parse_args()
     try:
         names = _locked_names(args.requirements_lock)
-        if "yoao-libreyolo-plugin" not in names:
-            raise ValueError("lock must include yoao-libreyolo-plugin")
+        if not {"yoao-libreyolo-plugin", "yoao-sdk", "yoao-plugin-sdk"} <= names:
+            raise ValueError("lock must include the LibreYOLO plugin and both SDK wheels")
         if "ultralytics" in names or any(re.match(r"ultralytics[-_.]", p.name, re.I) for p in args.wheelhouse.glob("*.whl")):
             raise ValueError("Ultralytics is not a LibreYOLO plugin dependency")
         build_image(base_image=args.base_image, wheelhouse=args.wheelhouse,

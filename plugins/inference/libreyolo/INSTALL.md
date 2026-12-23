@@ -11,7 +11,7 @@ No weights are bundled in this repository or built images, and inference never d
 To stage and verify an approved pretrained weight before serving:
 
 ```sh
-yoao-libreyolo prepare-assets --size t --asset-dir /var/lib/aap-libreyolo/assets
+yoao-libreyolo prepare-assets --size t --asset-dir /var/lib/yoao-libreyolo/assets
 ```
 
 Repeat with `--size s`, `m`, or `c` to expose additional variants. Catalog visibility does not grant download, enablement, or redistribution rights.
@@ -22,14 +22,14 @@ The default container entrypoint is `yoao-libreyolo serve --host 0.0.0.0 --port 
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `AAP_PLUGIN_TOKEN_FILE` | Required | Path to private Bearer token file (at least 32 characters) |
-| `AAP_PLUGIN_DEVICE` | `cpu` | Target device (`cpu` or `cuda:0`) |
-| `AAP_PLUGIN_ASSET_DIR` | `/var/lib/aap-libreyolo/assets` | Directory containing verified pretrained weights |
-| `AAP_PLUGIN_DATA_DIR` | `/var/lib/aap-libreyolo` | Private state directory (stores managed models under `managed/`) |
-| `AAP_PLUGIN_ASSET_ORIGINS` | Empty | Comma-separated approved origins for managed model downloads |
-| `AAP_PLUGIN_IMAGE_HOSTS` | Empty | Comma-separated approved hosts for remote image fetches |
+| `YOAO_PLUGIN_TOKEN_FILE` | Required | Path to private Bearer token file (at least 32 characters) |
+| `YOAO_PLUGIN_DEVICE` | `cpu` | Target device (`cpu` or `cuda:0`) |
+| `YOAO_PLUGIN_ASSET_DIR` | `/var/lib/yoao-libreyolo/assets` | Directory containing verified pretrained weights |
+| `YOAO_PLUGIN_DATA_DIR` | `/var/lib/yoao-libreyolo` | Private state directory (stores managed models under `managed/`) |
+| `YOAO_PLUGIN_ASSET_ORIGINS` | Empty | Comma-separated approved origins for managed model downloads |
+| `YOAO_PLUGIN_IMAGE_HOSTS` | Empty | Comma-separated approved hosts for remote image fetches |
 
-Managed CUDA deployments also require `AAP_PLUGIN_REGISTRY_ID`, `AAP_PLUGIN_GPU_RESOURCE_ID`, `AAP_PLUGIN_GPU_UUID` (physical `GPU-...`), and `AAP_PLUGIN_GPU_KEYRING_FILE` (Ed25519 public verification keyring JSON). Managed GPU lifecycle is advertised only when approved qualification evidence is mounted via `AAP_PLUGIN_QUALIFICATION_FILE`, `AAP_PLUGIN_QUALIFICATION_SHA256`, `AAP_PLUGIN_OCI_ARTIFACT`, and `AAP_PLUGIN_IMAGE_ID`.
+Managed CUDA deployments also require `YOAO_PLUGIN_REGISTRY_ID`, `YOAO_PLUGIN_GPU_RESOURCE_ID`, `YOAO_PLUGIN_GPU_UUID` (physical `GPU-...`), and `YOAO_PLUGIN_GPU_KEYRING_FILE` (Ed25519 public verification keyring JSON). Managed GPU lifecycle is advertised only when approved qualification evidence is mounted via `YOAO_PLUGIN_QUALIFICATION_FILE`, `YOAO_PLUGIN_QUALIFICATION_SHA256`, `YOAO_PLUGIN_OCI_ARTIFACT`, and `YOAO_PLUGIN_IMAGE_ID`.
 
 For loopback-only local development on CPU, run `yoao-libreyolo serve --local --device cpu --host 127.0.0.1 --port 8000`.
 

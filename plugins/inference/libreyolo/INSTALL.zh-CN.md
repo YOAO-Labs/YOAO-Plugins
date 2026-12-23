@@ -11,7 +11,7 @@
 在获准环境中启动服务前，可显式下载并校验所需权重：
 
 ```sh
-yoao-libreyolo prepare-assets --size t --asset-dir /var/lib/aap-libreyolo/assets
+yoao-libreyolo prepare-assets --size t --asset-dir /var/lib/yoao-libreyolo/assets
 ```
 
 如需暴露其他规格，可分别传入 `--size s`、`m` 或 `c`。资产清单可见不代表已获得下载、启用或再分发授权。
@@ -22,14 +22,14 @@ yoao-libreyolo prepare-assets --size t --asset-dir /var/lib/aap-libreyolo/assets
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `AAP_PLUGIN_TOKEN_FILE` | 必填 | 私有 Bearer 令牌文件路径（不少于 32 个字符） |
-| `AAP_PLUGIN_DEVICE` | `cpu` | 运行设备（`cpu` 或 `cuda:0`） |
-| `AAP_PLUGIN_ASSET_DIR` | `/var/lib/aap-libreyolo/assets` | 已校验预训练权重目录 |
-| `AAP_PLUGIN_DATA_DIR` | `/var/lib/aap-libreyolo` | 私有状态目录（受管模型保存在 `managed/` 下） |
-| `AAP_PLUGIN_ASSET_ORIGINS` | 空 | 允许拉取受管模型的来源列表（逗号分隔） |
-| `AAP_PLUGIN_IMAGE_HOSTS` | 空 | 允许拉取远程图像的主机列表（逗号分隔） |
+| `YOAO_PLUGIN_TOKEN_FILE` | 必填 | 私有 Bearer 令牌文件路径（不少于 32 个字符） |
+| `YOAO_PLUGIN_DEVICE` | `cpu` | 运行设备（`cpu` 或 `cuda:0`） |
+| `YOAO_PLUGIN_ASSET_DIR` | `/var/lib/yoao-libreyolo/assets` | 已校验预训练权重目录 |
+| `YOAO_PLUGIN_DATA_DIR` | `/var/lib/yoao-libreyolo` | 私有状态目录（受管模型保存在 `managed/` 下） |
+| `YOAO_PLUGIN_ASSET_ORIGINS` | 空 | 允许拉取受管模型的来源列表（逗号分隔） |
+| `YOAO_PLUGIN_IMAGE_HOSTS` | 空 | 允许拉取远程图像的主机列表（逗号分隔） |
 
-受管 CUDA 部署还需提供 `AAP_PLUGIN_REGISTRY_ID`、`AAP_PLUGIN_GPU_RESOURCE_ID`、`AAP_PLUGIN_GPU_UUID`（物理 `GPU-...`）与 `AAP_PLUGIN_GPU_KEYRING_FILE`（Ed25519 公钥验签 keyring JSON）。仅当同时挂载经审批的验收报告与摘要（`AAP_PLUGIN_QUALIFICATION_FILE`、`AAP_PLUGIN_QUALIFICATION_SHA256`、`AAP_PLUGIN_OCI_ARTIFACT`、`AAP_PLUGIN_IMAGE_ID`）时，服务才会声明受管 GPU 生命周期能力。
+受管 CUDA 部署还需提供 `YOAO_PLUGIN_REGISTRY_ID`、`YOAO_PLUGIN_GPU_RESOURCE_ID`、`YOAO_PLUGIN_GPU_UUID`（物理 `GPU-...`）与 `YOAO_PLUGIN_GPU_KEYRING_FILE`（Ed25519 公钥验签 keyring JSON）。仅当同时挂载经审批的验收报告与摘要（`YOAO_PLUGIN_QUALIFICATION_FILE`、`YOAO_PLUGIN_QUALIFICATION_SHA256`、`YOAO_PLUGIN_OCI_ARTIFACT`、`YOAO_PLUGIN_IMAGE_ID`）时，服务才会声明受管 GPU 生命周期能力。
 
 本地 CPU 回环调试可运行 `yoao-libreyolo serve --local --device cpu --host 127.0.0.1 --port 8000`。
 

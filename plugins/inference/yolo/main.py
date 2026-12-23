@@ -15,8 +15,7 @@
 from __future__ import annotations
 
 from yoao_task_contract import normalize_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
-from training_contract.assets import resolve_prepared_asset
+from yolo_plugin.catalog import resolve_prepared_asset
 
 import asyncio
 import copy
@@ -42,16 +41,16 @@ from yoao_plugin_sdk.inference.runtime import (
     ManagedGpuLifecycle,
     WorkloadOperation,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     effective_device,
     effective_device_value,
     free_gpu_memory,
     is_device_error,
     latch_cpu,
+    plugin_manifest_identity,
     versions_payload,
     validate_single_gpu_device_set,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -158,27 +157,17 @@ logging.basicConfig(
 
 BACKEND_VERSION = "0.1.1"  # backend 仓自身版本, 与 ultralytics 版本独立
 MODEL_VERSION = "ultralytics-8.4.x"
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-yolo-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 
-def _plugin_env(name: str, legacy_name: str) -> str | None:
-    return migrated_value(os.environ, name, legacy_name)
-
-
-def _require_plugin_env(name: str, legacy_name: str) -> str:
-    value = _plugin_env(name, legacy_name)
-    if value is None:
-        raise KeyError(name)
-    return value
-
-
-_PLUGIN_TOKEN_FILE = _plugin_env("YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE")
+_PLUGIN_DATA_DIR = os.environ.get("YOAO_PLUGIN_DATA_DIR")
 DEVICE = (
-    _require_plugin_env("YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
-    if _PLUGIN_TOKEN_FILE
-    else os.environ.get("YOLO_DEVICE", "cuda:0")
+    os.environ.get("YOAO_PLUGIN_DEVICE") or os.environ.get("YOLO_DEVICE", "cuda:0")
 )
 _UV_PLAN = bool(
-    _PLUGIN_TOKEN_FILE
-    and os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
     and os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
 )
 _MODEL_MATRIX = uv_weights.MODEL_MATRIX if _UV_PLAN else MODEL_MATRIX
@@ -194,15 +183,13 @@ STRICT_OFFLINE = _UV_PLAN or os.environ.get("YOLO_STRICT_OFFLINE", "0") not in (
     "False",
 )
 CHECKPOINTS_DIR = (
-    Path(_require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")).resolve()
-    / "checkpoints"
-    if _PLUGIN_TOKEN_FILE
+    Path(_PLUGIN_DATA_DIR).resolve() / "checkpoints"
+    if _PLUGIN_DATA_DIR
     else Path(os.environ.get("YOLO_CHECKPOINTS_DIR", "/app/checkpoints"))
 )
 MODEL_ASSETS_DIR = (
-    Path(_require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")).resolve()
-    / "model-assets"
-    if _PLUGIN_TOKEN_FILE
+    Path(_PLUGIN_DATA_DIR).resolve() / "model-assets"
+    if _PLUGIN_DATA_DIR
     else Path("/model-assets")
 )
 if _UV_PLAN:
@@ -387,11 +374,7 @@ class DevicePolicy:
 
     @classmethod
     def resolve(cls, *, plugin_mode: bool) -> "DevicePolicy":
-        configured = (
-            _require_plugin_env("YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
-            if plugin_mode
-            else DEVICE
-        )
+        configured = os.environ["YOAO_PLUGIN_DEVICE"] if plugin_mode else DEVICE
         return cls(
             configured_device=configured,
             strict_cuda=plugin_mode and configured == "cuda:0",
@@ -496,13 +479,11 @@ def _observe_uv_gpu(expected_uuid: str) -> dict[str, Any]:
 
 
 def _plugin_qualification_weights(*, required: bool = False) -> list[dict[str, Any]]:
-    if not required and not _plugin_env(
-        "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
-    ):
+    if not required and not os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE"):
         return []
     from yolo_plugin.qualification_inventory import read_inventory
 
-    data_dir = _require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")
+    data_dir = os.environ["YOAO_PLUGIN_DATA_DIR"]
     return [
         {"sha256": item["sha256"], "size_bytes": item["size_bytes"]}
         for item in read_inventory(Path(data_dir))
@@ -533,6 +514,8 @@ async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
     plugin_mode = bool(plugin_options)
+    if _UV_PLAN and not plugin_mode:
+        raise RuntimeError("YOLO uv weight plans require a registered plugin instance")
     device_policy = DevicePolicy.resolve(plugin_mode=plugin_mode)
     runtime = AppRuntime(
         state=AppState.STARTING,
@@ -542,9 +525,7 @@ async def lifespan(app: FastAPI):
     app.state.runtime = runtime
 
     if plugin_options and (
-        manifest_sha := _plugin_env(
-            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
-        )
+        manifest_sha := os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     ):
         if _UV_PLAN:
             if (
@@ -557,7 +538,7 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
     strict_cuda = device_policy.strict_cuda
     keyring_file = (
-        _plugin_env("YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE")
+        os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if strict_cuda
         else None
     )
@@ -574,7 +555,7 @@ async def lifespan(app: FastAPI):
     if strict_cuda:
         if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
             raise RuntimeError("CUDA plugin requires exactly one visible CUDA device")
-        gpu_uuid = _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
+        gpu_uuid = os.environ["YOAO_PLUGIN_GPU_UUID"]
         runtime.plugin_gpu_facts = (
             _observe_uv_gpu(gpu_uuid) if _UV_PLAN else observed_single_nvidia_gpu(gpu_uuid)
         )
@@ -617,7 +598,7 @@ async def lifespan(app: FastAPI):
             runtime.plugin_lifecycle_verified if plugin_options else MANAGED_LIFECYCLE_VERIFIED
         ),
         **(plugin_options or {
-            "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None,
+            "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
             "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID") or None,
         }),
     )
@@ -655,9 +636,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="yolo-backend", version=BACKEND_VERSION, lifespan=lifespan)
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_routing_controller(app)
-    install_backend_auth(app, "yolo")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 def _echo_gpu_health_challenge(request: Request, response: Response) -> None:
@@ -746,11 +725,11 @@ async def health(response: Response) -> dict[str, Any]:
             for key in ("cap", "current_size", "loaded_keys", "last_evict")
         },
         "residency": residency_payload,
-        "gpu_info": gpu_info,
+        "pool_topology": {"models": {"cap": pool_snapshot["cap"]}},
+        "gpu_info": gpu_info if configured_device != "cpu" else None,
         "host": host,
     }
     if runtime.plugin_mode or plugin_lifecycle_options():
-        payload["pool_topology"] = {"models": {"cap": pool_snapshot["cap"]}}
         if not runtime.device_policy.strict_cuda or "uuid_source" not in gpu_info:
             payload["gpu_info"] = None
     return payload
@@ -1289,19 +1268,24 @@ def setup() -> dict[str, Any]:
                 for variant in axis["variants"]:
                     if "vram_gb" in variant:
                         variant["vram_gb"] = 0
+    pools = {"models": {"cap": MODEL_POOL_CAP}}
     if runtime.plugin_mode or plugin_lifecycle_options():
-        payload.update(
-            plugin_setup_fields(
-                {"models": {"cap": MODEL_POOL_CAP}},
-                _plugin_runtime_versions(runtime.plugin_cuda_runtime),
-            )
-        )
+        payload.update(plugin_setup_fields(pools, _plugin_runtime_versions(runtime.plugin_cuda_runtime)))
         if runtime.plugin_gpu_facts:
             payload["runtime_info"].update(
                 driver_version=runtime.plugin_gpu_facts["driver_version"],
                 total_memory_mb=runtime.plugin_gpu_facts["total_memory_mb"],
                 cuda_build=torch.version.cuda if _UV_PLAN else runtime.plugin_cuda_runtime,
             )
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        payload.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=pools,
+                runtime_versions=_plugin_runtime_versions(),
+                device=configured_device.partition(":")[0],
+            )
+        )
     if runtime.uv_gpu is not None:
         payload["uv_gpu_qualification"] = runtime.uv_gpu.report
         payload["uv_model_cycles"] = runtime.uv_gpu.model_cycles

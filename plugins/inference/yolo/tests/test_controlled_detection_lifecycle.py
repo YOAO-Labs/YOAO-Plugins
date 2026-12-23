@@ -11,7 +11,6 @@ import httpx
 import numpy as np
 import pytest
 from yoao_plugin_sdk.inference.runtime import exercise_lifecycle_fault_matrix
-from yoao_plugin_sdk.inference.runtime.backend_auth import backend_auth_headers
 from yoao_protocol_v2.lifecycle import (
     AdmissionScope,
     AdmissionTokenClaims,
@@ -239,7 +238,7 @@ def test_detection_requires_two_exact_cold_cycles_and_separate_box_evidence(cont
 def test_detection_evidence_retains_only_the_pinned_inference_runtime(
     controlled, change
 ):
-    from training_contract.inference_runtime import inference_runtime
+    from yolo_plugin.qualification import inference_runtime
 
     response, snapshot = _prediction(controlled)
     runtime = inference_runtime(controlled.receipt, "8.4.183")
@@ -460,7 +459,6 @@ async def test_real_managed_routes_and_fault_matrix_keep_exact_detection_identit
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(main.app),
             base_url="http://validation",
-            headers=backend_auth_headers("yolo"),
         ) as client:
             await controlled.install(client)
             await controlled.reject_mismatched_references(

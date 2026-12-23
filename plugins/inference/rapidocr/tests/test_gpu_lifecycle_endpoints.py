@@ -68,6 +68,7 @@ def managed_client(monkeypatch):
     import main
 
     main = importlib.reload(main)
+    monkeypatch.delenv("YOAO_PLUGIN_EXECUTION_MODE")
     monkeypatch.setattr(main, "RapidOCREngineFactory", _Factory)
     from fastapi.testclient import TestClient
 
@@ -152,7 +153,6 @@ def test_health_echoes_only_exact_gpu_challenge(managed_client) -> None:
 
 def test_health_reports_physical_gpu_selection(managed_client, monkeypatch) -> None:
     _, client, _ = managed_client
-    monkeypatch.delenv("AAP_GPU_PHYSICAL_DEVICE_TOKEN", raising=False)
     monkeypatch.setenv("GPU_PHYSICAL_DEVICE_TOKEN", "index:1")
     monkeypatch.setenv("NVIDIA_VISIBLE_DEVICES", "void")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
@@ -192,6 +192,7 @@ def test_perfhud_limits_smi_fallback_to_gpu_profiles(monkeypatch, device, allowe
         return collector(**kwargs)
 
     monkeypatch.setenv("RAPIDOCR_DEVICE", device)
+    monkeypatch.delenv("YOAO_PLUGIN_EXECUTION_MODE")
     monkeypatch.setattr(main, "NvmlPerfHudCollector", make_collector)
     with TestClient(main.app):
         assert isinstance(main.app.state.runtime.perf_hud, collector)
@@ -201,6 +202,7 @@ def test_health_does_not_certify_echoed_uuid_or_report_host_as_container(monkeyp
     import main
     from fastapi.testclient import TestClient
 
+    monkeypatch.delenv("YOAO_PLUGIN_EXECUTION_MODE")
     monkeypatch.setenv("YOAO_PLUGIN_GPU_UUID", "MIG-selected")
     monkeypatch.setattr(main, "physical_gpu_identity", lambda: {})
     with TestClient(main.app) as client:
@@ -319,6 +321,7 @@ def test_setup_and_health_publish_verified_managed_lifecycle(managed_client) -> 
     health = client.get("/health").json()
 
     assert setup["managed_lifecycle"]["protocol_version"] == "1"
+    assert "plugin_identity" not in setup
     assert health["residency"]["state"] == "unloaded"
     assert health["residency"]["gpu_loaded"] is False
     assert set(health["residency"]["pools"]) == {"engines"}
@@ -716,6 +719,7 @@ def test_invalid_nonempty_keyring_fails_startup(monkeypatch) -> None:
     main = importlib.reload(main)
     from fastapi.testclient import TestClient
 
+    monkeypatch.delenv("YOAO_PLUGIN_EXECUTION_MODE")
     with pytest.raises(ValueError, match="verify keyring"):
         with TestClient(main.app):
             pass

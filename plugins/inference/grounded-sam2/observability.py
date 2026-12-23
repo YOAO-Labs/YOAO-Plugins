@@ -204,7 +204,7 @@ def init_perfhud_collectors() -> None:
     token = physical_gpu_identity().get("physical_device_token")
     mig_target = None
     if isinstance(token, str) and token.startswith("MIG-"):
-        mig_target = os.getenv("YOAO_PLUGIN_GPU_UUID") or os.getenv("AAP_PLUGIN_GPU_UUID") or token
+        mig_target = os.getenv("YOAO_PLUGIN_GPU_UUID") or token
     _collector = NvmlPerfHudCollector(gpu_uuid=mig_target, include_system=True)
     _collector.sample_snapshot()
 

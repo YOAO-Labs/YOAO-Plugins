@@ -50,7 +50,6 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     latch_cpu,
 )
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_protocol_v2 import MaskPromptPayload
 from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 from yoao_plugin_sdk.inference.mask_utils.polygon import (
@@ -126,15 +125,8 @@ class SAM2VideoTracker:
         self.sam_variant = sam_variant
         self.max_window_frames = max_window_frames
         self.max_context_frames = max_context_frames
-        token_file = migrated_value(
-            os.environ, "YOAO_PLUGIN_TOKEN_FILE", "AAP_PLUGIN_TOKEN_FILE"
-        )
-        plugin_device = (
-            migrated_value(os.environ, "YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
-            if token_file
-            else None
-        )
-        self._strict_cuda = bool(token_file) and plugin_device == "cuda:0"
+        plugin_device = os.environ.get("YOAO_PLUGIN_DEVICE")
+        self._strict_cuda = plugin_device == "cuda:0"
         self.device = effective_device(plugin_device or "cuda")
         if plugin_device == "cuda:0" and self.device != "cuda:0":
             raise RuntimeError("CUDA plugin cannot fall back to CPU")

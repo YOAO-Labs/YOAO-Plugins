@@ -26,8 +26,7 @@ from yoao_protocol_v2.mask_interaction import (
 from managed_models import InstallRequest, ManagedModelRef, digest
 from yoao_plugin_sdk.inference.runtime.managed_models import file_digest
 from managed_segmentation import validate_budget
-from training_contract.model_return import segmentation_identity, ultralytics_identity
-from training_contract.models import model_spec
+from yolo_plugin.qualification import model_spec, segmentation_identity, ultralytics_identity, validate_inference_runtime
 
 
 INPUT_ENV = (
@@ -69,7 +68,7 @@ def _fixture_identity(fixture):
         raise ValueError("Controlled fixture requires detect or segment task")
     if task == "segment":
         return segmentation_identity(base_model, framework_version=version)
-    if model_spec("ultralytics", base_model).task != task:
+    if model_spec(base_model).task != task:
         raise ValueError("Controlled fixture model and task differ")
     identity = ultralytics_identity(base_model, framework_version=version)
     if identity is None:
@@ -239,10 +238,6 @@ class ControlledSegmentationFixture:
             installed = await client.post("/managed-models", json=body)
             received = installed.json()
             if "inference_runtime" in received:
-                from training_contract.inference_runtime import (
-                    validate_inference_runtime,
-                )
-
                 validate_inference_runtime(expected, received["inference_runtime"])
                 pinned = self.reference.get("inference_runtime")
                 if pinned is not None and pinned != received["inference_runtime"]:

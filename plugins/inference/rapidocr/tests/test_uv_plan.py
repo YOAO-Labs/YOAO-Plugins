@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -28,19 +29,76 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 ENGLISH = {"model_id": "ocr-rec", "model_variants": {"version": "v5", "size": "mobile", "lang": "en"}}
 
 
+@pytest.mark.parametrize("supervised", [False, True])
+def test_direct_cpu_uses_operator_models_without_registry(tmp_path, monkeypatch, supervised):
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "manifest.json").read_bytes())
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "manifest.json").write_text('{"plugin_id":"spoofed","version":"9.9.9"}')
+    models_dir = tmp_path / "operator-models"
+    for name in main.catalog.required_assets("v5", "mobile", "universal"):
+        target = models_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+    for key in tuple(os.environ):
+        if key.startswith(("YOAO_PLUGIN_", "GPU_LIFECYCLE_")) or key == "ROUTE_REGISTRY_ID":
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("RAPIDOCR_MODEL_DIR", str(models_dir))
+    monkeypatch.setenv("RAPIDOCR_DEVICE", "cpu")
+    monkeypatch.setenv("RAPIDOCR_POOL_CAP", "2")
+    monkeypatch.setenv("YOAO_PLUGIN_ID", "spoofed")
+    monkeypatch.setenv("YOAO_PLUGIN_VERSION", "9.9.9")
+    if supervised:
+        monkeypatch.setenv("YOAO_PLUGIN_EXECUTION_MODE", "uv_venv")
+        monkeypatch.setenv("YOAO_PLUGIN_HOST", "127.0.0.1")
+        monkeypatch.setenv("YOAO_PLUGIN_INSTALLATION_ID", "24975bc2-74b7-491d-8011-02553472cb5b")
+    else:
+        token = tmp_path / "token"
+        token.write_text(TOKEN)
+        monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token))
+    monkeypatch.delitem(sys.modules, main.__name__)
+    direct = importlib.import_module(main.__name__)
+    with TestClient(direct.app) as client:
+        challenge = "d8" * 32
+        response = client.get(
+            "/health",
+            headers={GPU_HEALTH_CHALLENGE_HEADER: challenge},
+            params={GPU_HEALTH_CHALLENGE_QUERY_PARAM: challenge},
+        )
+        assert response.status_code == 200
+        assert response.headers[GPU_HEALTH_CHALLENGE_HEADER] == challenge
+        health = response.json()
+        if not supervised:
+            for headers in ({}, {"Authorization": "Bearer wrong"}):
+                assert client.get("/setup", headers=headers).status_code == 403
+                assert client.post("/predict", json={}, headers=headers).status_code == 403
+            client.headers.update(AUTH)
+        setup = client.get("/setup").json()
+        assert setup["plugin_identity"] == {key: manifest[key] for key in ("plugin_id", "version")}
+        assert setup["runtime_info"]["device"] == health["compute"]["configured_device"] == "cpu"
+        assert setup["runtime_info"]["runtime_versions"]["onnxruntime"]
+        assert setup["pool_topology"] == health["pool_topology"] == {"engines": {"cap": 2}}
+        assert set(health["residency"]["pools"]) == {"engines"}
+        assert health["residency"]["boot_id"]
+        assert health["residency"]["control_epoch"] is None
+        assert health["gpu_info"] is None
+        assert not {"registry_id", "gpu_resource_id", "physical_gpu_uuid", "terminal_lifecycle"} & setup.keys()
+        models = {model["id"]: model for model in setup["models"]}
+        assert models["ocr-e2e"]["variant_combinations"] == [["v5", "mobile", "universal"]]
+        uninstalled = {"tasks": [{"id": "t1", "file_path": "crop.png"}], "context": ENGLISH}
+        assert client.post("/predict", json=uninstalled).status_code == 422
+        assert client.post("/lifecycle/terminal-drain", json={}).status_code == 404
+
+
 @pytest.fixture
 def uv_service(tmp_path, monkeypatch):
-    token = tmp_path / "token"
-    token.write_text(TOKEN)
+    monkeypatch.delenv("YOAO_PLUGIN_TOKEN_FILE", raising=False)
     for name in (
         "YOAO_PLUGIN_GPU_UUID", "YOAO_PLUGIN_GPU_RESOURCE_ID",
         "YOAO_PLUGIN_IMAGE_ID", "YOAO_PLUGIN_OCI_ARTIFACT",
         "YOAO_PLUGIN_QUALIFICATION_FILE", "YOAO_PLUGIN_QUALIFICATION_SHA256",
-        "ROUTE_CONTROL_TOKEN", "ROUTE_CONTROL_TOKEN_FILE",
     ):
         monkeypatch.delenv(name, raising=False)
     for name, value in {
-        "YOAO_PLUGIN_TOKEN_FILE": str(token),
         "YOAO_PLUGIN_REGISTRY_ID": REGISTRY,
         "ROUTE_REGISTRY_ID": REGISTRY,
         "YOAO_PLUGIN_DEVICE": "cpu",
@@ -59,21 +117,34 @@ def uv_service(tmp_path, monkeypatch):
     return importlib.import_module(main.__name__)
 
 
-def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service, tmp_path):
-    manifest = json.loads(Path(uv_service.__file__).with_name("yoao-plugin.json").read_bytes())
-    with TestClient(uv_service.app, headers=AUTH) as client:
+def test_explicit_credential_still_secures_supervised_loopback(uv_service, tmp_path, monkeypatch):
+    token = tmp_path / "token"
+    token.write_text(TOKEN)
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token))
+    monkeypatch.delitem(sys.modules, main.__name__)
+    secured = importlib.import_module(main.__name__)
+    with TestClient(secured.app) as client:
+        assert client.get("/setup").status_code == 403
         assert client.get("/setup", headers={"Authorization": "Bearer wrong"}).status_code == 403
+        assert client.get("/setup", headers=AUTH).status_code == 200
+        assert client.post("/warmup", headers=AUTH, json=ENGLISH).status_code == 503
+
+
+def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service, tmp_path):
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "manifest.json").read_bytes())
+    ext = manifest["extension"]
+    with TestClient(uv_service.app) as client:
         setup = client.get("/setup").json()
         assert setup["protocol_version"] == PROTOCOL_VERSION
         assert setup["plugin_identity"] == {key: manifest[key] for key in ("plugin_id", "version")}
         assert setup["registry_id"] == REGISTRY
-        assert setup["runtime_info"]["device"] == manifest["resource"]["device"] == "cpu"
+        assert setup["runtime_info"]["device"] == ext["compute"]["device"] == "cpu"
         assert setup["managed_model_compatibility"] == []
         assert setup["terminal_lifecycle"] == {"terminal_drain_endpoint": "/lifecycle/terminal-drain"}
         assert "managed_lifecycle" not in setup
         models = {model["id"]: model for model in setup["models"]}
-        assert set(models) == {model["id"] for model in manifest["models"]}
-        for expected in manifest["models"]:
+        assert set(models) == {model["id"] for model in ext["models"]}
+        for expected in ext["models"]:
             model = models[expected["id"]]
             assert {key: model[key] for key in expected} == expected
             assert model["resource_profile"]["device"] == "cpu"
@@ -86,7 +157,7 @@ def test_empty_uv_install_advertises_manifest_without_loading_weights(uv_service
         assert response.status_code == 200
         assert response.headers[GPU_HEALTH_CHALLENGE_HEADER] == challenge
         health = response.json()
-        assert health["pool_topology"] == setup["pool_topology"] == manifest["pools"]
+        assert health["pool_topology"] == setup["pool_topology"] == ext["pools"]
         assert health["compute"]["configured_device"] == "cpu"
         assert health["compute"]["cpu_fallback_supported"] is False
         assert health["gpu_info"] is None
@@ -134,7 +205,7 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(
     monkeypatch.setattr(predictor, "RapidOCR", construct)
     context = ENGLISH
     request = {"tasks": [{"id": "t1", "file_path": "crop.png"}], "context": context}
-    with TestClient(uv_service.app, headers=AUTH) as client:
+    with TestClient(uv_service.app) as client:
         boot = client.get("/health").json()["residency"]["boot_id"]
         assert client.post("/predict", json=request).status_code == 422
         install_models(pinned_models)
@@ -163,7 +234,7 @@ def test_prepared_variant_is_verified_before_warmup_and_prediction(
         replacement.replace(rec)
         assert client.post("/warmup", json=context).json()["cache_hit"] is True
 
-    with TestClient(uv_service.app, headers=AUTH) as restarted:
+    with TestClient(uv_service.app) as restarted:
         assert restarted.get("/health").json()["residency"]["boot_id"] != boot
         assert restarted.post("/warmup", json=context).json()["cache_hit"] is False
         assert len(builds) == 2
@@ -203,7 +274,7 @@ def test_uv_construction_reads_verified_bytes_after_source_replacement(
         build()
 
     monkeypatch.setattr(predictor, "RapidOCR", construct)
-    with TestClient(uv_service.app, headers=AUTH) as client:
+    with TestClient(uv_service.app) as client:
         uv_service.app.state.runtime.uv_gpu = SimpleNamespace(verify_model=verify_model)
         response = client.post("/warmup", json=ENGLISH)
         assert response.status_code == (503 if fail_build else 200), response.text
@@ -219,7 +290,7 @@ def test_uv_cold_build_rejects_source_changed_after_resolution(
     snapshots.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(snapshots))
     builds = []
-    with TestClient(uv_service.app, headers=AUTH) as client:
+    with TestClient(uv_service.app) as client:
         assets = uv_service.app.state.runtime.on_demand_assets
         resolve = assets.resolve
 
@@ -234,6 +305,14 @@ def test_uv_cold_build_rejects_source_changed_after_resolution(
         assert not builds
         assert response.status_code == 422, response.text
         assert not list(snapshots.iterdir())
+
+
+def test_uv_plan_cannot_run_unregistered(uv_service, monkeypatch):
+    monkeypatch.delenv("YOAO_PLUGIN_REGISTRY_ID")
+    monkeypatch.delenv("ROUTE_REGISTRY_ID")
+    with pytest.raises(RuntimeError, match="weight plans require a registered"):
+        with TestClient(uv_service.app):
+            pytest.fail("started an unbound weight plan")
 
 
 @pytest.mark.parametrize("digest", ["", "bad", "g" * 64])

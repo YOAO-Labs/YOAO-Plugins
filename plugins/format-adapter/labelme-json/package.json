@@ -1,15 +1,15 @@
 {
   "name": "@yoao/format-adapter-labelme-json",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Zero-dependency Node.js LabelMe JSON format adapter plugin for YOAO (yoao-format-adapter/v2).",
+  "description": "Zero-dependency Node.js LabelMe JSON format adapter plugin for YOAO (yoao-format-adapter/stdio-v1).",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
-    "start": "node src/server.mjs",
+    "start": "node src/main.mjs",
     "test": "node --test test/plugin.test.mjs"
   }
 }

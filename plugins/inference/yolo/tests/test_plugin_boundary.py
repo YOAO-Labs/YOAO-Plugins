@@ -35,29 +35,7 @@ def _plugin_env(tmp_path):
         "YOAO_PLUGIN_MANAGED_MODEL_COMPATIBILITY",
         "YOAO_PLUGIN_QUALIFICATION_FILE",
         "YOAO_PLUGIN_QUALIFICATION_SHA256",
-        "AAP_PLUGIN_TOKEN_FILE",
-        "AAP_PLUGIN_DATA_DIR",
-        "AAP_PLUGIN_DEVICE",
-        "AAP_PLUGIN_ID",
-        "AAP_PLUGIN_VERSION",
-        "AAP_PLUGIN_REGISTRY_ID",
-        "AAP_ROUTE_REGISTRY_ID",
-        "AAP_PLUGIN_GPU_RESOURCE_ID",
-        "AAP_PLUGIN_GPU_UUID",
-        "AAP_PLUGIN_QUALIFICATION_FILE",
-        "AAP_PLUGIN_QUALIFICATION_SHA256",
-        # Sanctioned unprefixed backend env plus its retired AAP_-prefixed spelling:
-        # the subprocess must not inherit either route-control or device authority.
-        "ROUTE_CONTROL_TOKEN",
-        "ROUTE_CONTROL_TOKEN_FILE",
         "GPU_PHYSICAL_DEVICE_TOKEN",
-        "BACKEND_AUTH_DIR",
-        "AAP_ROUTE_CONTROL_TOKEN",
-        "AAP_ROUTE_CONTROL_TOKEN_FILE",
-        "AAP_GPU_PHYSICAL_DEVICE_TOKEN",
-        "AAP_BACKEND_AUTH_DIR",
-        "AAP_BACKEND_AUTH_TOKEN",
-        "YOLO_MANAGED_MODELS_TOKEN",
     ):
         env.pop(name, None)
     return env
@@ -68,7 +46,7 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
     script = textwrap.dedent('''
         from pathlib import Path
         from fastapi.testclient import TestClient
-        from yoao_inference_contract.plugin import PluginManifest, PluginModelCapability
+        from yoao_inference_contract.plugin import InferenceExtensionManifestV1, PluginModelCapability
         import os
         from yolo_plugin.catalog import catalog_sha256
         os.environ["YOAO_PLUGIN_ASSET_MANIFEST_SHA256"] = catalog_sha256()
@@ -86,16 +64,25 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
             assert setup.json()["plugin_identity"] == {"plugin_id": "yolo", "version": "0.1.0"}
             assert setup.json()["terminal_lifecycle"] == {"terminal_drain_endpoint": "/lifecycle/terminal-drain"}
             models = setup.json()["models"]
-            cpu_manifest = PluginManifest.model_validate({
+            cpu_manifest = InferenceExtensionManifestV1.model_validate({
+                "manifest_schema": "yoao-extension-manifest/v1",
+                "extension_point": "inference",
                 "plugin_id": "yolo", "version": "0.1.0", "publisher": "test",
-                "license": "NOASSERTION", "artifact": "example/yolo@sha256:" + "0" * 64,
-                "sdk_compatibility": "0.1.0", "entrypoint": ["uvicorn"],
+                "license": "NOASSERTION", "protocol_version": "yoao-inference/v2",
+                "artifact": "example/yolo@sha256:" + "0" * 64,
+                "entrypoint": ["uvicorn"],
                 "capabilities": ["inference"],
-                "models": [{key: model[key] for key in PluginModelCapability.model_fields} for model in models],
-                "pools": {"models": {"cap": 2}},
-                "resource": {"device": "cpu", "memory_mb": 1024, "gpu_memory_mb": 0},
-                "asset_manifest_sha256": catalog_sha256(), "allowed_asset_sources": [],
-            })
+                "resource": {"memory_mb": 1024},
+                "extension": {
+                    "execution_mode": "container",
+                    "sdk_compatibility": "0.1.0",
+                    "models": [{key: model[key] for key in PluginModelCapability.model_fields} for model in models],
+                    "pools": {"models": {"cap": 2}},
+                    "compute": {"device": "cpu", "gpu_memory_mb": 0},
+                    "asset_manifest_sha256": catalog_sha256(),
+                    "allowed_asset_sources": [],
+                },
+            }).to_plugin_manifest()
             assert {model["id"] for model in models} == {
                 "detect", "segment", "pose", "obb", "detect-world",
                 "detect-yoloe", "segment-yoloe", "exemplar-yoloe", "track",
@@ -131,7 +118,10 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
 
 def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_path):
     env = _plugin_env(tmp_path)
+    del env["YOAO_PLUGIN_TOKEN_FILE"]
     env.update(
+        YOAO_PLUGIN_HOST="127.0.0.1",
+        YOAO_PLUGIN_INSTALLATION_ID="24975bc2-74b7-491d-8011-02553472cb5b",
         YOAO_PLUGIN_EXECUTION_MODE="uv_venv",
         YOAO_PLUGIN_ASSET_MANIFEST_SHA256="a" * 64,
         YOAO_PLUGIN_MANAGED_MODEL_COMPATIBILITY=json.dumps(
@@ -153,8 +143,6 @@ def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_pat
 
         root = Path(os.environ["YOAO_PLUGIN_DATA_DIR"])
         models = root / "models"
-        token = Path(os.environ["YOAO_PLUGIN_TOKEN_FILE"]).read_text()
-        auth = {"Authorization": "Bearer " + token}
         # Give the test its own installed catalog, never change a released digest.
         package = shutil.copytree("yolo_plugin", root.parent / "yolo_plugin")
         sys.path.insert(0, str(root.parent))
@@ -165,7 +153,7 @@ def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_pat
 
         sys.addaudithook(offline)
         import main
-        with TestClient(main.app, headers=auth) as client:
+        with TestClient(main.app) as client:
             health = client.get("/health").json()
             setup = client.get("/setup").json()
             assert health["ready"] and not health["loaded"]
@@ -246,7 +234,7 @@ def test_uv_plan_starts_empty_and_uses_only_newly_verified_local_weights(tmp_pat
                     assert {m["model_variants"]["series"] for m in metadata} == {"yolov8", "yolo11"}
                     assert any(m["artifact_sha256"] == expected_sha for m in metadata)
             assert len(selections) == 4
-        with TestClient(main.app, headers=auth) as restarted:
+        with TestClient(main.app) as restarted:
             reboot = restarted.get("/health").json()
             assert not reboot["loaded"]
             assert reboot["residency"]["boot_id"] != health["residency"]["boot_id"]
@@ -271,8 +259,6 @@ def test_qualification_weight_inventory_uses_actual_contained_bytes(tmp_path, mo
     weight = root / "weights.pt"
     weight.write_bytes(b"actual weight")
     monkeypatch.setenv("YOAO_PLUGIN_DATA_DIR", str(root))
-    monkeypatch.delenv("AAP_PLUGIN_DATA_DIR", raising=False)
-    monkeypatch.delenv("AAP_PLUGIN_QUALIFICATION_WEIGHTS_JSON", raising=False)
     prepare_inventory(root, ["weights.pt"])
     assert main._plugin_qualification_weights(required=True) == [
         {"sha256": hashlib.sha256(b"actual weight").hexdigest(), "size_bytes": len(b"actual weight")}

@@ -7,17 +7,31 @@ import json
 import threading
 from typing import Any
 
-from libreyolo_native import LibreDetectionModel
-from yoao_inference_plugin import Detection
-from training_contract.inference_runtime import inference_runtime
-from training_contract.model_return import libre_identity
+from libreyolo_native import LIBRE_RUNTIME, LibreDetectionModel, checkpoint_identity
+from yoao_plugin_sdk.inference import Detection
+
+
+def inference_runtime(device):
+    qualification = LIBRE_RUNTIME.copy()
+    if device == "cuda":
+        qualification.update(
+            device="cuda", cuda_build="13.2", precision="fp32", half=False, amp=False, tf32=False
+        )
+    elif device != "cpu":
+        raise ValueError("Unsupported LibreYOLO device")
+    return {
+        "revision": 1,
+        "framework": "libreyolo",
+        "training_version": LIBRE_RUNTIME["libreyolo"],
+        "version": LIBRE_RUNTIME["libreyolo"],
+        "task": "detection",
+        "compatibility": "same-version",
+        "qualification": qualification,
+    }
 
 
 def validate_receipt(receipt):
-    size = receipt.get("model_size")
-    if size not in {"t", "s", "m", "c"}:
-        raise ValueError("Unsupported LibreYOLO model size")
-    identity = libre_identity(f"LibreYOLO9{size}")
+    identity = checkpoint_identity(receipt.get("model_size"))
     if (receipt.get("framework") != "libreyolo"
         or receipt.get("framework_version") != "1.6.0"
         or receipt.get("task") != "detection"
@@ -126,7 +140,7 @@ class Provider:
                 raise ValueError("Unsupported pretrained model size")
             path = verify(config["path"], item)
             expected = {"framework": "libreyolo", "framework_version": "1.6.0",
-                        **libre_identity(f"LibreYOLO9{model_id}")}
+                        **checkpoint_identity(model_id)}
             return Model(LibreDetectionModel(path, expected, device=device, pretrained_size=model_id), self)
         receipt = config["receipt"]
         validate_receipt(receipt)
@@ -136,7 +150,7 @@ class Provider:
         for field in ("model_version_id", "sha256", "classes_digest"):
             if frozen.get(field) != receipt.get(field):
                 raise ValueError(f"Frozen {field} differs from receipt")
-        runtime = inference_runtime(receipt, "1.6.0", device="cuda" if device.startswith("cuda:") else "cpu")
+        runtime = inference_runtime("cuda" if device.startswith("cuda:") else "cpu")
         frozen_runtime = frozen.get("inference_runtime")
         if frozen_runtime != runtime and not (device == "cpu" and frozen_runtime is None):
             raise ValueError("Frozen inference runtime differs from deployment")

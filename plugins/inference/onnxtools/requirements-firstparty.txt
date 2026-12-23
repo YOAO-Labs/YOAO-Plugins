@@ -1,3 +1,0 @@
-# Candidate SDK wheel, verified against the SDK artifact manifest.
-yoao-plugin-sdk==0.1.0 \
-    --hash=sha256:dc358e5af3d5bec7c77f144af8e30b31557337a3e26e1ac421ee3a237b7fb551

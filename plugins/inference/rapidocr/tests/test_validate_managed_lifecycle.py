@@ -143,28 +143,33 @@ def test_qualification_rejects_mismatched_deployment_identity(qualification_iden
 
 
 @pytest.mark.asyncio
-async def test_operator_route_binding_enforces_real_admission(monkeypatch):
+async def test_operator_route_binding_enforces_real_admission(tmp_path, monkeypatch):
     import httpx
     from fastapi import FastAPI
-    from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
+    from yoao_plugin_sdk.inference.runtime.plugin_service import install_plugin_service
 
     registry = "12345678-1234-4234-8234-123456789abc"
     secret = "route-test-secret-" + "x" * 32
+    token_file = tmp_path / "token"
+    token_file.write_text(secret, encoding="utf-8")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token_file))
+    monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cpu")
+    monkeypatch.setenv("YOAO_PLUGIN_REGISTRY_ID", registry)
     monkeypatch.setenv("ROUTE_REGISTRY_ID", registry)
-    monkeypatch.setenv("ROUTE_CONTROL_TOKEN", secret)
-    monkeypatch.delenv("ROUTE_CONTROL_TOKEN_FILE", raising=False)
-    monkeypatch.delenv("AAP_ROUTE_CONTROL_TOKEN", raising=False)
-    monkeypatch.delenv("AAP_ROUTE_CONTROL_TOKEN_FILE", raising=False)
     app = FastAPI()
-    install_backend_routing_controller(app)
+    install_plugin_service(app, lambda: None)
 
     @app.post("/predict")
     async def predict():
         return {"accepted": True}
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {secret}"},
+    ) as client:
         assert (await client.post("/predict")).status_code == 503
-        await validator._bind_operator_routes(client, registry_id=registry, route_secret=secret)
+        await validator.bind_operator_routes(client, registry_id=registry, route_secret=secret)
         assert (await client.post("/predict")).json() == {"accepted": True}
         client.event_hooks["request"].clear()
         assert (await client.post("/predict")).status_code == 401

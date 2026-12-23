@@ -8,7 +8,8 @@
 
 本仓库与构建镜像均不包含模型权重或分词器文件。服务强制开启 Hugging Face 离线模式（`HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`），缺失权重时直接报错而不自动联网下载。`grounded_sam2_plugin/pretrained-assets.json` 记录了 SAM 2.1、GroundingDINO 与 `bert-base-uncased` 文件的 SHA-256 摘要。
 
-- 插件模式（设置 `AAP_PLUGIN_TOKEN_FILE`）下，权重位于 `AAP_PLUGIN_DATA_DIR/checkpoints`。
+- 使用 Compose 独立部署时，将 `YOAO_PLUGIN_TOKEN_FILE` 设为宿主机上的私有 Bearer 令牌文件路径。Compose 会以只读方式挂载该文件。配置令牌不会注册服务。
+- 已注册的受管服务从 `YOAO_PLUGIN_DATA_DIR/checkpoints` 读取权重。
 - 独立模式下，默认从 `CHECKPOINT_DIR`（`/app/checkpoints`）读取权重。
 - 所有图像变体均须在 `checkpoints/bert-base-uncased/` 下准备完整的本地 BERT 文件（`config.json`、`tokenizer.json`、`tokenizer_config.json`、`vocab.txt`、`model.safetensors`）。
 - 管理员可在独立的获准环境中运行 `scripts/download_checkpoints.py` 下载 SAM 2.1 与 GroundingDINO 权重；BERT 文件须另行准备。
@@ -19,7 +20,7 @@
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `CHECKPOINT_DIR` | `/app/checkpoints` | 独立模式权重目录（插件模式改用 `AAP_PLUGIN_DATA_DIR/checkpoints`） |
+| `CHECKPOINT_DIR` | `/app/checkpoints` | 独立模式权重目录（插件模式改用 `YOAO_PLUGIN_DATA_DIR/checkpoints`） |
 | `SAM_VARIANT` | `tiny` | 默认 SAM 2.1 规格（`tiny`、`small`、`base_plus`、`large`） |
 | `DINO_VARIANT` | `T` | 默认 GroundingDINO 规格（`T`、`B`） |
 | `BOX_THRESHOLD` | `0.35` | 默认 GroundingDINO 检测框阈值 |
@@ -35,7 +36,7 @@
 | `VIDEO_TRACKER_MAX_CONTEXT_FRAMES` | `300` | 有状态视频上下文最大帧数（大于窗口帧数时启用会话模式） |
 | `LOG_LEVEL` | `INFO` | Python 日志级别 |
 
-受管插件模式同时读取 `AAP_PLUGIN_TOKEN_FILE`、`AAP_PLUGIN_DATA_DIR`、`AAP_PLUGIN_DEVICE`、`AAP_PLUGIN_ASSET_MANIFEST_SHA256`；CUDA 部署还需 `AAP_PLUGIN_REGISTRY_ID`、`AAP_ROUTE_REGISTRY_ID`、`AAP_PLUGIN_GPU_RESOURCE_ID`、`AAP_PLUGIN_GPU_UUID`、`AAP_PLUGIN_GPU_KEYRING_FILE`、`CUDA_VERSION` 以及经审批的验收报告（`AAP_PLUGIN_QUALIFICATION_FILE` / `AAP_PLUGIN_QUALIFICATION_SHA256`）。
+受管插件模式同时读取 `YOAO_PLUGIN_TOKEN_FILE`、`YOAO_PLUGIN_DATA_DIR`、`YOAO_PLUGIN_DEVICE`、`YOAO_PLUGIN_ASSET_MANIFEST_SHA256`；CUDA 部署还需 `YOAO_PLUGIN_REGISTRY_ID`、`ROUTE_REGISTRY_ID`、`YOAO_PLUGIN_GPU_RESOURCE_ID`、`YOAO_PLUGIN_GPU_UUID`、`YOAO_PLUGIN_GPU_KEYRING_FILE`、`CUDA_VERSION` 以及经审批的验收报告（`YOAO_PLUGIN_QUALIFICATION_FILE` / `YOAO_PLUGIN_QUALIFICATION_SHA256`）。
 
 ## 运行环境与依赖
 

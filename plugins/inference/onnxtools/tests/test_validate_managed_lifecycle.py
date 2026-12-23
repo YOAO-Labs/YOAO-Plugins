@@ -56,8 +56,8 @@ def test_plugin_artifacts_use_controlled_data_directory(tmp_path, monkeypatch) -
     classifier = models / "va.onnx"
     detector.write_bytes(b"approved-detector")
     classifier.write_bytes(b"approved-classifier")
-    monkeypatch.setenv("AAP_PLUGIN_TOKEN_FILE", str(tmp_path / "token"))
-    monkeypatch.setenv("AAP_PLUGIN_DATA_DIR", str(models.parent))
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(tmp_path / "token"))
+    monkeypatch.setenv("YOAO_PLUGIN_DATA_DIR", str(models.parent))
     monkeypatch.setenv("ONNXTOOLS_MODEL_DIR", str(tmp_path / "uncontrolled"))
     monkeypatch.setenv("ONNXTOOLS_DET_MODEL", detector.name)
     monkeypatch.setenv("ONNXTOOLS_VA_MODEL", classifier.name)

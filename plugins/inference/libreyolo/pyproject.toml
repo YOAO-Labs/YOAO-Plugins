@@ -5,13 +5,8 @@ requires-python = ">=3.11"
 license = { file = "LICENSE" }
 dependencies = [
   "yoao-libreyolo-native==0.1.0",
-  "yoao-inference-plugin-sdk==0.1.0",
-  "yoao-backend-runtime==0.1.0",
-  "yoao-inference-contract==0.1.0",
-  "yoao-lifecycle-contract==0.1.0",
-  "yoao-training-contract==0.1.0",
-  "yoao-task-contract==0.1.0",
-  "yoao-protocol-v2==0.2.0",
+  "yoao-plugin-sdk[inference-runtime]==0.1.0",
+  "yoao-sdk[protocol]==0.20.0",
   "httpx>=0.27,<1",
   "uvicorn>=0.30,<1",
 ]
@@ -30,15 +25,13 @@ include = ["yoao_libreyolo_plugin", "yoao_libreyolo_plugin.*"]
 [tool.setuptools.package-data]
 yoao_libreyolo_plugin = ["controlled-model-assets.json"]
 
+[tool.setuptools.data-files]
+"share/yoao-libreyolo-plugin" = ["manifest.json"]
+
 [tool.uv.sources]
 yoao-libreyolo-native = { path = "native", editable = false }
-yoao-inference-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_inference_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-backend-runtime = { path = "../../../.artifacts/python/first-party/yoao_backend_runtime-0.1.0-py3-none-any.whl" }
-yoao-inference-contract = { path = "../../../.artifacts/python/first-party/yoao_inference_contract-0.1.0-py3-none-any.whl" }
-yoao-lifecycle-contract = { path = "../../../.artifacts/python/first-party/yoao_lifecycle_contract-0.1.0-py3-none-any.whl" }
-yoao-training-contract = { path = "../../../.artifacts/python/first-party/yoao_training_contract-0.1.0-py3-none-any.whl" }
-yoao-task-contract = { path = "../../../.artifacts/python/first-party/yoao_task_contract-0.1.0-py3-none-any.whl" }
-yoao-protocol-v2 = { path = "../../../.artifacts/python/first-party/yoao_protocol_v2-0.2.0-py3-none-any.whl" }
+yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
+yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 

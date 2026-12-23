@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .assets import assets, prepare, verify
 from .device import verify_device
-from .provider import Provider
+from .provider import Provider, inference_runtime
 
 
 def csv(name):
@@ -21,34 +21,31 @@ def serve(args, provider_factory=Provider):
     from importlib.metadata import version
     import torch
     import uvicorn
-    from yoao_backend_runtime.managed_models import ManagedModelStore
-    from yoao_inference_plugin import DetectionConfig, create_detection_app
+    from yoao_plugin_sdk.inference.runtime import plugin_manifest_identity
+    from yoao_plugin_sdk.inference.runtime.managed_models import ManagedModelStore
+    from yoao_plugin_sdk.inference import DetectionConfig, create_detection_app
     from yoao_protocol_v2.lifecycle import load_verify_keyring
-    from training_contract.inference_runtime import inference_runtime
     from .install import inspect, install_request_model, validate_installed_receipt
-    from training_contract.model_return import LIBRE_FORMAT, LIBRE_RUNTIME
+    from libreyolo_native import LIBRE_FORMAT, LIBRE_RUNTIME
     from .qualification import current_gpu, verify_qualification
 
-    data = Path(os.environ.get("AAP_PLUGIN_DATA_DIR", "/var/lib/aap-libreyolo"))
-    token = Path(args.token_file).read_text().strip()
-    if len(token) < 32:
-        raise ValueError("Plugin token must contain at least 32 characters")
-    registry = os.environ.get("AAP_PLUGIN_REGISTRY_ID")
-    resource = os.environ.get("AAP_PLUGIN_GPU_RESOURCE_ID")
-    keyring_file = os.environ.get("AAP_PLUGIN_GPU_KEYRING_FILE")
+    data = Path(os.environ.get("YOAO_PLUGIN_DATA_DIR", "/var/lib/yoao-libreyolo"))
+    registry = os.environ.get("YOAO_PLUGIN_REGISTRY_ID") or None
+    resource = os.environ.get("YOAO_PLUGIN_GPU_RESOURCE_ID") or None
+    keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
     local = args.local
     if local and (
         args.host != "127.0.0.1"
         or registry
         or resource
         or keyring_file
-        or os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE")
-        or os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256")
+        or os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
+        or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256")
     ):
         raise ValueError(
             "Local development is loopback-only and cannot use platform bindings or qualification"
         )
-    gpu_uuid = os.environ.get("AAP_PLUGIN_GPU_UUID")
+    gpu_uuid = os.environ.get("YOAO_PLUGIN_GPU_UUID")
     physical_gpu_uuid = verify_device(args.device, gpu_uuid, local_exclusive=local)
     if local and physical_gpu_uuid:
         from .probe import require_exclusive_gpu
@@ -68,6 +65,7 @@ def serve(args, provider_factory=Provider):
         torch.backends.cudnn.allow_tf32 = False
     gpu_facts = current_gpu(physical_gpu_uuid) if physical_gpu_uuid else None
     provider = provider_factory()
+    execution_scope = "managed" if registry else "direct"
 
     def runtime_info():
         facts = {
@@ -87,7 +85,7 @@ def serve(args, provider_factory=Provider):
             **actual_versions,
             "cuda_build": torch.version.cuda,
             "device": "cpu" if args.device == "cpu" else "cuda",
-            "execution_scope": "local" if local else "managed",
+            "execution_scope": "local" if local else execution_scope,
             "precision": None,
             "half": None,
             "amp": None,
@@ -115,8 +113,8 @@ def serve(args, provider_factory=Provider):
             available[size] = {"path": str(verify(path, item)), "asset": item}
     if "t" not in available:
         raise ValueError("Prepare the pinned YOLOv9t asset before starting the service")
-    origins = csv("AAP_PLUGIN_ASSET_ORIGINS")
-    managed = not local or bool(origins)
+    origins = csv("YOAO_PLUGIN_ASSET_ORIGINS")
+    managed = bool(registry or origins)
     store = (
         ManagedModelStore(
             data / "managed",
@@ -131,11 +129,11 @@ def serve(args, provider_factory=Provider):
     def runtime_receipt(receipt):
         return {
             **receipt,
-            "inference_runtime": inference_runtime(receipt, "1.6.0", device=kind),
+            "inference_runtime": inference_runtime(kind),
         }
 
-    qualification_path = os.environ.get("AAP_PLUGIN_QUALIFICATION_FILE")
-    qualification_sha = os.environ.get("AAP_PLUGIN_QUALIFICATION_SHA256")
+    qualification_path = os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
+    qualification_sha = os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256")
     if bool(qualification_path) != bool(qualification_sha):
         raise ValueError(
             "Qualification report and approved digest must be supplied together"
@@ -144,20 +142,12 @@ def serve(args, provider_factory=Provider):
     if qualification_path:
         if kind != "cuda":
             raise ValueError("GPU lifecycle evidence cannot qualify a CPU deployment")
-        profile = inference_runtime(
-            {
-                "framework": "libreyolo",
-                "framework_version": "1.6.0",
-                "task": "detection",
-            },
-            "1.6.0",
-            device="cuda",
-        )["qualification"]
+        profile = inference_runtime("cuda")["qualification"]
         qualified = verify_qualification(
             qualification_path,
             report_sha256=qualification_sha,
-            artifact=os.environ.get("AAP_PLUGIN_OCI_ARTIFACT"),
-            image_id=os.environ.get("AAP_PLUGIN_IMAGE_ID"),
+            artifact=os.environ.get("YOAO_PLUGIN_OCI_ARTIFACT"),
+            image_id=os.environ.get("YOAO_PLUGIN_IMAGE_ID"),
             registry_id=registry,
             gpu_resource_id=resource,
             gpu_uuid=physical_gpu_uuid,
@@ -167,12 +157,11 @@ def serve(args, provider_factory=Provider):
         )
 
     config = DetectionConfig(
-        token=token,
         device=args.device,
         catalog=available,
         default_model="t",
         series="yolov9",
-        versions={"libreyolo": "1.6.0"},
+        versions=actual_versions,
         managed_store=store,
         runtime_receipt=runtime_receipt if managed else None,
         install_request_model=install_request_model(origins) if managed else None,
@@ -191,13 +180,16 @@ def serve(args, provider_factory=Provider):
         expected_registry_id=registry,
         expected_gpu_resource_id=resource,
         physical_gpu_uuid=physical_gpu_uuid,
-        plugin_identity={"plugin_id": "libreyolo", "version": "0.1.0"},
+        plugin_identity=plugin_manifest_identity(
+            "yoao-libreyolo-plugin", source_root=Path(__file__).resolve().parents[1]
+        ),
         runtime_info=runtime_info,
-        allowed_image_hosts=csv("AAP_PLUGIN_IMAGE_HOSTS"),
+        allowed_image_hosts=csv("YOAO_PLUGIN_IMAGE_HOSTS"),
         evictable_verified=qualified,
         allow_legacy_workloads=args.local,
     )
-    uvicorn.run(create_detection_app(provider, config), host=args.host, port=args.port)
+    app = create_detection_app(provider, config, bind_host=args.host)
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 def main(provider_factory=Provider):
@@ -208,19 +200,14 @@ def main(provider_factory=Provider):
         command.add_argument(
             "--asset-dir",
             default=os.environ.get(
-                "AAP_PLUGIN_ASSET_DIR", "/var/lib/aap-libreyolo/assets"
+                "YOAO_PLUGIN_ASSET_DIR", "/var/lib/yoao-libreyolo/assets"
             ),
         )
         if name == "prepare-assets":
             command.add_argument("--size", choices=("t", "s", "m", "c"), default="t")
         else:
             command.add_argument(
-                "--device", default=os.environ.get("AAP_PLUGIN_DEVICE", "cpu")
-            )
-            command.add_argument(
-                "--token-file",
-                default=os.environ.get("AAP_PLUGIN_TOKEN_FILE"),
-                required=not os.environ.get("AAP_PLUGIN_TOKEN_FILE"),
+                "--device", default=os.environ.get("YOAO_PLUGIN_DEVICE", "cpu")
             )
             command.add_argument("--host", default="127.0.0.1")
             command.add_argument("--port", type=int, default=8000)
@@ -240,7 +227,6 @@ def main(provider_factory=Provider):
     qualification.add_argument("--device", required=True)
     qualification.add_argument("--gpu-uuid", required=True)
     qualification.add_argument("--asset-dir", type=Path, required=True)
-    qualification.add_argument("--token-file", type=Path, required=True)
     qualification.add_argument("--keyring-file", type=Path, required=True)
     qualification.add_argument("--registry", required=True)
     qualification.add_argument("--resource", required=True)

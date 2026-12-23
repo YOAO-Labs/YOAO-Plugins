@@ -6,8 +6,10 @@ services:
     profiles: ["gpu-sam3"]
     ports:
       - "8002:8002"
+    secrets:
+      - yoao_plugin_token
     environment:
-      BACKEND_AUTH_DIR: /run/aap-inference-auth
+      YOAO_PLUGIN_TOKEN_FILE: /run/secrets/yoao_plugin_token
       HF_HOME: /app/.cache/huggingface
       SAM3_EMBEDDING_CACHE_SIZE: ${SAM3_EMBEDDING_CACHE_SIZE:-32}
       SAM3_SCORE_THRESHOLD: ${SAM3_SCORE_THRESHOLD:-0.5}
@@ -26,12 +28,6 @@ services:
       SAM3_MANAGED_LIFECYCLE_VERIFIED: ${SAM3_MANAGED_LIFECYCLE_VERIFIED:-0}
       PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
     volumes:
-      - type: bind
-        source: ${ML_MANAGED_AUTH_DIR:-./data/inference-auth}/sam3
-        target: /run/aap-inference-auth
-        read_only: true
-        bind:
-          create_host_path: false
       - sam3_checkpoints:/app/checkpoints
       - sam3_hf_cache:/app/.cache/huggingface
     deploy:
@@ -53,6 +49,9 @@ services:
       timeout: 10s
       retries: 3
       start_period: 180s
+secrets:
+  yoao_plugin_token:
+    file: ${YOAO_PLUGIN_TOKEN_FILE:?Set the path to the private plugin token file}
 volumes:
   sam3_checkpoints:
   sam3_hf_cache:

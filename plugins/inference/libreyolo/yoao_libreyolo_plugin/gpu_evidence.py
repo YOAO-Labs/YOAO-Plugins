@@ -11,6 +11,7 @@ import subprocess
 
 import httpx
 from yoao_protocol_v2.lifecycle import DrainTransitionResponse, ManagedUnloadResponse
+from yoao_plugin_sdk.inference.runtime.plugin_service import load_plugin_token
 
 ALLOWED_PATHS = {
     "/health",
@@ -138,7 +139,6 @@ async def cancel_drain(step, *, base_url, token, client=None):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", required=True)
-    parser.add_argument("--token-file", type=Path, required=True)
     parser.add_argument("--scenario", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -166,9 +166,9 @@ def main(argv=None):
         raise ValueError("Two ordered successful predict/unload cycles are required")
     if not any(step.get("kind") == "cancel_drain" for step in steps):
         raise ValueError("A real cancellation/drain observation is required")
-    token = args.token_file.read_text().strip()
-    if len(token) < 32:
-        raise ValueError("Invalid plugin token")
+    token = load_plugin_token()
+    if not token:
+        raise ValueError("GPU evidence requires YOAO_PLUGIN_TOKEN_FILE")
 
     results = []
     with httpx.Client(base_url=args.url, timeout=300, follow_redirects=False) as client:

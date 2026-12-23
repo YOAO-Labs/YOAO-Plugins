@@ -9,5 +9,5 @@ runs:
         path: ${{ runner.temp }}/inference-wheels
     - shell: bash
       run: |
-        python scripts/fetch-contracts.py --manifest "$RUNNER_TEMP/inference-wheels/manifest.json" \
-          --sha256 "$INFERENCE_MANIFEST_SHA256" --output .artifacts/python/first-party
+        bash scripts/prepare-inference-wheels.sh --manifest "$RUNNER_TEMP/inference-wheels/manifest.json" \
+          .artifacts/python/first-party

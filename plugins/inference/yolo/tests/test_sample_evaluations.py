@@ -474,7 +474,9 @@ async def test_profile_receipt_and_seal_require_managed_auth_without_gpu_admissi
     body = request(store)
     monkeypatch.setattr(main, "_evaluation_requests", store)
     monkeypatch.setattr(main, "effective_device", lambda _: "cpu")
-    monkeypatch.setenv("YOLO_MANAGED_MODELS_TOKEN", "a" * 40)
+    token_file = tmp_path / "token"
+    token_file.write_text("a" * 40, encoding="utf-8")
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token_file))
 
     async def forbidden(*_args, **_kwargs):
         pytest.fail("Read/seal must not acquire a GPU workload")
@@ -765,7 +767,7 @@ async def test_old_weights_require_explicit_runtime_pin_and_emit_actual_version(
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
     import main
-    from training_contract.inference_runtime import inference_runtime
+    from yolo_plugin.qualification import inference_runtime
 
     req, _body, _profile = qualified_batch(EvaluationRequestStore(tmp_path))
     req.context.sample_evaluation = None

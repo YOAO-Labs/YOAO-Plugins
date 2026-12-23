@@ -2,8 +2,6 @@
 FROM pytorch/pytorch:2.3.1-cuda12.1-cudnn8-devel@sha256:a22a1fca37f8361c8a1e859cd6eb6bd9d1fb384f9c0dcb2cfc691a178eb03d17
 
 ARG TORCH_ARCH="7.0;7.5;8.0;8.6"
-ARG CONTRACT_MANIFEST
-ARG CONTRACT_MANIFEST_SHA256
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HF_HOME=/app/.cache/huggingface HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
@@ -36,17 +34,12 @@ RUN --mount=type=bind,source=plugins/inference/grounded-sam2/vendor/grounded-sam
     && cp /tmp/grounded-vendor/grounding_dino/LICENSE /usr/share/licenses/grounded-sam2-vendor/LICENSE_grounding_dino_subtree \
     && rm -rf /tmp/grounded-vendor \
     && python -c "import torch, sam2._C, groundingdino._C; from importlib.resources import files; from hydra import compose; names=('t','s','b+','l'); assert all(files('sam2').joinpath('configs','sam2.1',f'sam2.1_hiera_{n}.yaml').is_file() and compose(config_name=f'configs/sam2.1/sam2.1_hiera_{n}.yaml') for n in names); assert all(files('groundingdino.config').joinpath(n).is_file() for n in ('GroundingDINO_SwinT_OGC.py','GroundingDINO_SwinB_cfg.py'))"
-COPY scripts/fetch-contracts.py /tmp/fetch-contracts.py
-RUN --mount=type=bind,source=.,target=/mnt/build-context,readonly \
-    cd /mnt/build-context \
-    && python /tmp/fetch-contracts.py --manifest "${CONTRACT_MANIFEST}" --sha256 "${CONTRACT_MANIFEST_SHA256}" --output /tmp/contracts \
-       --package yoao-lifecycle-contract --package yoao-protocol-v2 --package yoao-task-contract \
-    && python -m pip install --no-deps /tmp/contracts/*.whl \
-    && rm -rf /tmp/contracts
-COPY plugins/inference/grounded-sam2/first-party-requirements.lock /tmp/
-RUN --mount=type=bind,source=.,target=/mnt/build-context,readonly \
-    python -m pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
-COPY plugins/inference/grounded-sam2/*.py plugins/inference/grounded-sam2/pyproject.toml plugins/inference/grounded-sam2/README.md plugins/inference/grounded-sam2/LICENSE /tmp/grounded-sam2/
+COPY scripts/first-party-requirements.lock /tmp/
+RUN --mount=type=bind,from=first-party,target=/first-party \
+    python -m pip install --no-deps --no-index --find-links=/first-party \
+        --require-hashes -r /tmp/first-party-requirements.lock
+COPY plugins/inference/grounded-sam2/*.py plugins/inference/grounded-sam2/pyproject.toml plugins/inference/grounded-sam2/manifest.json \
+     plugins/inference/grounded-sam2/README.md plugins/inference/grounded-sam2/LICENSE /tmp/grounded-sam2/
 COPY plugins/inference/grounded-sam2/grounded_sam2_plugin/ /tmp/grounded-sam2/grounded_sam2_plugin/
 COPY plugins/inference/grounded-sam2/scripts/ /tmp/grounded-sam2/scripts/
 RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/grounded-sam2 \
@@ -54,5 +47,6 @@ RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/groun
     && python -c "import torch, torchvision; assert torch.__version__.split('+')[0] == '2.3.1'; assert torchvision.__version__.split('+')[0] == '0.18.1'" \
     && python -m pip check \
     && rm -rf /tmp/grounded-sam2 /tmp/wheels && mkdir -p /app/checkpoints /app/.cache/huggingface
+LABEL io.yoao.plugin.manifest='{"manifest_schema":"yoao-extension-manifest/v1","extension_point":"inference","plugin_id":"grounded-sam2","version":"0.10.1","display_name":"Grounded-SAM 2","description":"Open-vocabulary detection, interactive image segmentation, and stateful video tracking plugin built on GroundingDINO and SAM 2.1.","homepage":"https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/grounded-sam2","publisher":"YOAO Official","license":"MIT","protocol_version":"yoao-inference/v2","entrypoint":["uvicorn","main:app","--host","0.0.0.0","--port","8001","--workers","1"],"capabilities":["inference","detection","segmentation","interactive","video_tracking"],"resource":{"memory_mb":6144},"extension":{"execution_mode":"container","models":[{"id":"grounded-sam2-detection","task":"detect","is_interactive":false,"supported_prompts":["text"],"supported_inputs":["full_image","crop"],"supported_geometric_outputs":["bbox"]},{"id":"grounded-sam2-segmentation","task":"segment","is_interactive":false,"supported_prompts":["text"],"supported_inputs":["full_image","crop"],"supported_geometric_outputs":["polygon"]},{"id":"grounded-sam2-interactive-seg","task":"interactive_seg","is_interactive":true,"supported_prompts":["point","interactive_box","mask","scribble"],"supported_inputs":["bbox_prompt","point_prompt","mask_prompt","scribble_prompt","full_image"],"supported_geometric_outputs":["polygon","mask"]},{"id":"grounded-sam2-tracker","task":"tracker","is_interactive":true,"supported_prompts":["point","bbox","correction_frame"],"supported_inputs":["video","point_prompt","bbox_prompt","mask_prompt"],"supported_geometric_outputs":["bbox","polygon","mask"]},{"id":"grounded-sam2-box-seg","task":"segment","is_interactive":false,"supported_prompts":["bbox"],"supported_inputs":["bbox_prompt","full_image"],"supported_geometric_outputs":["polygon"]}],"pools":{"image":{"cap":1},"video":{"cap":1}},"compute":{"device":"cuda","gpu_memory_mb":4096},"asset_manifest_sha256":"1655d3515866f6d1f796900efff621831eef0a4b97c12c4b231b99289e51f81d","allowed_asset_sources":[],"managed_model_compatibility":[]}}'
 EXPOSE 8001
 ENTRYPOINT ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]

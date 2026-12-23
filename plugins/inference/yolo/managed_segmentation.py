@@ -16,7 +16,7 @@ from yoao_protocol_v2.mask_interaction import (
     MAX_MASK_RUNS,
     canonical_rle_bytes,
 )
-from training_contract.model_return import (
+from yolo_plugin.qualification import (
     SEGMENTATION_OUTPUT_CONTRACT,
     segmentation_identity,
     segmentation_runtime,

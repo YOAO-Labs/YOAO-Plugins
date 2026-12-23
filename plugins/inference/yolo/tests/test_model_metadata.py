@@ -130,10 +130,15 @@ def test_metadata_endpoint_is_authenticated_and_never_loads_weights(
     tmp_path, monkeypatch
 ):
     import importlib.metadata
-    import main
+    import sys
     from starlette.testclient import TestClient
     from unittest.mock import Mock
 
+    token = tmp_path / "token"
+    token.write_text("metadata-client-" + "x" * 40)
+    monkeypatch.setenv("YOAO_PLUGIN_TOKEN_FILE", str(token))
+    monkeypatch.delitem(sys.modules, "main", raising=False)
+    main = importlib.import_module("main")
     store = ModelMetadataStore(tmp_path)
     monkeypatch.setattr(main, "_model_metadata", store)
     loader = importlib.metadata.version
@@ -145,7 +150,7 @@ def test_metadata_endpoint_is_authenticated_and_never_loads_weights(
     constructor = Mock(side_effect=AssertionError("metadata route loaded a model"))
     monkeypatch.setattr(main, "_build_model", constructor)
     monkeypatch.setattr(store, "observe", constructor)
-    client = TestClient(main.app)
+    client = TestClient(main.app, headers={"Authorization": f"Bearer {token.read_text()}"})
     before = client.get("/setup").json()
     for _ in range(2):
         response = client.get("/models/metadata")

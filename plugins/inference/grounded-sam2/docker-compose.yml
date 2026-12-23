@@ -6,8 +6,10 @@ services:
     profiles: ["gpu"]
     ports:
       - "8001:8001"
+    secrets:
+      - yoao_plugin_token
     environment:
-      BACKEND_AUTH_DIR: /run/aap-inference-auth
+      YOAO_PLUGIN_TOKEN_FILE: /run/secrets/yoao_plugin_token
       SAM_VARIANT: ${SAM_VARIANT:-tiny}
       DINO_VARIANT: ${DINO_VARIANT:-T}
       BOX_THRESHOLD: ${BOX_THRESHOLD:-0.35}
@@ -30,12 +32,6 @@ services:
       GPU_LIFECYCLE_RESOURCE_ID: ${GSAM2_GPU_LIFECYCLE_RESOURCE_ID:-}
       GROUNDED_SAM2_MANAGED_LIFECYCLE_VERIFIED: ${GROUNDED_SAM2_MANAGED_LIFECYCLE_VERIFIED:-0}
     volumes:
-      - type: bind
-        source: ${ML_MANAGED_AUTH_DIR:-./data/inference-auth}/gsam2
-        target: /run/aap-inference-auth
-        read_only: true
-        bind:
-          create_host_path: false
       - gsam2_checkpoints:/app/checkpoints
       - gsam2_hf_cache:/app/.cache/huggingface
     deploy:
@@ -57,6 +53,9 @@ services:
       timeout: 10s
       retries: 3
       start_period: 120s
+secrets:
+  yoao_plugin_token:
+    file: ${YOAO_PLUGIN_TOKEN_FILE:?Set the path to the private plugin token file}
 volumes:
   gsam2_checkpoints:
   gsam2_hf_cache:

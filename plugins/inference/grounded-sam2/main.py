@@ -28,7 +28,6 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 from yoao_protocol_v2.predict import normalize_context_task
-from yoao_protocol_v2.routing_runtime import install_backend_routing_controller
 from yoao_task_contract import normalize_modality_fields
 
 import asyncio
@@ -53,13 +52,13 @@ from yoao_plugin_sdk.inference.runtime import (
     WorkloadOperation,
     artifact_evidence,
     deployment_verified_flag,
+    direct_plugin_setup_fields,
     effective_device_value,
     fetch_image,
+    plugin_manifest_identity,
     validate_single_gpu_device_set,
     versions_payload,
 )
-from yoao_plugin_sdk.inference.runtime.backend_auth import install_backend_auth
-from yoao_plugin_sdk.inference.runtime.environment import migrated_value
 from yoao_plugin_sdk.inference.runtime.gpu import (
     observed_cuda_runtime_version,
     observed_single_nvidia_gpu,
@@ -182,18 +181,11 @@ MAX_PREDICT_REQUEST_BYTES = 6 * 1024 * 1024
 
 # /setup 协议标准化暴露 backend 镜像版本 (与 FastAPI app.version 同源).
 BACKEND_VERSION = os.getenv("BACKEND_VERSION", "0.10.1")
+_PLUGIN_IDENTITY = plugin_manifest_identity(
+    "yoao-grounded-sam2-plugin", source_root=Path(__file__).resolve().parent
+)
+_GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 VIDEO_SESSION_TTL_SECONDS = 300.0
-
-
-def _plugin_env(name: str, legacy_name: str) -> str | None:
-    return migrated_value(os.environ, name, legacy_name)
-
-
-def _require_plugin_env(name: str, legacy_name: str) -> str:
-    value = _plugin_env(name, legacy_name)
-    if value is None:
-        raise KeyError(name)
-    return value
 
 
 class AppState(str, Enum):
@@ -214,15 +206,11 @@ class DevicePolicy:
 
     @property
     def cpu_fallback_supported(self) -> bool:
-        return not self.strict_cuda
+        return self.configured_device != "cuda:0"
 
     @classmethod
     def resolve(cls, *, plugin_mode: bool) -> "DevicePolicy":
-        configured = (
-            _require_plugin_env("YOAO_PLUGIN_DEVICE", "AAP_PLUGIN_DEVICE")
-            if plugin_mode
-            else "cuda"
-        )
+        configured = os.environ.get("YOAO_PLUGIN_DEVICE") or "cuda"
         return cls(
             configured_device=configured,
             strict_cuda=plugin_mode and configured == "cuda:0",
@@ -290,15 +278,13 @@ async def lifespan(app: FastAPI):
     app.state.runtime = runtime
 
     if options and (
-        manifest_sha := _plugin_env(
-            "YOAO_PLUGIN_ASSET_MANIFEST_SHA256", "AAP_PLUGIN_ASSET_MANIFEST_SHA256"
-        )
+        manifest_sha := os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
     ):
         if manifest_sha != catalog_sha256():
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
     strict_cuda = device_policy.strict_cuda
     keyring_file = (
-        _plugin_env("YOAO_PLUGIN_GPU_KEYRING_FILE", "AAP_PLUGIN_GPU_KEYRING_FILE")
+        os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if strict_cuda
         else None
     )
@@ -313,9 +299,7 @@ async def lifespan(app: FastAPI):
     if strict_cuda and not verify_keyring:
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
     runtime.plugin_gpu_facts = (
-        observed_single_nvidia_gpu(
-            _require_plugin_env("YOAO_PLUGIN_GPU_UUID", "AAP_PLUGIN_GPU_UUID")
-        )
+        observed_single_nvidia_gpu(os.environ["YOAO_PLUGIN_GPU_UUID"])
         if strict_cuda
         else None
     )
@@ -374,7 +358,7 @@ async def lifespan(app: FastAPI):
         ),
         legacy_unload_fn=_legacy_unload_image,
         **(options or {
-            "expected_registry_id": os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None,
+            "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
             "expected_gpu_resource_id": os.environ.get("GPU_LIFECYCLE_RESOURCE_ID") or None,
         }),
     )
@@ -429,9 +413,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="grounded-sam2-backend", version=BACKEND_VERSION, lifespan=lifespan)
-if not install_plugin_service(app, lambda: _runtime().gpu_lifecycle):
-    install_backend_routing_controller(app)
-    install_backend_auth(app, "gsam2")
+install_plugin_service(app, lambda: _runtime().gpu_lifecycle)
 
 
 async def _buffer_bounded_predict_body(request: Request) -> None:
@@ -591,20 +573,16 @@ def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
 
 
 def _qualification_weights() -> list[dict[str, Any]]:
-    report_path = _plugin_env(
-        "YOAO_PLUGIN_QUALIFICATION_FILE", "AAP_PLUGIN_QUALIFICATION_FILE"
-    )
+    report_path = os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
     if not report_path:
         return []
-    root = Path(
-        _require_plugin_env("YOAO_PLUGIN_DATA_DIR", "AAP_PLUGIN_DATA_DIR")
-    ).resolve(strict=True)
+    root = Path(os.environ["YOAO_PLUGIN_DATA_DIR"]).resolve(strict=True)
     with Path(report_path).open("rb") as source:
         raw = source.read(1024 * 1024 + 1)
     if len(raw) > 1024 * 1024:
         raise ValueError("Qualification report is too large")
-    if hashlib.sha256(raw).hexdigest() != _plugin_env(
-        "YOAO_PLUGIN_QUALIFICATION_SHA256", "AAP_PLUGIN_QUALIFICATION_SHA256"
+    if hashlib.sha256(raw).hexdigest() != os.environ.get(
+        "YOAO_PLUGIN_QUALIFICATION_SHA256"
     ):
         raise ValueError("Qualification report differs from the approved digest")
     report = json.loads(raw)
@@ -992,12 +970,11 @@ async def health(response: Response) -> dict:
             "cpu_fallback_supported": runtime.device_policy.cpu_fallback_supported,
         },
         "residency": residency_payload,
+        "pool_topology": _pool_topology(),
         "idle_unload_seconds": IDLE_UNLOAD_SECONDS,
     }
-    if runtime.plugin_mode or plugin_lifecycle_options():
-        payload["pool_topology"] = _pool_topology()
-        if runtime.device_policy.configured_device == "cpu":
-            payload["gpu_info"] = None
+    if runtime.device_policy.configured_device == "cpu":
+        payload["gpu_info"] = None
     return payload
 
 
@@ -1257,6 +1234,15 @@ def setup() -> dict:
                 cuda_build=runtime.plugin_cuda_runtime,
                 physical_gpu_uuid=runtime.plugin_gpu_facts["device_uuid"],
             )
+    elif not _GPU_LIFECYCLE_REGISTRY_ID:
+        base.update(
+            direct_plugin_setup_fields(
+                **_PLUGIN_IDENTITY,
+                pool_topology=_pool_topology(),
+                runtime_versions=_plugin_runtime_versions(),
+                device=runtime.device_policy.configured_device.partition(":")[0],
+            )
+        )
     if runtime.plugin_lifecycle_verified or (
         MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options())
     ):

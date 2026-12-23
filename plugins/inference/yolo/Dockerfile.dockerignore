@@ -6,7 +6,7 @@ plugins/inference/*
 !plugins/inference/yolo/
 !scripts/
 scripts/*
-!scripts/fetch-contracts.py
+!scripts/first-party-requirements.lock
 plugins/inference/yolo/.venv/
 plugins/inference/yolo/build/
 plugins/inference/yolo/dist/

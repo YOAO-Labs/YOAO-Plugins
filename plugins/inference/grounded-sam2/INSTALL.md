@@ -8,7 +8,8 @@ Use this guide to stage weights, configure `yoao-grounded-sam2-plugin`, and veri
 
 No checkpoints or tokenizers are bundled in this repository or built images. The service enforces Hugging Face offline mode (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`) and fails fast when required files are missing. `grounded_sam2_plugin/pretrained-assets.json` pins the official SAM 2.1, GroundingDINO, and `bert-base-uncased` files with SHA-256 digests.
 
-- In plugin mode (`AAP_PLUGIN_TOKEN_FILE` set), stage approved checkpoints under `AAP_PLUGIN_DATA_DIR/checkpoints`.
+- For standalone Compose, set `YOAO_PLUGIN_TOKEN_FILE` to the host path of a private Bearer token file. Compose mounts it read-only. Authentication does not register the service.
+- For a registered service, stage approved checkpoints under `YOAO_PLUGIN_DATA_DIR/checkpoints`.
 - In standalone mode, checkpoints default to `CHECKPOINT_DIR` (`/app/checkpoints`).
 - Every image variant also requires local `bert-base-uncased` files under `checkpoints/bert-base-uncased/` (`config.json`, `tokenizer.json`, `tokenizer_config.json`, `vocab.txt`, `model.safetensors`).
 - Administrators can run `scripts/download_checkpoints.py` in a separate authorized environment to fetch SAM 2.1 and GroundingDINO weights; BERT files must be staged separately.
@@ -19,7 +20,7 @@ The container entrypoint is `uvicorn main:app --host 0.0.0.0 --port 8001 --worke
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `CHECKPOINT_DIR` | `/app/checkpoints` | Standalone checkpoint directory (overridden by `AAP_PLUGIN_DATA_DIR/checkpoints` in plugin mode) |
+| `CHECKPOINT_DIR` | `/app/checkpoints` | Standalone checkpoint directory (overridden by `YOAO_PLUGIN_DATA_DIR/checkpoints` in plugin mode) |
 | `SAM_VARIANT` | `tiny` | Default SAM 2.1 variant (`tiny`, `small`, `base_plus`, `large`) |
 | `DINO_VARIANT` | `T` | Default GroundingDINO variant (`T`, `B`) |
 | `BOX_THRESHOLD` | `0.35` | Default GroundingDINO box confidence threshold |
@@ -35,7 +36,7 @@ The container entrypoint is `uvicorn main:app --host 0.0.0.0 --port 8001 --worke
 | `VIDEO_TRACKER_MAX_CONTEXT_FRAMES` | `300` | Maximum frames per persistent video context (enables session mode when greater than window size) |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 
-Managed plugin mode consumes `AAP_PLUGIN_TOKEN_FILE`, `AAP_PLUGIN_DATA_DIR`, `AAP_PLUGIN_DEVICE`, `AAP_PLUGIN_ASSET_MANIFEST_SHA256`, and for CUDA deployments `AAP_PLUGIN_REGISTRY_ID`, `AAP_ROUTE_REGISTRY_ID`, `AAP_PLUGIN_GPU_RESOURCE_ID`, `AAP_PLUGIN_GPU_UUID`, `AAP_PLUGIN_GPU_KEYRING_FILE`, `CUDA_VERSION`, and approved qualification evidence (`AAP_PLUGIN_QUALIFICATION_FILE` / `AAP_PLUGIN_QUALIFICATION_SHA256`).
+Managed plugin mode consumes `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DIR`, `YOAO_PLUGIN_DEVICE`, `YOAO_PLUGIN_ASSET_MANIFEST_SHA256`, and for CUDA deployments `YOAO_PLUGIN_REGISTRY_ID`, `ROUTE_REGISTRY_ID`, `YOAO_PLUGIN_GPU_RESOURCE_ID`, `YOAO_PLUGIN_GPU_UUID`, `YOAO_PLUGIN_GPU_KEYRING_FILE`, `CUDA_VERSION`, and approved qualification evidence (`YOAO_PLUGIN_QUALIFICATION_FILE` / `YOAO_PLUGIN_QUALIFICATION_SHA256`).
 
 ## Runtime requirements
 

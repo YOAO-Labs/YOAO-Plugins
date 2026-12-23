@@ -1,36 +1,30 @@
 {
+  "builders": {
+    "build": "1.3.0",
+    "packaging": "25.0",
+    "pyproject-hooks": "1.2.0",
+    "setuptools": "80.9.0",
+    "wheel": "0.45.1"
+  },
   "files": [
     {
-      "file": "yoao_backend_runtime-0.1.0-py3-none-any.whl",
-      "sha256": "96b10ea815c56eec1fe5fa747101226a283ea06781ca6649f92ac54c72d439f2"
-    },
-    {
-      "file": "yoao_inference_contract-0.1.0-py3-none-any.whl",
-      "sha256": "fdfa90533c548c63b713200675464c07f533e698c70f749a774add21fdea2904"
-    },
-    {
-      "file": "yoao_inference_plugin_sdk-0.1.0-py3-none-any.whl",
-      "sha256": "36bab6bf863d648b21f643fcb027b53f8c38fc7349d6123c4d20bbddf50096a3"
-    },
-    {
-      "file": "yoao_lifecycle_contract-0.1.0-py3-none-any.whl",
-      "sha256": "d8047859a72cb22c83c187bb81ed5e49d67c78df2f8f5a9b5852b226ebb5c7ed"
+      "file": "yoao_sdk-0.20.0-py3-none-any.whl",
+      "name": "yoao-sdk",
+      "sha256": "ad5ab0ce6399e5596cda37066384e4f3c22797db532b24afddf1a61f7d0e59f7",
+      "source_date_epoch": 1797959546,
+      "source_repository": "https://github.com/YOAO-Labs/YOAO",
+      "source_revision": "0644a8b8651e57294524e286229ede751ad99e2a",
+      "version": "0.20.0"
     },
     {
       "file": "yoao_plugin_sdk-0.1.0-py3-none-any.whl",
-      "sha256": "dc358e5af3d5bec7c77f144af8e30b31557337a3e26e1ac421ee3a237b7fb551"
-    },
-    {
-      "file": "yoao_protocol_v2-0.2.0-py3-none-any.whl",
-      "sha256": "128281a63d363fa0b597d89f0636d824615a737378e5954ae642c19dd26b87d7"
-    },
-    {
-      "file": "yoao_task_contract-0.1.0-py3-none-any.whl",
-      "sha256": "fa625a5b6b100c41f1dd478f471b67950ab8857ac5fa6e0baa083974fc1ecdb3"
-    },
-    {
-      "file": "yoao_training_contract-0.1.0-py3-none-any.whl",
-      "sha256": "e6dbe37e5ed6528f31ceed04720abc4467aff115973261dc023209e1b50795d8"
+      "name": "yoao-plugin-sdk",
+      "sha256": "d9873e9921b38a57c9f48746eab0779e1d8ce0f212b708d2fe673cb55fced94d",
+      "source_date_epoch": 1797991786,
+      "source_repository": "https://github.com/YOAO-Labs/Plugin-SDK",
+      "source_revision": "71e8b6b39c6288cb546e0d4dc1d1f98da69a19c2",
+      "version": "0.1.0"
     }
-  ]
+  ],
+  "schema_version": 1
 }

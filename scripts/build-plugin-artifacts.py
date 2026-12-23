@@ -95,8 +95,16 @@ def main():
             name = Path(plugin).name
             distribution, member_suffix = CATALOGS[name]
             wheel, = output.glob(f"{distribution}-*.whl")
+            manifest_suffix = f"/share/{distribution.replace('_', '-')}/manifest.json"
+            with zipfile.ZipFile(wheel) as built:
+                member, = (path for path in built.namelist() if path.endswith(manifest_suffix))
+                if built.read(member) != (source / plugin / "manifest.json").read_bytes():
+                    raise ValueError(f"Packaged manifest differs from source: {name}")
+                if name != "rapidocr":
+                    member, = (item for item in built.namelist() if item.endswith(member_suffix))
+                    catalog = built.read(member)
             if name == "rapidocr":
-                # Import the built wheel, never the publisher's source checkout.
+                # RapidOCR generates its catalog from the built wheel.
                 catalog = subprocess.check_output(
                     [sys.executable, "-I", "-c",
                      "import json,sys; sys.path.insert(0,sys.argv[1]); "
@@ -105,10 +113,6 @@ def main():
                      str(wheel)],
                     env=env,
                 )
-            else:
-                with zipfile.ZipFile(wheel) as built:
-                    member, = (item for item in built.namelist() if item.endswith(member_suffix))
-                    catalog = built.read(member)
             (output / f"{name}-pretrained-assets.json").write_bytes(catalog)
     files = [{"file": path.name, "sha256": sha(path), "size": path.stat().st_size} for path in sorted(output.iterdir()) if path.is_file()]
     manifest = {"schema_version": 1, "source_revision": revision, "source_date_epoch": int(epoch), "source_repository": "https://github.com/YOAO-Labs/YOAO-Plugins", "source_submodules": source_submodules(revision), "source_archive_excludes_submodules": True, "license": "MIT", "license_scope": "First-party source only; third-party dependencies and model assets retain their own terms.", "license_files": [f"{p}/LICENSE" for p in (*packages, *plugins)], "plugins": list(plugins), "builders": {name: importlib.metadata.version(name) for name in ("build", "setuptools", "wheel")}, "files": files}

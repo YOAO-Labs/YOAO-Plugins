@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from managed_models import InstallRequest, ManagedModelStore, digest
 from managed_segmentation import emit_instances, validate_budget
 from schemas import Context, model_key_for_context, resolve_predict_plan
-from training_contract.model_return import segmentation_identity
+from yolo_plugin.qualification import segmentation_identity
 
 
 def receipt():
