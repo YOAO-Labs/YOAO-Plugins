@@ -3,12 +3,87 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import ctypes
 import os
 from pathlib import Path
+import re
+import sysconfig
 
 from .assets import assets, prepare, verify
 from .device import verify_device
 from .provider import Provider, inference_runtime
+
+
+class _UvAssetPreflightMiddleware:
+    """Verify on-demand uv_venv weights before entering the managed pool builder."""
+
+    def __init__(self, app, *, catalog):
+        self.app = app
+        self.catalog = catalog
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("method") != "POST" or scope.get("path") not in {"/warmup", "/predict"}:
+            await self.app(scope, receive, send)
+            return
+        chunks = []
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        raw = b"".join(chunks)
+        try:
+            import json as _json
+
+            payload = _json.loads(raw)
+        except Exception:
+            payload = None
+        if isinstance(payload, dict):
+            context = payload.get("context", {}) if scope["path"] == "/predict" else payload
+            if (
+                isinstance(context, dict)
+                and context.get("frozen_model_ref") is None
+                and context.get("model_id") in (None, "detect")
+            ):
+                variants = context.get("model_variants") or context.get("variants") or {}
+                if isinstance(variants, dict):
+                    size = variants.get("size", "t")
+                    entry = self.catalog.get(size) if isinstance(size, str) else None
+                    if entry is not None and entry.get("on_demand"):
+                        try:
+                            verify(entry["path"], entry["asset"])
+                        except (FileNotFoundError, OSError, ValueError) as exc:
+                            from starlette.responses import JSONResponse
+
+                            response = JSONResponse(status_code=422, content={"detail": str(exc)})
+                            await response(scope, receive, send)
+                            return
+
+        delivered = False
+
+        async def replay_receive():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": raw, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_receive, send)
+
+
+def _preload_uv_cuda() -> None:
+    try:
+        ctypes.CDLL("libcudart.so.13")
+        return
+    except OSError:
+        pass
+    root = Path(sysconfig.get_path("purelib")) / "nvidia"
+    candidate = root / "cuda_runtime" / "lib" / "libcudart.so.13"
+    if candidate.is_file():
+        ctypes.CDLL(str(candidate), mode=ctypes.RTLD_GLOBAL)
 
 
 def csv(name):
@@ -33,7 +108,22 @@ def serve(args, provider_factory=Provider):
     registry = os.environ.get("YOAO_PLUGIN_REGISTRY_ID") or None
     resource = os.environ.get("YOAO_PLUGIN_GPU_RESOURCE_ID") or None
     keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
+    uv_mode = os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    asset_sha = os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256") or ""
+    uv_plan = uv_mode and bool(asset_sha)
     local = args.local
+    if uv_plan and (not registry or local):
+        raise ValueError("LibreYOLO uv weight plans require a registered plugin instance")
+    if uv_plan and (
+        not re.fullmatch(r"[0-9a-f]{64}", asset_sha)
+        or not data.is_absolute()
+        or os.environ.get("YOAO_PLUGIN_ID") != "libreyolo"
+        or os.environ.get("YOAO_PLUGIN_OCI_ARTIFACT")
+        or os.environ.get("YOAO_PLUGIN_IMAGE_ID")
+        or os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE")
+        or os.environ.get("YOAO_PLUGIN_QUALIFICATION_SHA256")
+    ):
+        raise ValueError("Invalid LibreYOLO uv weight plan binding")
     if local and (
         args.host != "127.0.0.1"
         or registry
@@ -107,14 +197,23 @@ def serve(args, provider_factory=Provider):
         load_verify_keyring(Path(keyring_file).read_text()) if keyring_file else {}
     )
     available = {}
-    for size, item in assets().items():
-        path = Path(args.asset_dir) / item["filename"]
-        if path.exists():
-            available[size] = {"path": str(verify(path, item)), "asset": item}
-    if "t" not in available:
-        raise ValueError("Prepare the pinned YOLOv9t asset before starting the service")
+    if uv_plan:
+        models_dir = data / "models"
+        for size, item in assets().items():
+            available[size] = {
+                "path": str(models_dir / item["filename"]),
+                "asset": item,
+                "on_demand": True,
+            }
+    else:
+        for size, item in assets().items():
+            path = Path(args.asset_dir) / item["filename"]
+            if path.exists():
+                available[size] = {"path": str(verify(path, item)), "asset": item}
+        if "t" not in available:
+            raise ValueError("Prepare the pinned YOLOv9t asset before starting the service")
     origins = csv("YOAO_PLUGIN_ASSET_ORIGINS")
-    managed = bool(registry or origins)
+    managed = bool(origins) if uv_plan else bool(registry or origins)
     store = (
         ManagedModelStore(
             data / "managed",
@@ -139,7 +238,26 @@ def serve(args, provider_factory=Provider):
             "Qualification report and approved digest must be supplied together"
         )
     qualified = False
-    if qualification_path:
+    if uv_plan and kind == "cuda":
+        if not keyring:
+            raise ValueError("CUDA plugin lifecycle keyring is unavailable")
+        _preload_uv_cuda()
+        from yoao_plugin_sdk.inference.runtime.uv_qualification import qualify_uv_gpu
+
+        uv_gpu = asyncio.run(
+            qualify_uv_gpu(
+                library_name="libcudart.so.13",
+                gpu_facts={
+                    "device_uuid": physical_gpu_uuid,
+                    "driver_version": gpu_facts[0],
+                    "total_memory_mb": gpu_facts[1],
+                },
+            )
+        )
+        if hasattr(provider, "attach_uv_gpu"):
+            provider.attach_uv_gpu(uv_gpu)
+        qualified = True
+    elif qualification_path:
         if kind != "cuda":
             raise ValueError("GPU lifecycle evidence cannot qualify a CPU deployment")
         profile = inference_runtime("cuda")["qualification"]
@@ -189,6 +307,14 @@ def serve(args, provider_factory=Provider):
         allow_legacy_workloads=args.local,
     )
     app = create_detection_app(provider, config, bind_host=args.host)
+    if uv_plan:
+        from starlette.middleware import Middleware
+
+        # Append innermost so plugin auth and routing-control middleware always run first.
+        app.user_middleware.append(
+            Middleware(_UvAssetPreflightMiddleware, catalog=available)
+        )
+        app.middleware_stack = None
     uvicorn.run(app, host=args.host, port=args.port)
 
 

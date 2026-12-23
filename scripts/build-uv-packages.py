@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -20,9 +21,15 @@ import zipfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGINS = ("rapidocr", "yolo")
+PLUGINS = ("rapidocr", "yolo", "libreyolo")
+DISPLAY_LABELS = {
+    "rapidocr": "RapidOCR",
+    "yolo": "YOLO",
+    "libreyolo": "LibreYOLO",
+}
 RELEASES = "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download"
 WHEEL_PREFIX = "../../../.artifacts/python/first-party/"
+RELEASE_TAG_RE = re.compile(r"^uv-[A-Za-z0-9._-]+$")
 
 
 def encoded(document):
@@ -84,7 +91,7 @@ def rapidocr_runtime(package, weights):
     return output.getvalue()
 
 
-def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime):
+def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, publisher):
     # Both installers run uv pip install -r requirements.lock in the unpacked directory.
     command = [
         "uv",
@@ -114,6 +121,21 @@ def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime):
         registry = package["source"].get("registry")
         if registry and registry != "https://pypi.org/simple":
             lock += f"--find-links {registry.rstrip('/')}/{package['name']}/\n"
+        directory = package["source"].get("directory")
+        if directory and plugin.name == "libreyolo" and directory == "native":
+            dist_prefix = package["name"].replace("-", "_")
+            (native_wheel,) = publisher.glob(f"{dist_prefix}-{package['version']}-*.whl")
+            native_data = native_wheel.read_bytes()
+            rel_wheel = f"wheels/{native_wheel.name}"
+            files[rel_wheel] = native_data
+            exported, count = re.subn(
+                rf"(?m)^\./{re.escape(directory)}$",
+                f"./{rel_wheel} --hash=sha256:{digest(native_data)}",
+                exported,
+            )
+            if count != 1:
+                raise ValueError(f"Unexpected directory dependency export for {package['name']}")
+            continue
         path = package["source"].get("path")
         if not path or path not in exported:
             continue
@@ -155,6 +177,19 @@ def bind_weight_plan(template, weights, publisher):
                 raise ValueError(f"Runtime and catalog disagree for {weight['path']}")
             for model in asset["models"]:
                 add(model["model_id"], model["variants"], weight)
+    elif template["plugin_id"] == "libreyolo":
+        descriptor = json.loads((publisher / "libreyolo-pretrained-assets.json").read_bytes())
+        assets = {f"models/{a['filename']}": a for a in descriptor["assets"]}
+        template["capabilities"] = [c for c in template["capabilities"] if c != "managed_models"]
+        extension["managed_model_compatibility"] = []
+        for weight in weights:
+            asset = assets.get(weight["path"])
+            if (
+                asset is None
+                or any(asset[k] != weight[k] for k in ("sha256", "size_bytes", "source_url"))
+            ):
+                raise ValueError(f"Runtime and catalog disagree for {weight['path']}")
+            add("detect", {"series": "yolov9", "size": asset["size"]}, weight)
     else:
         template["capabilities"] = [c for c in template["capabilities"] if c not in ("pose", "obb")]
         extension["models"] = [m for m in extension["models"] if m["id"] in ("detect", "segment")]
@@ -200,7 +235,7 @@ def package_manifest(template, target, lock_sha):
     )
 
 
-def build_plugin(plugin, publisher, first_party, revision, output):
+def build_plugin(plugin, publisher, first_party, release_tag, output):
     catalog = json.loads((plugin / "catalog-artifacts.json").read_bytes())
     template = json.loads((plugin / "manifest.json").read_bytes())
     version = tomllib.loads((plugin / "pyproject.toml").read_text())["project"]["version"]
@@ -226,7 +261,7 @@ def build_plugin(plugin, publisher, first_party, revision, output):
         profile = device if plugin.name == "rapidocr" else "runtime"
         lock_path = f"uv/{profile}/requirements.lock"
         if profile not in profiles:
-            files = runtime_inputs(plugin, device, wheel, first_party, ocr_runtime)
+            files = runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, publisher)
             (overlay / lock_path).parent.mkdir(parents=True, exist_ok=True)
             (overlay / lock_path).write_bytes(files["requirements.lock"])
             profiles[profile] = files
@@ -242,21 +277,64 @@ def build_plugin(plugin, publisher, first_party, revision, output):
         target.update(
             lockfile=lock_path,
             lockfile_sha256=lock_sha,
-            package_url=f"{RELEASES}/uv-{revision}/{name}",
+            package_url=f"{RELEASES}/{release_tag}/{name}",
             package_sha256=digest(archive.read_bytes()),
         )
     (overlay / "catalog-artifacts.json").write_bytes(encoded(catalog))
-    return [f"{t['package_sha256']}  {Path(t['package_url']).name}\n" for t in targets]
+    checksums = [f"{t['package_sha256']}  {Path(t['package_url']).name}\n" for t in targets]
+    summary = {
+        "plugin_id": plugin.name,
+        "label": DISPLAY_LABELS.get(plugin.name, template.get("display_name", plugin.name)),
+        "version": version,
+        "targets": [f"{t['os']}/{t['arch']}/{t['device']}" for t in targets],
+    }
+    return checksums, summary
+
+
+def build_release_metadata(release_tag, revision, summaries):
+    date_match = re.match(r"^uv-(\d{4})\.(\d{2})\.(\d{2})(?:-(\d+))?$", release_tag)
+    if date_match:
+        year, month, day, seq = date_match.groups()
+        date_label = f"{year}-{month}-{day}" + (f" #{seq}" if seq else "")
+    else:
+        date_label = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    plugin_list = " / ".join(f"{item['label']} {item['version']}" for item in summaries)
+    title = f"官方推理插件包 · {date_label}（{plugin_list}）"
+    bullet_lines = [
+        f"- **{item['label']}** `{item['version']}`（{'、'.join(item['targets'])}）"
+        for item in summaries
+    ]
+    notes = (
+        "官方 `uv_venv` 便携推理插件包，供 YOAO 插件市场一键安装或离线导出。\n\n"
+        + "\n".join(bullet_lines)
+        + f"\n- **来源提交**：`{revision}`\n\n"
+        + "> 不内置模型权重；安装后按需从官方/上游源拉取并在加载前执行 SHA-256 校验。\n"
+    )
+    return {
+        "tag": release_tag,
+        "revision": revision,
+        "title": title,
+        "notes": notes,
+        "plugins": summaries,
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True, help="Full source commit SHA")
+    parser.add_argument(
+        "--release-tag",
+        default="",
+        help="GitHub Release tag (must start with uv-; defaults to uv-YYYY.MM.DD)",
+    )
     parser.add_argument("--wheels", type=Path, required=True, help="Staged first-party inference wheels")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("--revision requires a full commit SHA")
+    release_tag = args.release_tag or f"uv-{datetime.now(timezone.utc).strftime('%Y.%m.%d')}"
+    if not RELEASE_TAG_RE.fullmatch(release_tag):
+        parser.error("--release-tag must match ^uv-[A-Za-z0-9._-]+$")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     release = output / "release"
@@ -279,16 +357,19 @@ def main():
         with tarfile.open(publisher / "plugin-source.tar") as archive:
             archive.extractall(source, filter="data")
         checksums = []
+        summaries = []
         for slug in PLUGINS:
-            checksums.extend(
-                build_plugin(
-                    source / "plugins/inference" / slug, publisher, args.wheels, args.revision, output
-                )
+            plugin_checksums, summary = build_plugin(
+                source / "plugins/inference" / slug, publisher, args.wheels, release_tag, output
             )
+            checksums.extend(plugin_checksums)
+            summaries.append(summary)
         shutil.copytree(output / "catalog", source, dirs_exist_ok=True)
         subprocess.run([sys.executable, str(source / "scripts/validate-catalog.py"), "--write"], check=True)
         shutil.copyfile(source / "catalog-index.json", output / "catalog/catalog-index.json")
     (release / "SHA256SUMS").write_text("".join(checksums))
+    metadata = build_release_metadata(release_tag, args.revision, summaries)
+    (output / "release-metadata.json").write_bytes(encoded(metadata))
 
 
 if __name__ == "__main__":

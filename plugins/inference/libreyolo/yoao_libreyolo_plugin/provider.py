@@ -2,13 +2,28 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import gc
 import hashlib
 import json
 import threading
 from typing import Any
 
+from fastapi import HTTPException
 from libreyolo_native import LIBRE_RUNTIME, LibreDetectionModel, checkpoint_identity
 from yoao_plugin_sdk.inference import Detection
+
+
+def _strict_free_gpu_memory() -> None:
+    import torch
+
+    if not torch.cuda.is_available() or not torch.cuda.is_initialized():
+        return
+    torch.cuda.synchronize()
+    clear_cublas_workspaces = getattr(torch._C, "_cuda_clearCublasWorkspaces", None)
+    if callable(clear_cublas_workspaces):
+        clear_cublas_workspaces()
+    torch.cuda.empty_cache()
+    torch.cuda.ipc_collect()
 
 
 def inference_runtime(device):
@@ -94,11 +109,15 @@ class Model:
 
 
 class Provider:
-    def __init__(self):
+    def __init__(self, *, uv_gpu: Any = None):
         self._lock = threading.Lock()
         self._statuses: dict[int, ExecutionStatus] = {}
         self._latest_owner_id: int | None = None
         self._unscoped_status: ExecutionStatus | None = None
+        self._uv_gpu = uv_gpu
+
+    def attach_uv_gpu(self, uv_gpu: Any) -> None:
+        self._uv_gpu = uv_gpu
 
     def record_execution(self, facts, *, owner=None):
         with self._lock:
@@ -133,14 +152,40 @@ class Provider:
 
     def load(self, model_id, device, config):
         if not model_id.startswith("trained:"):
-            from .assets import assets, verify
+            from .assets import assets, verified_snapshot, verify
 
             item = assets().get(model_id)
             if item is None:
                 raise ValueError("Unsupported pretrained model size")
-            path = verify(config["path"], item)
             expected = {"framework": "libreyolo", "framework_version": "1.6.0",
                         **checkpoint_identity(model_id)}
+            if config.get("on_demand"):
+                try:
+                    with verified_snapshot(config["path"], item) as snapshot_path:
+                        def build_native():
+                            return LibreDetectionModel(
+                                snapshot_path, expected, device=device, pretrained_size=model_id
+                            )
+
+                        if self._uv_gpu is not None and device.startswith("cuda:"):
+                            active: list[Any] = []
+
+                            def verify_build():
+                                model = build_native()
+                                active.append(model)
+                                return model
+
+                            def cleanup():
+                                while active:
+                                    active.pop().close()
+                                gc.collect()
+                                _strict_free_gpu_memory()
+
+                            self._uv_gpu.verify_model(item["sha256"], verify_build, cleanup)
+                        return Model(build_native(), self)
+                except (FileNotFoundError, OSError, ValueError) as exc:
+                    raise HTTPException(422, str(exc)) from exc
+            path = verify(config["path"], item)
             return Model(LibreDetectionModel(path, expected, device=device, pretrained_size=model_id), self)
         receipt = config["receipt"]
         validate_receipt(receipt)

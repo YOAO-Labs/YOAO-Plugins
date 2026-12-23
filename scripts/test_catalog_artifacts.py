@@ -42,7 +42,7 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
         assert by_id[inference_id]["extension_point"] == "inference"
         assert by_id[inference_id]["protocol_version"] == "yoao-inference/v2"
 
-    for required in ("rapidocr", "yolo", "yoao.trainer.ultralytics"):
+    for required in ("rapidocr", "yolo", "libreyolo", "yoao.trainer.ultralytics"):
         assert required in by_id, f"missing {required} in catalog index"
         entry = by_id[required]
         assert entry.get("target_artifacts"), f"{required} missing target_artifacts"
@@ -64,6 +64,14 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
         w["redistributable"] is False and w["auth_scope"] == "license:agpl-3.0" for w in yolo["weights"]
     )
     assert {t["execution_mode"] for t in yolo["target_artifacts"]} == {"uv_venv"}
+
+    libreyolo = by_id["libreyolo"]
+    assert len(libreyolo["weights"]) == 4
+    assert all(
+        w["license"] == "MIT" and w["redistributable"] is False and w["auth_scope"] == "public"
+        for w in libreyolo["weights"]
+    )
+    assert {t["execution_mode"] for t in libreyolo["target_artifacts"]} == {"uv_venv"}
 
     assert len(by_id["yoao.trainer.ultralytics"]["entrypoint_digest"]) == 64
     assert {t["execution_mode"] for t in by_id["yoao.trainer.ultralytics"]["target_artifacts"]} == {"uv_venv"}
@@ -168,6 +176,12 @@ def test_catalog_resolves_complete_portable_packages():
                     for dep in (b"nvidia-cuda-runtime-cu12", b"nvidia-cufft-cu12", b"nvidia-curand-cu12"):
                         assert (dep + b"==" in lock) == (target["device"] == "cuda")
                     assert (b"onnxruntime==" in lock) == (target["device"] == "cpu")
+                elif plugin["plugin_id"] == "libreyolo":
+                    assert any(name.startswith("wheels/yoao_libreyolo_native-") for name in wheels)
+                    assert ext["managed_model_compatibility"] == []
+                    assert "managed_models" not in manifest["capabilities"]
+                    assert len(plan["selections"]) == 4
+                    assert all(len(s["assets"]) == 1 for s in plan["selections"])
                 else:
                     assert len(plan["selections"]) == 4
                     assert all(len(s["assets"]) == 1 for s in plan["selections"])

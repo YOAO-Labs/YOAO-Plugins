@@ -1,10 +1,13 @@
 """Prepare only digest-pinned assets from the packaged canonical manifest."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
+import stat
 import tempfile
+from collections.abc import Iterator
 from importlib.resources import files
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -30,6 +33,46 @@ def verify(path, item):
     if digest.hexdigest() != item["sha256"]:
         raise ValueError("Pretrained asset digest differs")
     return path
+
+
+@contextmanager
+def verified_snapshot(path, item) -> Iterator[Path]:
+    """Verify an on-demand pretrained weight atomically and yield a private read-only snapshot."""
+    target = Path(path)
+    try:
+        parent_fd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise FileNotFoundError(f"Pretrained asset directory unavailable: {item['filename']}") from exc
+    try:
+        fd = os.open(
+            target.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+            dir_fd=parent_fd,
+        )
+    except OSError as exc:
+        raise FileNotFoundError(f"Pretrained asset unavailable: {item['filename']}") from exc
+    finally:
+        os.close(parent_fd)
+
+    with tempfile.TemporaryDirectory(prefix="yoao-libreyolo-weight-") as tmp_dir:
+        snapshot = Path(tmp_dir) / item["filename"]
+        with os.fdopen(fd, "rb") as source, snapshot.open("xb") as dest:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size != item["size_bytes"]:
+                raise ValueError(f"Pretrained asset missing or wrong size: {item['filename']}")
+            digest = hashlib.sha256()
+            written = 0
+            while chunk := source.read(1024 * 1024):
+                written += len(chunk)
+                if written > item["size_bytes"]:
+                    raise ValueError(f"Pretrained asset changed while reading: {item['filename']}")
+                digest.update(chunk)
+                dest.write(chunk)
+            if written != item["size_bytes"] or digest.hexdigest() != item["sha256"]:
+                raise ValueError(f"Pretrained asset digest differs: {item['filename']}")
+            dest.flush()
+            os.fchmod(dest.fileno(), 0o400)
+        yield snapshot
 
 
 def prepare(size, directory):

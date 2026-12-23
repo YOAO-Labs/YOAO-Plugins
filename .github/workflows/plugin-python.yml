@@ -9,6 +9,10 @@ on:
         description: Publish verified inference packages and open the catalog PR
         type: boolean
         default: false
+      release_tag:
+        description: Optional Release tag (blank defaults to uv-YYYY.MM.DD, auto -2/-3 on collision)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -56,12 +60,27 @@ jobs:
           version: '0.11.29'
       - uses: ./.github/actions/stage-inference-wheels
       - name: Build and verify the release overlay
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
+          set -euo pipefail
           python -m pip install 'build==1.3.0' 'setuptools==80.9.0' 'wheel==0.45.1' 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
           python -m pip install .artifacts/python/first-party/yoao_plugin_sdk-*.whl \
             '.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl[protocol]'
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            tag="$INPUT_RELEASE_TAG"
+          else
+            base="uv-$(date -u +%Y.%m.%d)"
+            tag="$base"
+            suffix=2
+            existing_tags=$(git ls-remote --tags origin "refs/tags/${base}*" | awk '{print $2}' | sed 's#^refs/tags/##')
+            while printf '%s\n' "$existing_tags" | grep -Fxq "$tag"; do
+              tag="${base}-${suffix}"
+              suffix=$((suffix + 1))
+            done
+          fi
           python scripts/validate-catalog.py --check
-          python scripts/build-uv-packages.py --revision "$GITHUB_SHA" \
+          python scripts/build-uv-packages.py --revision "$GITHUB_SHA" --release-tag "$tag" \
             --wheels .artifacts/python/first-party --output "$RUNNER_TEMP/uv-packages"
           cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
           python scripts/validate-catalog.py --check
@@ -102,7 +121,7 @@ jobs:
   publish-uv:
     name: Publish uv packages
     if: github.event_name == 'workflow_dispatch' && inputs.publish_uv && github.repository == 'YOAO-Labs/YOAO-Plugins' && github.ref == 'refs/heads/main'
-    needs: [uv-packages, rapidocr-python310, yolo-python312]
+    needs: [uv-packages, rapidocr-python310, yolo-python312, libreyolo-python311]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -120,14 +139,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="uv-$GITHUB_SHA"
+          meta="$RUNNER_TEMP/uv-packages/release-metadata.json"
+          tag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$meta")
+          title=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["title"])' "$meta")
+          python3 -c 'import json, sys; open(sys.argv[2], "w", encoding="utf-8").write(json.load(open(sys.argv[1]))["notes"])' "$meta" "$RUNNER_TEMP/release-notes.md"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           cd "$RUNNER_TEMP/uv-packages/release"
           sha256sum -c SHA256SUMS
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest=false --title "Inference uv packages $GITHUB_SHA" \
-              --notes "RapidOCR and YOLO. Model weights are not included." ./*.zip SHA256SUMS
+              --latest=false --title "$title" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" ./*.zip SHA256SUMS
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/readback"
@@ -142,20 +164,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          branch="catalog/uv-$GITHUB_SHA"
+          meta="$RUNNER_TEMP/uv-packages/release-metadata.json"
+          tag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$meta")
+          title=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["title"])' "$meta")
+          branch="catalog/$tag"
           cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
-          git add -- catalog-index.json plugins/inference/{rapidocr,yolo}/{catalog-artifacts.json,uv}
+          git add -- catalog-index.json plugins/inference/{rapidocr,yolo,libreyolo}/{catalog-artifacts.json,uv}
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             git fetch origin "refs/heads/$branch"
             git diff --cached --exit-code FETCH_HEAD
           else
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Publish inference uv catalog for $GITHUB_SHA"
+              commit -m "Publish inference uv catalog ($tag)"
             git push origin "HEAD:refs/heads/$branch"
           fi
           if [ "$(gh pr list --base main --head "$branch" --json number --jq length)" = 0 ]; then
-            gh pr create --base main --head "$branch" --title "Publish inference uv catalog for $GITHUB_SHA" \
-              --body "Verified public archives and dependency locks: https://github.com/$GITHUB_REPOSITORY/releases/tag/uv-$GITHUB_SHA"
+            gh pr create --base main --head "$branch" --title "Publish inference uv catalog ($tag)" \
+              --body "$title — https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
           fi
 
   libreyolo-python311:

@@ -20,7 +20,101 @@
       "version": "0.1.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "catalog_artifacts_file": "catalog-artifacts.json",
+      "python_version": ">=3.11,<3.14",
+      "lockfile": "uv.lock",
+      "lockfile_sha256": "1a8dcb588926c529920f15690d9c7cc46ac941f9babfd1f937967c5acf0dad01",
+      "entrypoint": [
+        "yoao-libreyolo",
+        "serve",
+        "--host",
+        "0.0.0.0"
+      ],
+      "target_artifacts": [
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cuda",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.11,<3.14",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1a8dcb588926c529920f15690d9c7cc46ac941f9babfd1f937967c5acf0dad01",
+          "entrypoint": [
+            "yoao-libreyolo",
+            "serve",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "device": "cpu",
+          "execution_mode": "uv_venv",
+          "python_version": ">=3.11,<3.14",
+          "lockfile": "uv.lock",
+          "lockfile_sha256": "1a8dcb588926c529920f15690d9c7cc46ac941f9babfd1f937967c5acf0dad01",
+          "entrypoint": [
+            "yoao-libreyolo",
+            "serve",
+            "--host",
+            "0.0.0.0"
+          ],
+          "weights": []
+        }
+      ],
+      "weights": [
+        {
+          "id": "LibreYOLO9t.pt",
+          "path": "models/LibreYOLO9t.pt",
+          "size_bytes": 8645036,
+          "sha256": "b4d7e93f9e0393830fb42e6135c0e3464b2673b05e5ecf4b7f2374ec18e39eb2",
+          "license": "MIT",
+          "redistributable": false,
+          "auth_scope": "public",
+          "license_terms": "https://www.libreyolo.com/docs/licensing",
+          "source_url": "https://huggingface.co/LibreYOLO/LibreYOLO9t/resolve/66ac39d1ac9b880076b96ad4674ef9235ca1a15e/LibreYOLO9t.pt",
+          "acquisition_instructions": "按需从 HuggingFace 官方仓库拉取 LibreYOLO9t.pt（发布方声明 MIT），启动/加载前强制核验 SHA-256。"
+        },
+        {
+          "id": "LibreYOLO9s.pt",
+          "path": "models/LibreYOLO9s.pt",
+          "size_bytes": 29471532,
+          "sha256": "4ea4a3591c27c66769702bdba5703920d2eb03bbb427e37ed461fcd65e083fb2",
+          "license": "MIT",
+          "redistributable": false,
+          "auth_scope": "public",
+          "license_terms": "https://www.libreyolo.com/docs/licensing",
+          "source_url": "https://huggingface.co/LibreYOLO/LibreYOLO9s/resolve/9a1ad60956eacc43c366e33c79fa363f7aaaa68b/LibreYOLO9s.pt",
+          "acquisition_instructions": "按需从 HuggingFace 官方仓库拉取 LibreYOLO9s.pt（发布方声明 MIT），启动/加载前强制核验 SHA-256。"
+        },
+        {
+          "id": "LibreYOLO9m.pt",
+          "path": "models/LibreYOLO9m.pt",
+          "size_bytes": 80955641,
+          "sha256": "efa83041e2aeed114a2fcd5364d19359781c225079fa8f470399380eb96961cc",
+          "license": "MIT",
+          "redistributable": false,
+          "auth_scope": "public",
+          "license_terms": "https://www.libreyolo.com/docs/licensing",
+          "source_url": "https://huggingface.co/LibreYOLO/LibreYOLO9m/resolve/795f08c163220a9fba6438a5b74f0ff07c3dfbc7/LibreYOLO9m.pt",
+          "acquisition_instructions": "按需从 HuggingFace 官方仓库拉取 LibreYOLO9m.pt（发布方声明 MIT），启动/加载前强制核验 SHA-256。"
+        },
+        {
+          "id": "LibreYOLO9c.pt",
+          "path": "models/LibreYOLO9c.pt",
+          "size_bytes": 51410269,
+          "sha256": "567197cb51e967a09aab8efc9955f937bec693135896c321d373c93c751a4552",
+          "license": "MIT",
+          "redistributable": false,
+          "auth_scope": "public",
+          "license_terms": "https://www.libreyolo.com/docs/licensing",
+          "source_url": "https://huggingface.co/LibreYOLO/LibreYOLO9c/resolve/bfaa3e338b31b3077c93d65f6e2e14122d352589/LibreYOLO9c.pt",
+          "acquisition_instructions": "按需从 HuggingFace 官方仓库拉取 LibreYOLO9c.pt（发布方声明 MIT），启动/加载前强制核验 SHA-256。"
+        }
+      ]
     },
     {
       "slug": "onnxtools",
