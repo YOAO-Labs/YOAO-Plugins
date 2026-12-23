@@ -3,7 +3,6 @@
   "python_version": ">=3.10",
   "lockfile": "uv.lock",
   "lockfile_sha256": "db603d2a2fa09756b80c03d945d52ada3bdacf2f9df47e11adcf9602f31a1cc0",
-  "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
   "entrypoint": [
     "python",
     "-m",
@@ -163,60 +162,6 @@
     }
   ],
   "target_artifacts": [
-    {
-      "os": "linux",
-      "arch": "amd64",
-      "device": "cpu",
-      "execution_mode": "container",
-      "python_version": ">=3.10",
-      "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
-      "lockfile": "uv.lock",
-      "lockfile_sha256": "db603d2a2fa09756b80c03d945d52ada3bdacf2f9df47e11adcf9602f31a1cc0",
-      "entrypoint": [
-        "python",
-        "-m",
-        "uvicorn",
-        "main:app",
-        "--host",
-        "0.0.0.0"
-      ]
-    },
-    {
-      "os": "linux",
-      "arch": "amd64",
-      "device": "cuda",
-      "execution_mode": "container",
-      "python_version": ">=3.10",
-      "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cuda",
-      "lockfile": "uv.lock",
-      "lockfile_sha256": "db603d2a2fa09756b80c03d945d52ada3bdacf2f9df47e11adcf9602f31a1cc0",
-      "entrypoint": [
-        "python",
-        "-m",
-        "uvicorn",
-        "main:app",
-        "--host",
-        "0.0.0.0"
-      ]
-    },
-    {
-      "os": "linux",
-      "arch": "arm64",
-      "device": "cpu",
-      "execution_mode": "container",
-      "python_version": ">=3.10",
-      "artifact": "ghcr.io/yoao-labs/plugin-rapidocr:cpu",
-      "lockfile": "uv.lock",
-      "lockfile_sha256": "db603d2a2fa09756b80c03d945d52ada3bdacf2f9df47e11adcf9602f31a1cc0",
-      "entrypoint": [
-        "python",
-        "-m",
-        "uvicorn",
-        "main:app",
-        "--host",
-        "0.0.0.0"
-      ]
-    },
     {
       "os": "linux",
       "arch": "amd64",

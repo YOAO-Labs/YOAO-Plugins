@@ -57,7 +57,7 @@ def test_manifest_validates_with_sdk_and_platform_constraints() -> None:
     assert manifest.extension["requires_gpu"] is True
     assert manifest.extension["python_version"] == ">=3.11"
     assert manifest.extension["lockfile"] == "requirements.lock"
-    assert len(manifest.extension["target_artifacts"]) == 1
+    assert "target_artifacts" not in manifest.extension
     assert "artifact" not in raw
     assert "source_tier" not in raw
     assert "source_tier" not in raw["extension"]

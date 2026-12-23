@@ -41,7 +41,8 @@ def test_manifest_passes_sdk_and_platform_contract() -> None:
     assert manifest.extension["requires_gpu"] is True
     assert manifest.extension["python_version"] == ">=3.11,<3.14"
     assert manifest.extension["lockfile"] == "uv.lock"
-    assert len(manifest.extension["target_artifacts"]) == 3
+    assert len(manifest.extension["target_artifacts"]) == 2
+    assert {t["execution_mode"] for t in manifest.extension["target_artifacts"]} == {"uv_venv"}
 
 
 def test_dockerfile_label_matches_manifest_and_enforces_runtime_invariants() -> None:

@@ -42,11 +42,12 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
         assert by_id[inference_id]["extension_point"] == "inference"
         assert by_id[inference_id]["protocol_version"] == "yoao-inference/v2"
 
-    for required in ("rapidocr", "yolo", "yoao.trainer.ultralytics", "yoao.trainer.libreyolo"):
+    for required in ("rapidocr", "yolo", "yoao.trainer.ultralytics"):
         assert required in by_id, f"missing {required} in catalog index"
         entry = by_id[required]
         assert entry.get("target_artifacts"), f"{required} missing target_artifacts"
         assert entry.get("lockfile") and entry.get("lockfile_sha256")
+    assert by_id["yoao.trainer.libreyolo"].get("lockfile") and by_id["yoao.trainer.libreyolo"].get("lockfile_sha256")
 
     rapidocr = by_id["rapidocr"]
     assert len(rapidocr["weights"]) == 13
@@ -55,18 +56,20 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
         "PP-OCRv6_det_small.onnx",
         "PP-OCRv6_rec_small.onnx",
     }
-    assert {t["execution_mode"] for t in rapidocr["target_artifacts"]} == {"container", "uv_venv"}
+    assert {t["execution_mode"] for t in rapidocr["target_artifacts"]} == {"uv_venv"}
 
     yolo = by_id["yolo"]
     assert len(yolo["weights"]) >= 2
     assert all(
         w["redistributable"] is False and w["auth_scope"] == "license:agpl-3.0" for w in yolo["weights"]
     )
-    assert {t["execution_mode"] for t in yolo["target_artifacts"]} == {"container", "uv_venv"}
+    assert {t["execution_mode"] for t in yolo["target_artifacts"]} == {"uv_venv"}
 
     assert len(by_id["yoao.trainer.ultralytics"]["entrypoint_digest"]) == 64
+    assert {t["execution_mode"] for t in by_id["yoao.trainer.ultralytics"]["target_artifacts"]} == {"uv_venv"}
     assert len(by_id["yoao.trainer.libreyolo"]["entrypoint_digest"]) == 64
-    assert {t["execution_mode"] for t in by_id["yoao.trainer.libreyolo"]["target_artifacts"]} == {"container"}
+    assert "target_artifacts" not in by_id["yoao.trainer.libreyolo"]
+    assert "ghcr.io/yoao-labs/" not in json.dumps(index)
 
     assert (ROOT / "catalog-index.json").is_file()
     on_disk = json.loads((ROOT / "catalog-index.json").read_text(encoding="utf-8"))
