@@ -9,8 +9,7 @@ permissions:
   contents: read
 
 env:
-  SDK_MANIFEST: ${{ vars.YOAO_SDK_MANIFEST }}
-  SDK_MANIFEST_SHA256: ${{ vars.YOAO_SDK_MANIFEST_SHA256 }}
+  SDK_MANIFEST: ${{ vars.YOAO_INFERENCE_MANIFEST }}
   CUDA_VISIBLE_DEVICES: ''
   NVIDIA_VISIBLE_DEVICES: void
   PYTHONDONTWRITEBYTECODE: '1'
@@ -27,10 +26,8 @@ jobs:
           python-version: '3.12'
       - name: Stage verified yoao-plugin-sdk wheel
         run: |
-          : "${SDK_MANIFEST:?Set YOAO_SDK_MANIFEST}" "${SDK_MANIFEST_SHA256:?Set YOAO_SDK_MANIFEST_SHA256}"
-          mkdir -p .artifacts/python/first-party
-          python scripts/fetch-contracts.py --manifest "$SDK_MANIFEST" --sha256 "$SDK_MANIFEST_SHA256" \
-            --output .artifacts/python/first-party --package yoao-plugin-sdk
+          : "${SDK_MANIFEST:?Set YOAO_INFERENCE_MANIFEST}"
+          bash scripts/prepare-inference-wheels.sh --manifest "$SDK_MANIFEST" .artifacts/python/first-party
       - name: Build and verify Ultralytics trainer wheel on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv-ultralytics"
@@ -54,10 +51,8 @@ jobs:
           python-version: '3.12'
       - name: Stage verified yoao-plugin-sdk wheel
         run: |
-          : "${SDK_MANIFEST:?Set YOAO_SDK_MANIFEST}" "${SDK_MANIFEST_SHA256:?Set YOAO_SDK_MANIFEST_SHA256}"
-          mkdir -p .artifacts/python/first-party
-          python scripts/fetch-contracts.py --manifest "$SDK_MANIFEST" --sha256 "$SDK_MANIFEST_SHA256" \
-            --output .artifacts/python/first-party --package yoao-plugin-sdk
+          : "${SDK_MANIFEST:?Set YOAO_INFERENCE_MANIFEST}"
+          bash scripts/prepare-inference-wheels.sh --manifest "$SDK_MANIFEST" .artifacts/python/first-party
       - name: Build and verify LibreYOLO trainer wheel on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv-libreyolo"
