@@ -19,10 +19,10 @@
     {
       "file": "yoao_plugin_sdk-0.1.0-py3-none-any.whl",
       "name": "yoao-plugin-sdk",
-      "sha256": "70c608c2bee47c78319b73d85ca4e9c2d72188adc6e8dc255a99b09dc351b52e",
-      "source_date_epoch": 1797956858,
+      "sha256": "d9873e9921b38a57c9f48746eab0779e1d8ce0f212b708d2fe673cb55fced94d",
+      "source_date_epoch": 1797991786,
       "source_repository": "https://github.com/YOAO-Labs/Plugin-SDK",
-      "source_revision": "6e12eb529baa651363e1b4670631a8c09f0802f8",
+      "source_revision": "71e8b6b39c6288cb546e0d4dc1d1f98da69a19c2",
       "version": "0.1.0"
     }
   ],
