@@ -69,14 +69,16 @@
       "device": "cuda",
       "execution_mode": "uv_venv",
       "python_version": ">=3.11,<3.14",
-      "lockfile": "uv.lock",
-      "lockfile_sha256": "1a8dcb588926c529920f15690d9c7cc46ac941f9babfd1f937967c5acf0dad01",
+      "lockfile": "uv/runtime/requirements.lock",
+      "lockfile_sha256": "e6d85434b33f93063f9b5c986a62b680aad71e79e75fd71af87f73e6cd6e5d20",
       "entrypoint": [
         "yoao-libreyolo",
         "serve",
         "--host",
         "0.0.0.0"
-      ]
+      ],
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.23/libreyolo-0.1.0-linux-amd64-cuda.zip",
+      "package_sha256": "8e2b0301ca46f4cfdba08c6aa6b17d3c60b52d72d975ecf171294824ae1da07c"
     },
     {
       "os": "linux",
@@ -84,14 +86,16 @@
       "device": "cpu",
       "execution_mode": "uv_venv",
       "python_version": ">=3.11,<3.14",
-      "lockfile": "uv.lock",
-      "lockfile_sha256": "1a8dcb588926c529920f15690d9c7cc46ac941f9babfd1f937967c5acf0dad01",
+      "lockfile": "uv/runtime/requirements.lock",
+      "lockfile_sha256": "e6d85434b33f93063f9b5c986a62b680aad71e79e75fd71af87f73e6cd6e5d20",
       "entrypoint": [
         "yoao-libreyolo",
         "serve",
         "--host",
         "0.0.0.0"
-      ]
+      ],
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.23/libreyolo-0.1.0-linux-amd64-cpu.zip",
+      "package_sha256": "654663fd1fdacb3cdaeafe4816b8375d36eec7e58552c7217bc69883d67e5473"
     }
   ]
 }
