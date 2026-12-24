@@ -199,3 +199,21 @@ def test_setup_params_schema_platform_roles(setup_fn):
     assert props["score_threshold"]["x-platform-role"] == "confidence"
     assert props["simplify_tolerance"]["x-platform-role"] == "simplifyTolerance"
     assert props["model_variant"]["x-platform-role"] == "modelVariant"
+
+
+def test_interactive_seg_declares_primary_ui_hints_without_mutating_other_models(
+    setup_fn,
+):
+    data = setup_fn()
+    by_id = {m["id"]: m for m in data["models"]}
+    inter_simplify = by_id["sam3-interactive-seg"]["params"]["properties"][
+        "simplify_tolerance"
+    ]
+    assert inter_simplify["x-ui-scope"] == ["point", "interactive_box", "scribble"]
+    assert inter_simplify["x-ui-placement"] == "primary"
+    assert inter_simplify["x-ui-widget"] == "slider"
+    assert "x-ui-placement" not in data["params"]["properties"]["simplify_tolerance"]
+    assert (
+        "x-ui-placement"
+        not in by_id["sam3-detection"]["params"]["properties"]["simplify_tolerance"]
+    )

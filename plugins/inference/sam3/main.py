@@ -1045,6 +1045,18 @@ def setup() -> dict:
     # 即便单值, 前端 VariantSelector 仍按统一规则消费 model.default_variants 拿初值,
     # 避免对"单档 backend"再走特殊分支.
     _default_variants = {"model_variant": MODEL_VARIANT}
+    _interactive_seg_params = {
+        **base["params"],
+        "properties": {
+            **base["params"]["properties"],
+            "simplify_tolerance": {
+                **base["params"]["properties"]["simplify_tolerance"],
+                "x-ui-scope": ["point", "interactive_box", "scribble"],
+                "x-ui-placement": "primary",
+                "x-ui-widget": "slider",
+            },
+        },
+    }
     base["models"] = [
         {
             "id": "sam3-detection",
@@ -1120,7 +1132,7 @@ def setup() -> dict:
             "supported_variants": base["supported_variants"],
             "variants_shared_across_tasks": True,
             "default_variants": _default_variants,
-            "params": base["params"],
+            "params": _interactive_seg_params,
         },
         {
             # 文本驱动视频追踪 (sam3.1_multiplex)。
