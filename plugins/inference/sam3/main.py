@@ -1187,6 +1187,19 @@ def setup() -> dict:
             "params": base["params"],
         },
     ]
+    base["ui_modes"] = [
+        {
+            "id": "sam3-box-polygon",
+            "label": "框选分割",
+            "description": "拖框生成多边形候选",
+            "prompt_family": "interactive_box",
+            "model_id": "sam3-interactive-seg",
+            "default_params": {"simplify_tolerance": 1.5},
+            "default_output_geometry": "polygon",
+            "icon": {"kind": "host", "id": "smart-box"},
+            "suggested_hotkey": None,
+        }
+    ]
     runtime = _runtime()
     if runtime.plugin_mode or plugin_lifecycle_options():
         base.update(

@@ -217,3 +217,54 @@ def test_interactive_seg_declares_primary_ui_hints_without_mutating_other_models
         "x-ui-placement"
         not in by_id["sam3-detection"]["params"]["properties"]["simplify_tolerance"]
     )
+
+
+def test_setup_declares_canonical_sam3_box_polygon_ui_mode(setup_fn):
+    data = setup_fn()
+    assert data["ui_modes"] == [
+        {
+            "id": "sam3-box-polygon",
+            "label": "框选分割",
+            "description": "拖框生成多边形候选",
+            "prompt_family": "interactive_box",
+            "model_id": "sam3-interactive-seg",
+            "default_params": {"simplify_tolerance": 1.5},
+            "default_output_geometry": "polygon",
+            "icon": {"kind": "host", "id": "smart-box"},
+            "suggested_hotkey": None,
+        }
+    ]
+
+
+def test_setup_ui_modes_validate_against_plugin_sdk_contract(setup_fn):
+    ui_modes_mod = pytest.importorskip("yoao_plugin_sdk.inference.ui_modes")
+    modes = setup_fn()["ui_modes"]
+    assert modes
+    for entry in modes:
+        validated = ui_modes_mod.InferenceUiModeV1.model_validate(entry)
+        assert validated.model_dump(mode="json") == entry
+    assert ui_modes_mod.validate_ui_modes_list(modes) == modes
+
+
+def test_setup_ui_modes_reference_declared_interactive_model_and_editable_params(
+    setup_fn,
+):
+    data = setup_fn()
+    by_id = {m["id"]: m for m in data["models"]}
+    for mode in data["ui_modes"]:
+        assert mode["model_id"] in by_id
+        model = by_id[mode["model_id"]]
+        assert model["task"] == "interactive_seg"
+        assert model["is_interactive"] is True
+        assert mode["prompt_family"] in model["supported_prompts"]
+        assert mode["default_output_geometry"] in model["supported_geometric_outputs"]
+
+        properties = model["params"]["properties"]
+        for param_key, param_value in mode["default_params"].items():
+            assert param_key in properties
+            prop = properties[param_key]
+            assert prop.get("readOnly") is not True
+            if "minimum" in prop:
+                assert param_value >= prop["minimum"]
+            if "maximum" in prop:
+                assert param_value <= prop["maximum"]
