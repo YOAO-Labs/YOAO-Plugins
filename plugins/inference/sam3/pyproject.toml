@@ -35,7 +35,7 @@ include-package-data = true
 sam3_plugin = ["pretrained-assets.json"]
 
 [tool.setuptools.data-files]
-"share/yoao-sam3-plugin" = ["manifest.json"]
+"share/yoao-sam3-plugin" = ["manifest.json", "icon.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

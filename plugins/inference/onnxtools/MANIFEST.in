@@ -1,4 +1,5 @@
 include Dockerfile
+include icon.svg
 include pretrained-model-assets.json
 include requirements-*.txt
 include uv.lock

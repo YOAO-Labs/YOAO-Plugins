@@ -10,7 +10,9 @@
       "version": "0.10.1",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.svg",
+      "icon_sha256": "92337f730e6ce685df3f214415c6129714894abe6e4fdf6783bc27758f39d4f0"
     },
     {
       "slug": "libreyolo",
@@ -21,6 +23,8 @@
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "10a973b892bf32954161640ebf0f7ef056134b45179f25dfec63163808fd9e1b",
       "catalog_artifacts_file": "catalog-artifacts.json",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
@@ -128,7 +132,9 @@
       "version": "0.3.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.svg",
+      "icon_sha256": "e21d38d9de9bb764fd5a0c387f7e486eee220c5ded440c7fa13c414b04eacfa8"
     },
     {
       "slug": "rapidocr",
@@ -139,6 +145,8 @@
       "license": "Apache-2.0",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "fc20aa4f258997977e4878c25570c43becfa3d866690bdde1bac7b62261d6713",
       "catalog_artifacts_file": "catalog-artifacts.json",
       "python_version": ">=3.10",
       "lockfile": "uv.lock",
@@ -367,7 +375,9 @@
       "version": "0.10.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.svg",
+      "icon_sha256": "0ef3dbf13bc10b0df6480f9b2804d3be9f2717e9d393a4e1d460b119b0c4345b"
     },
     {
       "slug": "yolo",
@@ -378,6 +388,8 @@
       "license": "AGPL-3.0-only",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
+      "icon": "icon.svg",
+      "icon_sha256": "cccd8103221e2b533647c738a3ef5b472e91c72ad58284ac9c176115f53b2d9b",
       "catalog_artifacts_file": "catalog-artifacts.json",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
@@ -492,6 +504,8 @@
       "license": "MIT",
       "protocol_version": "yoao-trainer/v1",
       "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "10a973b892bf32954161640ebf0f7ef056134b45179f25dfec63163808fd9e1b",
       "entrypoint_digest": "ce9bcf4b9741505b2d5d5970ea05a6ea07e572b69b933d1e2fc547f2eba1ae61",
       "lockfile": "requirements.lock",
       "lockfile_sha256": "afcbd475dad8051dc7d10d45575d41dc2363d9f599bf83d58d9dd03c052607f3",
@@ -506,6 +520,8 @@
       "license": "AGPL-3.0-only",
       "protocol_version": "yoao-trainer/v1",
       "manifest_file": "manifest.json",
+      "icon": "icon.svg",
+      "icon_sha256": "cccd8103221e2b533647c738a3ef5b472e91c72ad58284ac9c176115f53b2d9b",
       "entrypoint_digest": "9452e3848996ea4adbe024413b4b045bdcf5b6e81e437bfcfdfa955b7e68e846",
       "lockfile": "uv.lock",
       "lockfile_sha256": "2ae230f819fee0420fee98edc69309b472a4c2eed4eda65516273c50f468014e",
@@ -547,7 +563,9 @@
       "version": "3.0.0",
       "license": "MIT",
       "protocol_version": "yoao-format-adapter/stdio-v1",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "3221e6020123855fa3fd9276b8d54e72ad5f0495856cbd3a2ca66cd9757933e5"
     },
     {
       "slug": "catppuccin",
@@ -557,7 +575,9 @@
       "version": "1.0.0",
       "license": "MIT",
       "protocol_version": "yoao-theme/v1",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "3fc8aa5e4eed7e8c98d12660aea9cf57d50fb5b9a77aead0f6088368a25c8f92"
     },
     {
       "slug": "github",
@@ -567,7 +587,9 @@
       "version": "1.0.0",
       "license": "MIT",
       "protocol_version": "yoao-theme/v1",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.svg",
+      "icon_sha256": "7da22589b8077f5e222e1829546dbd7a69cf32b069cb8a0ee20b5c6a031bf96b"
     },
     {
       "slug": "gruvbox",
@@ -577,7 +599,9 @@
       "version": "1.0.0",
       "license": "MIT",
       "protocol_version": "yoao-theme/v1",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "9b2af3e9f6875cca6a8a65086f76ed1fe73778c13db29d6745be6e87d3311f8a"
     },
     {
       "slug": "nord",
@@ -587,7 +611,9 @@
       "version": "1.0.0",
       "license": "MIT",
       "protocol_version": "yoao-theme/v1",
-      "manifest_file": "manifest.json"
+      "manifest_file": "manifest.json",
+      "icon": "icon.png",
+      "icon_sha256": "d0e669572f758b7a19f1d1f4caa01af7daa3f58a99a102dbfde62b493543c146"
     }
   ]
 }

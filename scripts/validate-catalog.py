@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import stat
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,54 @@ PLUGIN_CATEGORIES: tuple[tuple[str, str], ...] = (
     ("format-adapter", "format_adapter"),
     ("theme", "theme"),
 )
+ICON_EXTENSIONS: tuple[str, ...] = (".png", ".webp", ".svg")
+MAX_ICON_BYTES = 65536
+
+
+def _verify_icon(plugin_dir: Path, icon_rel: str, label: str) -> Path:
+    if (
+        not icon_rel
+        or icon_rel != icon_rel.strip()
+        or len(icon_rel) > 128
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in icon_rel)
+        or icon_rel.startswith("/")
+        or icon_rel.startswith("~")
+        or icon_rel.endswith("/")
+        or "\\" in icon_rel
+        or ":" in icon_rel
+        or "?" in icon_rel
+        or "#" in icon_rel
+        or "//" in icon_rel
+    ):
+        raise ValueError(f"{label}: icon must be a canonical relative POSIX path: {icon_rel!r}")
+    parts = icon_rel.split("/")
+    if any(not part or part in {".", ".."} for part in parts):
+        raise ValueError(f"{label}: icon contains invalid path segment: {icon_rel!r}")
+    filename = parts[-1]
+    lower_name = filename.lower()
+    matched_ext = next((ext for ext in ICON_EXTENSIONS if lower_name.endswith(ext)), None)
+    if matched_ext is None or len(filename) <= len(matched_ext):
+        raise ValueError(f"{label}: icon must end with .png, .webp, or .svg: {icon_rel!r}")
+    resolved_root = plugin_dir.resolve()
+    cursor = plugin_dir
+    for part in parts:
+        cursor = cursor / part
+        try:
+            st = cursor.lstat()
+        except OSError as exc:
+            raise ValueError(f"{label}: icon not found inside plugin directory: {icon_rel}") from exc
+        if stat.S_ISLNK(st.st_mode):
+            raise ValueError(f"{label}: icon path must not contain symlinks: {icon_rel}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"{label}: icon must be a regular file: {icon_rel}")
+    resolved_icon = cursor.resolve()
+    if not resolved_icon.is_relative_to(resolved_root):
+        raise ValueError(f"{label}: icon escapes plugin directory: {icon_rel}")
+    if st.st_size < 1 or st.st_size > MAX_ICON_BYTES:
+        raise ValueError(
+            f"{label}: icon size {st.st_size} bytes outside 1..{MAX_ICON_BYTES}: {icon_rel}"
+        )
+    return resolved_icon
 
 
 def _sha256_file(path: Path) -> str:
@@ -84,6 +133,10 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
                 "protocol_version": manifest.protocol_version,
                 "manifest_file": "manifest.json",
             }
+            if manifest.icon is not None:
+                icon_path = _verify_icon(plugin_dir, manifest.icon, f"{rel_path}/manifest.json")
+                entry["icon"] = manifest.icon
+                entry["icon_sha256"] = _sha256_file(icon_path)
             if extension_point == "trainer" and manifest.entrypoint:
                 entry["entrypoint_digest"] = trainer_entrypoint_digest(manifest.entrypoint)
 

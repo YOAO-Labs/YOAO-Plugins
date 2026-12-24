@@ -95,14 +95,39 @@ def main():
             name = Path(plugin).name
             distribution, member_suffix = CATALOGS[name]
             wheel, = output.glob(f"{distribution}-*.whl")
+            sdist, = output.glob(f"{distribution}-*.tar.gz")
             manifest_suffix = f"/share/{distribution.replace('_', '-')}/manifest.json"
+            manifest_bytes = (source / plugin / "manifest.json").read_bytes()
+            manifest_doc = json.loads(manifest_bytes)
+            icon_rel = manifest_doc.get("icon")
+            icon_bytes = (source / plugin / icon_rel).read_bytes() if isinstance(icon_rel, str) else None
             with zipfile.ZipFile(wheel) as built:
                 member, = (path for path in built.namelist() if path.endswith(manifest_suffix))
-                if built.read(member) != (source / plugin / "manifest.json").read_bytes():
+                if built.read(member) != manifest_bytes:
                     raise ValueError(f"Packaged manifest differs from source: {name}")
+                if icon_rel is not None:
+                    if not isinstance(icon_rel, str) or not icon_rel or icon_bytes is None:
+                        raise ValueError(f"Invalid declared icon in manifest: {name}")
+                    icon_suffix = f"/share/{distribution.replace('_', '-')}/{icon_rel}"
+                    icon_members = [path for path in built.namelist() if path.endswith(icon_suffix)]
+                    if len(icon_members) != 1:
+                        raise ValueError(f"Packaged wheel missing declared icon {icon_rel!r}: {name}")
+                    if built.read(icon_members[0]) != icon_bytes:
+                        raise ValueError(f"Packaged wheel icon differs from source: {name}")
                 if name != "rapidocr":
                     member, = (item for item in built.namelist() if item.endswith(member_suffix))
                     catalog = built.read(member)
+            if icon_rel is not None and icon_bytes is not None:
+                with tarfile.open(sdist, "r:gz") as built_sdist:
+                    sdist_icons = [
+                        item for item in built_sdist.getmembers()
+                        if item.isfile() and item.name.endswith(f"/{icon_rel}")
+                    ]
+                    if len(sdist_icons) != 1:
+                        raise ValueError(f"Packaged sdist missing declared icon {icon_rel!r}: {name}")
+                    extracted = built_sdist.extractfile(sdist_icons[0])
+                    if extracted is None or extracted.read() != icon_bytes:
+                        raise ValueError(f"Packaged sdist icon differs from source: {name}")
             if name == "rapidocr":
                 # RapidOCR generates its catalog from the built wheel.
                 catalog = subprocess.check_output(

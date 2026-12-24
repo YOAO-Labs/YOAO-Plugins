@@ -94,5 +94,6 @@
     "asset_manifest_sha256": "5260902edaa46bbcde22dd3ac9f9d791d82a99d072501f41109236f563ff944c",
     "allowed_asset_sources": [],
     "managed_model_compatibility": []
-  }
+  },
+  "icon": "icon.svg"
 }

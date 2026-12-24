@@ -45,6 +45,9 @@ yoao_trainer_ultralytics = [
     "pretrained-assets.json",
 ]
 
+[tool.setuptools.data-files]
+"share/yoao-trainer-ultralytics" = ["manifest.json", "icon.svg"]
+
 [tool.uv.sources]
 yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
 torch = { index = "pytorch-cu132" }

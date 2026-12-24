@@ -62,5 +62,6 @@
         "runtime_device": "cuda"
       }
     ]
-  }
+  },
+  "icon": "icon.png"
 }

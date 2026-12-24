@@ -1,2 +1,2 @@
-include Dockerfile Dockerfile.dockerignore requirements.lock uv.lock export_requirements.py
+include Dockerfile Dockerfile.dockerignore icon.svg requirements.lock uv.lock export_requirements.py
 include tests/__init__.py tests/conftest.py

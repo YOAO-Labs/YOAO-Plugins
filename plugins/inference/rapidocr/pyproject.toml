@@ -40,7 +40,7 @@ build-backend = "setuptools.build_meta"
 py-modules = ["main", "predictor", "schemas", "catalog", "engine_pool", "download_models", "plugin_assets", "pretrained_manifest"]
 
 [tool.setuptools.data-files]
-"share/yoao-rapidocr-plugin" = ["manifest.json"]
+"share/yoao-rapidocr-plugin" = ["manifest.json", "icon.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,4 +1,4 @@
-include Dockerfile Dockerfile.dockerignore LICENSE README.md *requirements.lock requirements.lock uv.lock
+include Dockerfile Dockerfile.dockerignore LICENSE README.md icon.svg *requirements.lock requirements.lock uv.lock
 recursive-include patches *.patch
 recursive-include scripts *.py
 recursive-include tests *.py

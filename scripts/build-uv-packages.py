@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -30,6 +31,67 @@ DISPLAY_LABELS = {
 RELEASES = "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download"
 WHEEL_PREFIX = "../../../.artifacts/python/first-party/"
 RELEASE_TAG_RE = re.compile(r"^uv-[A-Za-z0-9._-]+$")
+ICON_EXTENSIONS = (".png", ".webp", ".svg")
+MAX_ICON_BYTES = 65536
+
+
+def load_plugin_icon(plugin_dir, icon_rel):
+    """Validate and load an optional declared manifest icon without symlink traversal."""
+    if icon_rel is None:
+        return None
+    if type(icon_rel) is not str:
+        raise ValueError(f"Plugin icon must be a relative path string: {icon_rel!r}")
+    if (
+        not icon_rel
+        or icon_rel != icon_rel.strip()
+        or len(icon_rel) > 128
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in icon_rel)
+    ):
+        raise ValueError(f"Plugin icon path must be 1..128 printable characters: {icon_rel!r}")
+    if (
+        icon_rel.startswith("/")
+        or icon_rel.startswith("~")
+        or icon_rel.endswith("/")
+        or "\\" in icon_rel
+        or ":" in icon_rel
+        or "?" in icon_rel
+        or "#" in icon_rel
+        or "//" in icon_rel
+    ):
+        raise ValueError(f"Plugin icon must be a canonical relative POSIX path: {icon_rel!r}")
+    parts = icon_rel.split("/")
+    if any(not part or part in {".", ".."} for part in parts):
+        raise ValueError(f"Plugin icon must not contain empty, '.', or '..' segments: {icon_rel!r}")
+    filename = parts[-1]
+    lower_name = filename.lower()
+    matched_ext = next((ext for ext in ICON_EXTENSIONS if lower_name.endswith(ext)), None)
+    if matched_ext is None or len(filename) <= len(matched_ext):
+        raise ValueError(f"Plugin icon must end with .png, .webp, or .svg: {icon_rel!r}")
+    resolved_root = plugin_dir.resolve()
+    cursor = plugin_dir
+    for part in parts:
+        cursor = cursor / part
+        try:
+            st = cursor.lstat()
+        except OSError as exc:
+            raise ValueError(f"Plugin icon not found inside plugin directory: {icon_rel}") from exc
+        if stat.S_ISLNK(st.st_mode):
+            raise ValueError(f"Plugin icon path must not contain symlinks: {icon_rel}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"Plugin icon must be a regular file: {icon_rel}")
+    resolved_icon = cursor.resolve()
+    if not resolved_icon.is_relative_to(resolved_root):
+        raise ValueError(f"Plugin icon escapes plugin directory: {icon_rel}")
+    if st.st_size < 1 or st.st_size > MAX_ICON_BYTES:
+        raise ValueError(
+            f"Plugin icon size {st.st_size} bytes outside 1..{MAX_ICON_BYTES}: {icon_rel}"
+        )
+    data = cursor.read_bytes()
+    if not (1 <= len(data) <= MAX_ICON_BYTES):
+        raise ValueError(
+            f"Plugin icon size {len(data)} bytes outside 1..{MAX_ICON_BYTES}: {icon_rel}"
+        )
+    return icon_rel, data
 
 
 def encoded(document):
@@ -241,6 +303,7 @@ def build_plugin(plugin, publisher, first_party, release_tag, output):
     version = tomllib.loads((plugin / "pyproject.toml").read_text())["project"]["version"]
     if template["plugin_id"] != plugin.name or template["version"] != version:
         raise ValueError(f"Inconsistent plugin identity: {plugin.name} {version}")
+    icon_entry = load_plugin_icon(plugin, template.get("icon"))
     targets = [t for t in catalog["target_artifacts"] if t["execution_mode"] == "uv_venv"]
     if not targets or not catalog.get("weights"):
         raise ValueError(f"Missing uv targets or weights: {plugin.name}")
@@ -272,6 +335,11 @@ def build_plugin(plugin, publisher, first_party, release_tag, output):
         archive = output / "release" / name
         with zipfile.ZipFile(archive, "x") as package:
             package.writestr(zipfile.ZipInfo("manifest.json"), encoded(manifest))
+            if icon_entry is not None:
+                icon_rel, icon_bytes = icon_entry
+                if icon_rel == "manifest.json" or icon_rel in files:
+                    raise ValueError(f"Plugin icon path collides with archive entry: {icon_rel}")
+                package.writestr(zipfile.ZipInfo(icon_rel), icon_bytes)
             for path, data in sorted(files.items()):
                 package.writestr(zipfile.ZipInfo(path), data)
         target.update(

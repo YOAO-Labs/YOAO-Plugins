@@ -48,6 +48,7 @@ def main():
         "artifact": digests[0],
         "entrypoint": ENTRYPOINT,
         "capabilities": ["inference", "detection", "classification"],
+        "icon": "icon.svg",
         "resource": {"memory_mb": args.memory_mb},
         "extension": {
             "execution_mode": "container",

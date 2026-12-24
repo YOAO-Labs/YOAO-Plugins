@@ -49,5 +49,6 @@
       },
       "includes_media": false
     }
-  }
+  },
+  "icon": "icon.png"
 }

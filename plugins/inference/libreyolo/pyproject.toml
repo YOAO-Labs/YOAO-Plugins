@@ -26,7 +26,7 @@ include = ["yoao_libreyolo_plugin", "yoao_libreyolo_plugin.*"]
 yoao_libreyolo_plugin = ["controlled-model-assets.json"]
 
 [tool.setuptools.data-files]
-"share/yoao-libreyolo-plugin" = ["manifest.json"]
+"share/yoao-libreyolo-plugin" = ["manifest.json", "icon.png"]
 
 [tool.uv.sources]
 yoao-libreyolo-native = { path = "native", editable = false }

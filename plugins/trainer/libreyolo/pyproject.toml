@@ -38,6 +38,9 @@ yoao_trainer_libreyolo = [
   "native-inventory.json",
 ]
 
+[tool.setuptools.data-files]
+"share/yoao-trainer-libreyolo" = ["manifest.json", "icon.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

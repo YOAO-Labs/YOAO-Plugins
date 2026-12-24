@@ -67,6 +67,7 @@ def build_manifest_document(
         "artifact": artifact,
         "entrypoint": entrypoint,
         "capabilities": ["inference", "detection", "managed_models"],
+        "icon": "icon.png",
         "resource": {
             "memory_mb": memory_mb,
         },
