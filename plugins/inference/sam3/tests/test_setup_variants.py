@@ -5,14 +5,21 @@ from __future__ import annotations
 import sys
 import types
 
-if "torch" not in sys.modules:
+try:
+    import torch  # noqa: F401
+except ModuleNotFoundError:
     torch_stub = types.ModuleType("torch")
+    torch_stub.__version__ = "0.0-stub"
+    torch_stub.clear_autocast_cache = lambda: None
     torch_stub.cuda = types.SimpleNamespace(
         is_available=lambda: False,
+        device_count=lambda: 0,
         empty_cache=lambda: None,
         ipc_collect=lambda: None,
         mem_get_info=lambda: (0, 0),
         get_device_name=lambda _index: "stub",
+        memory_reserved=lambda: 0,
+        current_device=lambda: 0,
     )
     sys.modules["torch"] = torch_stub
 
