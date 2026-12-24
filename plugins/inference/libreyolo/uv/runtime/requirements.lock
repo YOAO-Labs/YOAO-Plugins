@@ -1,11 +1,11 @@
-./wheels/yoao_libreyolo_plugin-0.1.0-py3-none-any.whl --hash=sha256:62fd037d908026bac281f117ef7a3f4587ffb64b3a527b0ddd643fa60790d289
+./wheels/yoao_libreyolo_plugin-0.1.0-py3-none-any.whl --hash=sha256:394b9862d65006636c22311c3fb1a5eae0619341e65a5ae4edb7afd7a7ef90b3
 --find-links https://download.pytorch.org/whl/cu132/torch/
 --find-links https://download.pytorch.org/whl/cu132/torchvision/
 ./wheels/yoao_plugin_sdk-0.1.0-py3-none-any.whl \
-    --hash=sha256:d9873e9921b38a57c9f48746eab0779e1d8ce0f212b708d2fe673cb55fced94d
+    --hash=sha256:c9dc5fc71b05b92852fbdde0d128cef0a3a1685c86421254c4764f33222b6e75
 ./wheels/yoao_sdk-0.20.0-py3-none-any.whl \
-    --hash=sha256:ad5ab0ce6399e5596cda37066384e4f3c22797db532b24afddf1a61f7d0e59f7
-./wheels/yoao_libreyolo_native-0.1.0-py3-none-any.whl --hash=sha256:25b4d8c2cda1d31b87fd6e7a659942838c1cbffd8b75e9dc85f53df2f2c2ecb2
+    --hash=sha256:edecf58d69144a995813ec79823fffb7792e2a859588996d5ae485adc7171c40
+./wheels/yoao_libreyolo_native-0.1.0-py3-none-any.whl --hash=sha256:9d97787204a7086cb7a9fac7027f20e488403435e7d2e730fe18f7c2a59ee039
 annotated-doc==0.0.7 \
     --hash=sha256:0a30ef8f5322a4173720ae6712dc9a5e58f5a19868f3f167b4b5778db066c2b5 \
     --hash=sha256:6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6

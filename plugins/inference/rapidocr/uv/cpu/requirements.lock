@@ -1,8 +1,8 @@
-./wheels/yoao_rapidocr_plugin-0.1.0-py3-none-any.whl --hash=sha256:8d242b6190cbc0432af66041c342e7e6355c3d94a9582f898bf368549156ba5f
+./wheels/yoao_rapidocr_plugin-0.1.0-py3-none-any.whl --hash=sha256:abd8163b38aad54ea7bc5ef66899e6787ae2e208602bd2e4d26a7507d51d458f
 ./wheels/yoao_plugin_sdk-0.1.0-py3-none-any.whl \
-    --hash=sha256:d9873e9921b38a57c9f48746eab0779e1d8ce0f212b708d2fe673cb55fced94d
+    --hash=sha256:c9dc5fc71b05b92852fbdde0d128cef0a3a1685c86421254c4764f33222b6e75
 ./wheels/yoao_sdk-0.20.0-py3-none-any.whl \
-    --hash=sha256:ad5ab0ce6399e5596cda37066384e4f3c22797db532b24afddf1a61f7d0e59f7
+    --hash=sha256:edecf58d69144a995813ec79823fffb7792e2a859588996d5ae485adc7171c40
 annotated-doc==0.0.5 \
     --hash=sha256:117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101 \
     --hash=sha256:c7e58ce09192557605d8bbd92836d7e1d520ac9580096042c0bfd197efacf1bb
