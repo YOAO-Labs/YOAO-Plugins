@@ -169,7 +169,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.10",
       "lockfile": "uv/cpu/requirements.lock",
-      "lockfile_sha256": "4d71fcd12aced99ab5ee20adaed6c60001aa14f0b10b28d28b5bfb9ded51a4fc",
+      "lockfile_sha256": "4d520a54664a912eb2c317fceeb845fc7b1bda9d35a5e6248bd6d4248e23ae2f",
       "entrypoint": [
         "python",
         "-m",
@@ -178,8 +178,8 @@
         "--host",
         "0.0.0.0"
       ],
-      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.23/rapidocr-0.1.0-linux-amd64-cpu.zip",
-      "package_sha256": "561d2ea1ad65783d0bc9deedaea36bd4fb2abdbf111d07b68d6e5707bbdacbac"
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.24/rapidocr-0.1.0-linux-amd64-cpu.zip",
+      "package_sha256": "6f3e23f445950c6bba95a7f0dae8e56d50106f92757fc72fb4bfcbc688ec3071"
     },
     {
       "os": "linux",
@@ -188,7 +188,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.10",
       "lockfile": "uv/cuda/requirements.lock",
-      "lockfile_sha256": "ee7deca88bd8803d9cb485b8cf5150f2d18286bc7179bd4010cd0eda6638aafd",
+      "lockfile_sha256": "873c326027d0284c48876f4889e7cb388607d9e88f927f39249f18429702b6f4",
       "entrypoint": [
         "python",
         "-m",
@@ -197,8 +197,8 @@
         "--host",
         "0.0.0.0"
       ],
-      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.23/rapidocr-0.1.0-linux-amd64-cuda.zip",
-      "package_sha256": "b3f582490b4afcb35cb3e5a4896154ed3ebd3d0c37207556dbf30e38ea5e804c"
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.24/rapidocr-0.1.0-linux-amd64-cuda.zip",
+      "package_sha256": "1d70209e9ca34a93d7091a8e7969d0b4c336940fafca6b20cc0183de83f64a61"
     },
     {
       "os": "linux",
@@ -207,7 +207,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.10",
       "lockfile": "uv/cpu/requirements.lock",
-      "lockfile_sha256": "4d71fcd12aced99ab5ee20adaed6c60001aa14f0b10b28d28b5bfb9ded51a4fc",
+      "lockfile_sha256": "4d520a54664a912eb2c317fceeb845fc7b1bda9d35a5e6248bd6d4248e23ae2f",
       "entrypoint": [
         "python",
         "-m",
@@ -216,8 +216,8 @@
         "--host",
         "0.0.0.0"
       ],
-      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.23/rapidocr-0.1.0-linux-arm64-cpu.zip",
-      "package_sha256": "8bf0876ac19c468ca5489554909928dd17d528243a27e04d9113f4ae835416ca"
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.24/rapidocr-0.1.0-linux-arm64-cpu.zip",
+      "package_sha256": "ff4cfd6bb7c7326d45e59c55b16e6011e09392fbcbe106bb92048e181247f84e"
     }
   ]
 }
