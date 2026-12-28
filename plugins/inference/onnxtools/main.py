@@ -18,6 +18,7 @@ import gc
 import logging
 import os
 import platform
+import sysconfig
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -379,7 +380,10 @@ async def _idle_watcher(runtime: AppRuntime) -> None:
 
 
 def _validate_uv_installation() -> None:
-    descriptor = Path(__file__).with_name("pretrained-model-assets.json")
+    root = Path(__file__).resolve().parent
+    if not (root / "pyproject.toml").is_file():
+        root = Path(sysconfig.get_path("data")) / "share/yoao-onnxtools-plugin"
+    descriptor = root / "pretrained-model-assets.json"
     digest = sha256(descriptor.read_bytes()).hexdigest()
     if os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256") != digest:
         raise RuntimeError("Plugin asset manifest does not match the ONNXTools catalog")
@@ -394,7 +398,6 @@ def _validate_uv_installation() -> None:
 
 def _preload_uv_cuda() -> None:
     import ctypes
-    import sysconfig
 
     root = Path(sysconfig.get_path("purelib")) / "nvidia"
     for library in (

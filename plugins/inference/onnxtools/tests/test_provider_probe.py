@@ -403,7 +403,7 @@ def uv_cuda(monkeypatch, tmp_path, admission_key):
         "YOAO_PLUGIN_QUALIFICATION_FILE", "YOAO_PLUGIN_QUALIFICATION_SHA256",
     ):
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setattr(backend_main.app.state, "runtime", None)
+    _reset_probe(monkeypatch)
     monkeypatch.setattr(uv_qualification, "CudaMemoryProbe", _MemoryProbe)
     monkeypatch.setattr(backend_main, "_preload_uv_cuda", lambda: None)
     monkeypatch.setattr(backend_main, "observed_cuda_runtime_version", lambda: "12.8.0")
