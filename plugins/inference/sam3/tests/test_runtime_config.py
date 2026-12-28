@@ -4,6 +4,7 @@ from sam3_plugin.runtime_config import checkpoint_dir, configured_device
 
 
 def test_native_data_root_overrides_standalone_checkpoint_dir(monkeypatch, tmp_path):
+    monkeypatch.setenv("YOAO_PLUGIN_EXECUTION_MODE", "container")
     monkeypatch.setenv("YOAO_PLUGIN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("CHECKPOINT_DIR", "/unapproved")
     monkeypatch.setenv("YOAO_PLUGIN_DEVICE", "cuda:0")

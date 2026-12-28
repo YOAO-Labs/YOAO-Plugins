@@ -140,7 +140,7 @@
       "device": "cuda",
       "gpu_memory_mb": 8192
     },
-    "asset_manifest_sha256": "5da8fab89747d09cac53f5ab178ec3d351e9a01bff0c425543ef495d97a357fa",
+    "asset_manifest_sha256": "1d43af2b7397d2563ee43d964c2b844848ba7b0ca2d12673fc70da922ab312b6",
     "allowed_asset_sources": [],
     "managed_model_compatibility": [],
     "weight_plan": {
