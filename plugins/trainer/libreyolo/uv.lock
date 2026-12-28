@@ -1670,11 +1670,11 @@ wheels = [
 [[package]]
 name = "yoao-plugin-sdk"
 version = "0.2.0"
-source = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" }
+source = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { hash = "sha256:20d4b7e6f8c168edaf4e9a05a1598c09ff20f173b4e96b199d4aeb2dd2145573" }
+sdist = { hash = "sha256:ceffb04662bf2ac670933aa707cb99931870188950501b62bbab4fe6b301b8c3" }
 
 [package.metadata]
 requires-dist = [
@@ -1698,8 +1698,8 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'inference'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.20.0,<0.22" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.20.0,<0.22" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.21.0,<0.22" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.21.0,<0.22" },
 ]
 provides-extras = ["inference-runtime", "inference", "mask", "qualification", "format", "trainer", "dev"]
 
@@ -1735,6 +1735,6 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "torch", marker = "extra == 'ml'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu132" },
     { name = "torchvision", marker = "extra == 'ml'", specifier = "==0.29.1", index = "https://download.pytorch.org/whl/cu132" },
-    { name = "yoao-plugin-sdk", url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" },
+    { name = "yoao-plugin-sdk", url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" },
 ]
 provides-extras = ["ml", "dev"]

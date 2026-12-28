@@ -1448,18 +1448,18 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
     { name = "yoao-libreyolo-native", directory = "native" },
-    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" },
+    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" },
     { name = "yoao-sdk", extras = ["protocol"], url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" },
 ]
 
 [[package]]
 name = "yoao-plugin-sdk"
 version = "0.2.0"
-source = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" }
+source = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { hash = "sha256:20d4b7e6f8c168edaf4e9a05a1598c09ff20f173b4e96b199d4aeb2dd2145573" }
+sdist = { hash = "sha256:ceffb04662bf2ac670933aa707cb99931870188950501b62bbab4fe6b301b8c3" }
 
 [package.optional-dependencies]
 inference-runtime = [
@@ -1492,8 +1492,8 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'inference'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.20.0,<0.22" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.20.0,<0.22" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.21.0,<0.22" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.21.0,<0.22" },
 ]
 provides-extras = ["inference-runtime", "inference", "mask", "qualification", "format", "trainer", "dev"]
 

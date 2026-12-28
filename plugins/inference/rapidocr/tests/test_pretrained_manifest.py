@@ -1,9 +1,13 @@
+import json
+from pathlib import Path
+
 import pretrained_manifest
 
 
 def test_descriptor_covers_supported_variants_and_license_boundaries():
     descriptor = pretrained_manifest.descriptor()
-    assert (descriptor['version'], descriptor['plugin_id'], descriptor['plugin_version']) == (1, 'rapidocr', '0.1.0')
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "manifest.json").read_bytes())
+    assert (descriptor['version'], descriptor['plugin_id'], descriptor['plugin_version']) == (1, 'rapidocr', manifest['version'])
     assets = {item['path']: item for item in descriptor['assets']}
     assert len(assets) == 13
     det = assets['PP-OCRv6/det/PP-OCRv6_det_small.onnx']

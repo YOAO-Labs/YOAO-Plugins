@@ -103,7 +103,7 @@ def uv_service(tmp_path, monkeypatch):
         "ROUTE_REGISTRY_ID": REGISTRY,
         "YOAO_PLUGIN_DEVICE": "cpu",
         "YOAO_PLUGIN_ID": "rapidocr",
-        "YOAO_PLUGIN_VERSION": "0.1.0",
+        "YOAO_PLUGIN_VERSION": main.BACKEND_VERSION,
         "YOAO_PLUGIN_EXECUTION_MODE": "uv_venv",
         "YOAO_PLUGIN_DATA_DIR": str(tmp_path),
         "YOAO_PLUGIN_ASSET_MANIFEST_SHA256": "a" * 64,

@@ -284,14 +284,11 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
                     }
                     for rt in parsed_rts
                 ]
-                wp = ext.get("weight_plan")
-                if not wp:
-                    for rt in parsed_rts:
-                        if rt.weight_plan:
-                            wp = rt.weight_plan
-                            break
-                if isinstance(wp, dict) and isinstance(wp.get("weights"), list):
-                    entry["weights"] = wp["weights"]
+                plan = ext.get("weight_plan") or next(
+                    (rt["weight_plan"] for rt in raw_runtime_targets if rt.get("weight_plan")), None
+                )
+                if plan:
+                    entry["weights"] = plan["weights"]
 
             raw_targets = ext.get("target_artifacts")
             if not has_source_runtime_targets and isinstance(raw_targets, list) and raw_targets:
