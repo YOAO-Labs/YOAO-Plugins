@@ -31,9 +31,8 @@ COPY plugins/trainer/libreyolo/requirements.lock /tmp/requirements.lock
 RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock \
     && rm -f /tmp/requirements.lock
 
-RUN printf 'yoao-plugin-sdk==0.1.0 --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1\n' > /tmp/plugin-sdk.lock \
-    && python -m pip install --no-deps --require-hashes -r /tmp/plugin-sdk.lock \
-    && rm -f /tmp/plugin-sdk.lock
+COPY scripts/plugin-sdk-requirements.lock /tmp/
+RUN python -m pip install --no-deps --require-hashes -r /tmp/plugin-sdk-requirements.lock
 
 COPY plugins/trainer/libreyolo/ /tmp/libreyolo-trainer/
 RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/libreyolo-trainer \

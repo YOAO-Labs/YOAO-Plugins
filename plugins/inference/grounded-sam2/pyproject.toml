@@ -1,12 +1,12 @@
 [project]
 name = "yoao-grounded-sam2-plugin"
-version = "0.10.1"
+version = "1.0.0"
 description = "Grounded-SAM-2 inference plugin for YOAO"
 license = { file = "LICENSE" }
 requires-python = ">=3.10,<3.11"
 dependencies = [
-    "yoao-plugin-sdk[inference-runtime]==0.1.0",
-    "yoao-sdk[protocol]==0.20.0",
+    "yoao-plugin-sdk[inference-runtime]==0.2.0",
+    "yoao-sdk[protocol]==0.21.0",
     "torch==2.3.1",
     "torchvision==0.18.1",
     "fastapi>=0.110",
@@ -58,6 +58,8 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 
 [tool.uv.sources]
+yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" }
+yoao-sdk = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
 torch = { index = "pytorch-cu121" }
 torchvision = { index = "pytorch-cu121" }
 

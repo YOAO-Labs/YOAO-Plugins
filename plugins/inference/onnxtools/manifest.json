@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "onnxtools",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "display_name": "ONNX Tools",
   "description": "Two-stage vehicle detection and attribute classification inference plugin built on onnxtools and ONNX Runtime.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/onnxtools",
@@ -93,7 +93,48 @@
     },
     "asset_manifest_sha256": "5260902edaa46bbcde22dd3ac9f9d791d82a99d072501f41109236f563ff944c",
     "allowed_asset_sources": [],
-    "managed_model_compatibility": []
+    "managed_model_compatibility": [],
+    "runtime_targets": [
+      {
+        "execution_mode": "container",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "python3",
+          "-m",
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8004",
+          "--workers",
+          "1"
+        ],
+        "gpu_memory_mb": 2048
+      },
+      {
+        "execution_mode": "uv_venv",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "python",
+          "-m",
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0"
+        ],
+        "gpu_memory_mb": 2048,
+        "system_dependencies": [
+          "cuda-driver>=12.2",
+          "libgl1",
+          "libglib2.0-0"
+        ]
+      }
+    ]
   },
   "icon": "icon.svg"
 }

@@ -6,13 +6,13 @@ Official plugin repository for YOAO (You Only Annotate Once), maintaining the pl
 
 The plugin development SDK and shared inference runtime live in [YOAO-Labs/Plugin-SDK](https://github.com/YOAO-Labs/Plugin-SDK). Each plugin directory provides `README.md` / `README.zh-CN.md` for the plugin overview and `INSTALL.md` / `INSTALL.zh-CN.md` for installation and configuration.
 
-## Publish inference packages for uv
+## Install inference plugins with uv
 
-Run **Actions → Plugin Python acceptance** on `main` with **publish_catalog** selected (optionally pass `plugins`, e.g. `rapidocr`, to package only changed plugins incrementally). The workflow builds the selected plugins from the commit and verifies the catalog and archives. After plugin tests pass, it publishes a `catalog-YYYY.MM.DD` Release, downloads the public assets anonymously to compare byte-for-byte, and updates `catalog-index.json` directly on `main` (or opens a PR if `direct_commit_catalog=false`). Unchanged plugins remain pinned to their existing Release URLs.
+Run `git submodule update --init --depth 1` before generating or checking the catalog. After changing a plugin with a submodule, run `python scripts/validate-catalog.py --write` and commit `catalog-index.json` with the source. The runner checks the full snapshot, including the pinned submodule files.
 
-Pushes, PRs and manual runs without **publish_catalog** only produce a preview. The `uv-packages` artifact contains `release/` (ZIPs and `SHA256SUMS`) and `catalog/` (the catalog changes and target dependency locks). The workflow installs RapidOCR CPU on Linux amd64 and checks dependency resolution for the other targets. It does not test GPU inference.
+Commit `manifest.json`, `pyproject.toml`, `uv.lock`, and all local build inputs in each plugin directory. Declare the supported operating systems, architectures, devices, and extras in `extension.runtime_targets`. Run `uv lock --project plugins/inference/<plugin> --check` and `python scripts/validate-catalog.py --check` before submitting a change.
 
-Archives contain the plugin wheel and, for RapidOCR, a copy of the Apache-2.0 runtime with its bundled models removed. First-party SDKs (`yoao-sdk` and `yoao-plugin-sdk`) and third-party dependencies are hash-locked in `requirements.lock` and resolved directly from PyPI / PyTorch indexes. Target machines still need access to locked dependencies. YOLO CPU and CUDA share a PyTorch lock that includes CUDA dependencies. Install the service first. In the instance details, select the model variants you need and confirm the applicable licenses before downloading. A cache hit grants neither access nor redistribution rights.
+The marketplace pins a Git commit and verifies the plugin directory before it runs `uv sync --locked` with the chosen device extras. Only changes inside that directory trigger an update. Administrators must approve snapshots from other repositories or managed directories. Model licenses and downloads remain separate from installation. A cache hit grants neither access nor redistribution rights.
 
 CUDA services verify the allocated GPU and measure memory release at startup. The first signed load of each model also measures two cold load and unload cycles. A failed check blocks inference instead of switching to CPU.
 

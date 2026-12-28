@@ -151,7 +151,7 @@ MODEL_VERSION = MODEL_VARIANT  # "sam3" (图像模型即 facebook/sam3 单档)
 # 视频追踪权重 (sam3.1_multiplex) 的展示名, 供前端「视频权重」条目 (与图像「SAM 3」对称)。
 _VIDEO_MODEL_VERSION = "SAM 3.1"
 # /setup 协议标准化暴露 backend 镜像版本 (与 FastAPI app.version 同源).
-BACKEND_VERSION = os.getenv("BACKEND_VERSION", "0.10.1")
+BACKEND_VERSION = os.getenv("BACKEND_VERSION", "1.0.0")
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-sam3-plugin", source_root=Path(__file__).resolve().parent
 )

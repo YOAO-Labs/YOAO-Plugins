@@ -93,7 +93,7 @@ def verify_qualification(
     }
     expected_runtime.update(
         plugin_id="libreyolo",
-        plugin_version="0.1.0",
+        plugin_version="1.0.0",
         artifact=artifact,
         asset_manifest_sha256=hashlib.sha256(manifest).hexdigest(),
         driver_version=driver,

@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "sam3",
-  "version": "0.10.0",
+  "version": "1.0.0",
   "display_name": "SAM 3",
   "description": "GPU-only SAM 3 and SAM 3.1 inference plugin for text detection, segmentation, interactive segmentation, and video tracking.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/sam3",
@@ -142,7 +142,149 @@
     },
     "asset_manifest_sha256": "5da8fab89747d09cac53f5ab178ec3d351e9a01bff0c425543ef495d97a357fa",
     "allowed_asset_sources": [],
-    "managed_model_compatibility": []
+    "managed_model_compatibility": [],
+    "weight_plan": {
+      "weights": [
+        {
+          "id": "sam3.pt",
+          "path": "models/sam3.pt",
+          "size_bytes": 3450062241,
+          "sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e",
+          "license": "SAM License",
+          "redistributable": false,
+          "auth_scope": "gated:huggingface",
+          "license_terms": "https://huggingface.co/facebook/sam3/blob/main/LICENSE",
+          "source_url": "https://huggingface.co/facebook/sam3/blob/3c879f39826c281e95690f02c7821c4de09afae7/sam3.pt",
+          "acquisition_instructions": "接受 Meta SAM License 后从 HuggingFace 获取 sam3.pt 并放入 data/models/sam3.pt，加载前将核验 SHA-256。"
+        },
+        {
+          "id": "sam3.1_multiplex.pt",
+          "path": "models/sam3.1_multiplex.pt",
+          "size_bytes": 3502755717,
+          "sha256": "0567debeec80ba4ac6369540c6c248025283cb3ff2b92827509e57e2b3541cb6",
+          "license": "SAM License",
+          "redistributable": false,
+          "auth_scope": "gated:huggingface",
+          "license_terms": "https://huggingface.co/facebook/sam3.1/blob/main/LICENSE",
+          "source_url": "https://huggingface.co/facebook/sam3.1/blob/daa63191845a41281374e725f4c9e51c7a824460/sam3.1_multiplex.pt",
+          "acquisition_instructions": "接受 Meta SAM License 后从 HuggingFace 获取 sam3.1_multiplex.pt 并放入 data/models/sam3.1_multiplex.pt，加载前将核验 SHA-256。"
+        }
+      ],
+      "selections": [
+        {
+          "model_id": "sam3-detection",
+          "variants": {
+            "model_variant": "sam3"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam3.pt",
+              "size_bytes": 3450062241,
+              "sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e"
+            }
+          ]
+        },
+        {
+          "model_id": "sam3-segmentation",
+          "variants": {
+            "model_variant": "sam3"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam3.pt",
+              "size_bytes": 3450062241,
+              "sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e"
+            }
+          ]
+        },
+        {
+          "model_id": "sam3-interactive-seg",
+          "variants": {
+            "model_variant": "sam3"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam3.pt",
+              "size_bytes": 3450062241,
+              "sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e"
+            }
+          ]
+        },
+        {
+          "model_id": "sam3-video-interactive-tracker",
+          "variants": {
+            "model_variant": "sam3"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam3.pt",
+              "size_bytes": 3450062241,
+              "sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e"
+            }
+          ]
+        },
+        {
+          "model_id": "sam3-video-tracker",
+          "variants": {
+            "model_variant": "sam3"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam3.1_multiplex.pt",
+              "size_bytes": 3502755717,
+              "sha256": "0567debeec80ba4ac6369540c6c248025283cb3ff2b92827509e57e2b3541cb6"
+            }
+          ]
+        }
+      ]
+    },
+    "runtime_targets": [
+      {
+        "execution_mode": "container",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8002",
+          "--workers",
+          "1"
+        ],
+        "gpu_memory_mb": 8192
+      },
+      {
+        "execution_mode": "uv_venv",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "python",
+          "-m",
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0"
+        ],
+        "gpu_memory_mb": 8192,
+        "system_dependencies": [
+          "cuda-driver>=12.8",
+          "ninja-build",
+          "g++",
+          "libgl1",
+          "libglib2.0-0"
+        ],
+        "asset_manifest_sha256": "31ad25ebf1e5e282d2937171725a7af094c8ceb6deea51ca8f51a9e39285491e"
+      }
+    ]
   },
   "icon": "icon.svg"
 }

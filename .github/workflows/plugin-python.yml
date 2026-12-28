@@ -4,180 +4,60 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      publish_catalog:
-        description: Publish verified plugin packages and open the catalog update PR
-        type: boolean
-        default: false
-      plugins:
-        description: Optional comma-separated plugin slugs to package incrementally (e.g. rapidocr; blank packages all)
-        type: string
-        default: ""
-      release_tag:
-        description: Optional Release tag (blank defaults to catalog-YYYY.MM.DD, auto -2/-3 on collision)
-        type: string
-        default: ""
-      direct_commit_catalog:
-        description: Commit verified catalog-index.json directly to main instead of opening a PR
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
 jobs:
-  uv-packages:
-    name: Build uv packages
+  uv-source-contract:
+    name: Verify uv source contract
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.29'
-      - name: Build and verify the release overlay
-        env:
-          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
-          INPUT_PLUGINS: ${{ inputs.plugins }}
+      - name: Validate catalog, manifests, and uv.lock freshness
         run: |
           set -euo pipefail
-          python -m pip install 'build==1.3.0' 'setuptools==80.9.0' 'wheel==0.45.1' 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
+          python -m pip install 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
           python -m pip install --no-deps --require-hashes -r scripts/first-party-requirements.lock
-          if [ -n "$INPUT_RELEASE_TAG" ]; then
-            tag="$INPUT_RELEASE_TAG"
-          else
-            base="catalog-$(date -u +%Y.%m.%d)"
-            tag="$base"
-            suffix=2
-            existing_tags=$(git ls-remote --tags origin "refs/tags/${base}*" | awk '{print $2}' | sed 's#^refs/tags/##')
-            while printf '%s\n' "$existing_tags" | grep -Fxq "$tag"; do
-              tag="${base}-${suffix}"
-              suffix=$((suffix + 1))
-            done
-          fi
           python scripts/validate-catalog.py --check
-          build_args=(--revision "$GITHUB_SHA" --release-tag "$tag" --output "$RUNNER_TEMP/uv-packages")
-          if [ -n "$INPUT_PLUGINS" ]; then
-            build_args+=(--plugin "$INPUT_PLUGINS")
-          fi
-          python scripts/build-uv-packages.py "${build_args[@]}"
-          cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
-          python scripts/validate-catalog.py --check
-          UV_RELEASE_DIR="$RUNNER_TEMP/uv-packages/release" python -m pytest -q scripts/test_catalog_artifacts.py
-      - name: Resolve each target and install RapidOCR CPU outside the checkout
+          python -m pytest scripts/test_catalog_artifacts.py -q
+          for plugin_dir in plugins/inference/* plugins/trainer/*; do
+            if [ -f "$plugin_dir/pyproject.toml" ] && [ -f "$plugin_dir/uv.lock" ]; then
+              echo "Checking uv.lock freshness for $plugin_dir"
+              uv lock --project "$plugin_dir" --check
+            fi
+          done
+      - name: Sync RapidOCR CPU from committed source and verify startup
         run: |
           set -euo pipefail
-          release="$RUNNER_TEMP/uv-packages/release"
-          (cd "$release" && sha256sum --strict -c SHA256SUMS)
-          for archive in "$release"/*.zip; do
-            name=$(basename "$archive" .zip)
-            mkdir "$RUNNER_TEMP/$name"
-            cd "$RUNNER_TEMP/$name"
-            unzip -q "$archive"
-            uv venv --no-project --python 3.12
-            case "$name" in
-              rapidocr-*-linux-amd64-cpu)
-                uv pip install --python .venv/bin/python -r requirements.lock
-                uv pip check --python .venv/bin/python
-                YOAO_PLUGIN_HOST=127.0.0.1 YOAO_PLUGIN_EXECUTION_MODE=uv_venv YOAO_PLUGIN_INSTALLATION_ID=11111111-1111-4111-8111-111111111111 .venv/bin/python -I -c 'import main, onnxruntime, uvicorn; assert main.app'
-                ;;
-              *-linux-arm64-*)
-                uv pip install --dry-run --python-platform aarch64-unknown-linux-gnu --python .venv/bin/python -r requirements.lock
-                ;;
-              *-linux-amd64-*)
-                uv pip install --dry-run --python .venv/bin/python -r requirements.lock
-                ;;
-              *) echo "Unsupported target: $name" >&2; exit 1 ;;
-            esac
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: uv-packages
-          path: ${{ runner.temp }}/uv-packages/
-          if-no-files-found: error
-          retention-days: 7
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/rapidocr-venv" \
+            uv sync --project plugins/inference/rapidocr --locked --no-dev --extra cpu
+          "$RUNNER_TEMP/rapidocr-venv/bin/python" - <<'PY'
+          from importlib.metadata import distribution
+          from pathlib import Path
 
-  publish-uv:
-    name: Publish catalog packages
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_catalog && github.repository == 'YOAO-Labs/YOAO-Plugins' && github.ref == 'refs/heads/main'
-    needs: [uv-packages, rapidocr-python310, ultralytics-yolo-python312, libreyolo-python311]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
-    concurrency: publish-catalog
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: uv-packages
-          path: ${{ runner.temp }}/uv-packages
-      - name: Publish and verify public downloads
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          meta="$RUNNER_TEMP/uv-packages/release-metadata.json"
-          tag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$meta")
-          title=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["title"])' "$meta")
-          python3 -c 'import json, sys; open(sys.argv[2], "w", encoding="utf-8").write(json.load(open(sys.argv[1]))["notes"])' "$meta" "$RUNNER_TEMP/release-notes.md"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          cd "$RUNNER_TEMP/uv-packages/release"
-          sha256sum -c SHA256SUMS
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest --title "$title" \
-              --notes-file "$RUNNER_TEMP/release-notes.md" ./*.zip SHA256SUMS
-          fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
-          mkdir "$RUNNER_TEMP/readback"
-          for asset in *.zip SHA256SUMS; do
-            curl --fail --silent --show-error --location --proto '=https' --retry 3 --retry-all-errors \
-              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" \
-              --output "$RUNNER_TEMP/readback/$asset"
-            cmp "$asset" "$RUNNER_TEMP/readback/$asset"
-          done
-      - name: Update the verified top-level catalog
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DIRECT_COMMIT: ${{ inputs.direct_commit_catalog }}
-        run: |
-          set -euo pipefail
-          meta="$RUNNER_TEMP/uv-packages/release-metadata.json"
-          tag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$meta")
-          title=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["title"])' "$meta")
-          cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
-          git add -- catalog-index.json plugins/inference/
-          if git diff --cached --quiet; then
-            echo "Catalog is already up to date for $tag."
-            exit 0
-          fi
-          if [ "$DIRECT_COMMIT" != "false" ]; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "chore(catalog): publish plugin catalog batch ($tag)"
-            git push origin HEAD:main
-            echo "Updated top-level catalog-index.json directly on main for $tag." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          branch="catalog/$tag"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            git fetch origin "refs/heads/$branch"
-            git diff --cached --exit-code FETCH_HEAD
-          else
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Publish plugin catalog batch ($tag)"
-            git push origin "HEAD:refs/heads/$branch"
-          fi
-          if [ "$(gh pr list --base main --head "$branch" --json number --jq length)" = 0 ]; then
-            gh pr create --base main --head "$branch" --title "Publish plugin catalog batch ($tag)" \
-              --body "$title — https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
-          fi
+          weights = list(Path("plugins/inference/rapidocr").rglob("*.onnx"))
+          for project in ("rapidocr", "yoao-rapidocr-plugin"):
+              weights.extend(path for path in distribution(project).files if path.suffix == ".onnx")
+          assert not weights, weights
+          PY
+          (
+            cd plugins/inference/rapidocr
+            YOAO_PLUGIN_HOST=127.0.0.1 \
+            YOAO_PLUGIN_EXECUTION_MODE=uv_venv \
+            YOAO_PLUGIN_INSTALLATION_ID=11111111-1111-4111-8111-111111111111 \
+            "$RUNNER_TEMP/rapidocr-venv/bin/python" -c 'import main, onnxruntime, uvicorn; assert main.app'
+          )
 
   libreyolo-python311:
     name: Plugin LibreYOLO Python 3.11 CPU

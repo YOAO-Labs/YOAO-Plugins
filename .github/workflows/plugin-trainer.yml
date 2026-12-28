@@ -27,7 +27,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv-ultralytics-yolo"
           "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pillow pyyaml numpy
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps 'yoao-plugin-sdk==0.1.0'
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
           "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/ultralytics-yolo
           "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_ultralytics_yolo-*.whl
           "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-plugin" validate plugins/trainer/ultralytics-yolo/manifest.json
@@ -48,7 +48,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv-libreyolo"
           "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pyyaml
-          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps 'yoao-plugin-sdk==0.1.0'
+          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
           "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/libreyolo
           "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_libreyolo-*.whl
           "$RUNNER_TEMP/venv-libreyolo/bin/yoao-plugin" validate plugins/trainer/libreyolo/manifest.json

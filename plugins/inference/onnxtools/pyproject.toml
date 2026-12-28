@@ -1,13 +1,13 @@
 [project]
 name = "yoao-onnxtools-plugin"
-version = "0.3.0"
+version = "1.0.0"
 description = "ONNXTools two-stage vehicle attribute inference plugin for YOAO"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 license = { file = "LICENSE" }
 
 dependencies = [
-    "yoao-plugin-sdk[inference-runtime]==0.1.0",
-    "yoao-sdk[protocol]==0.20.0",
+    "yoao-plugin-sdk[inference-runtime]==0.2.0",
+    "yoao-sdk[protocol]==0.21.0",
     "cryptography>=43.0.0",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
@@ -23,6 +23,10 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 build = ["setuptools==80.9.0", "wheel==0.45.1"]
+
+[tool.uv.sources]
+yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" }
+yoao-sdk = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]

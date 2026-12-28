@@ -95,7 +95,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-BACKEND_VERSION = "0.4.0"
+BACKEND_VERSION = "1.0.0"
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-onnxtools-plugin", source_root=Path(__file__).resolve().parent
 )

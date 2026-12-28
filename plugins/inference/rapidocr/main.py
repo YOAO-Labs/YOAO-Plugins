@@ -104,7 +104,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-BACKEND_VERSION = "0.1.0"
+BACKEND_VERSION = "1.0.0"
 MODEL_VERSION = "rapidocr-v3.9.0"
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-rapidocr-plugin", source_root=Path(__file__).resolve().parent

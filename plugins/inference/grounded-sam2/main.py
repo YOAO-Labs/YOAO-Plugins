@@ -180,7 +180,7 @@ MANAGED_LIFECYCLE_VERIFIED = deployment_verified_flag(
 MAX_PREDICT_REQUEST_BYTES = 6 * 1024 * 1024
 
 # /setup 协议标准化暴露 backend 镜像版本 (与 FastAPI app.version 同源).
-BACKEND_VERSION = os.getenv("BACKEND_VERSION", "0.10.1")
+BACKEND_VERSION = os.getenv("BACKEND_VERSION", "1.0.0")
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-grounded-sam2-plugin", source_root=Path(__file__).resolve().parent
 )

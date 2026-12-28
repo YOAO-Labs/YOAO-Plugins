@@ -7,7 +7,7 @@ on:
       - "catalog-index.json"
       - "plugins/**/manifest.json"
       - "plugins/**/pyproject.toml"
-      - "plugins/**/catalog-artifacts.json"
+      - "plugins/**/uv.lock"
       - "plugins/**/README*.md"
       - "plugins/**/INSTALL*.md"
   release:

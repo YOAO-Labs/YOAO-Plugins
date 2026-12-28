@@ -137,6 +137,9 @@ class SAM3PVSVideoTracker:
             raise FileNotFoundError(_IMAGE_CKPT)
         logger.info("building sam3 PVS video predictor ckpt=%s", _IMAGE_CKPT)
         # tracker 内部仍有 CUDA-only 路径；显式锁定 GPU 并在设备失效时直接拒绝。
+        prev_autocast = (
+            torch.is_autocast_enabled("cuda") if torch.cuda.is_available() else False
+        )
         try:
             with torch.cuda.device(self.device):
                 model = build_sam3_video_model(
@@ -161,6 +164,9 @@ class SAM3PVSVideoTracker:
                 free_gpu_memory()
                 setattr(exc, "cleanup_uncertain", True)
             raise
+        from video_predictor import _release_leaked_bf16_autocast
+
+        _release_leaked_bf16_autocast(model, previously_enabled=prev_autocast)
         predictor = model.tracker
         # 嫁接 detector 的 backbone 给 tracker(官方 notebook 配方: 二者共享视觉 backbone,
         # build 时 tracker.backbone 被剥离以省显存, 用前接回)。

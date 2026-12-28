@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "grounded-sam2",
-  "version": "0.10.1",
+  "version": "1.0.0",
   "display_name": "Grounded-SAM 2",
   "description": "Open-vocabulary detection, interactive image segmentation, and stateful video tracking plugin built on GroundingDINO and SAM 2.1.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/grounded-sam2",
@@ -135,7 +135,1054 @@
     },
     "asset_manifest_sha256": "1655d3515866f6d1f796900efff621831eef0a4b97c12c4b231b99289e51f81d",
     "allowed_asset_sources": [],
-    "managed_model_compatibility": []
+    "managed_model_compatibility": [],
+    "weight_plan": {
+      "weights": [
+        {
+          "id": "sam2.1_hiera_tiny.pt",
+          "path": "models/sam2.1_hiera_tiny.pt",
+          "size_bytes": 156008466,
+          "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/sam2.1_hiera_tiny.pt"
+        },
+        {
+          "id": "sam2.1_hiera_small.pt",
+          "path": "models/sam2.1_hiera_small.pt",
+          "size_bytes": 184416285,
+          "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-small/resolve/ee5bba1d82bb8749febdf90f45e84b687142ba03/sam2.1_hiera_small.pt"
+        },
+        {
+          "id": "sam2.1_hiera_base_plus.pt",
+          "path": "models/sam2.1_hiera_base_plus.pt",
+          "size_bytes": 323606802,
+          "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-base-plus/resolve/b7320756a13354e7530a63935656d35b2f91a290/sam2.1_hiera_base_plus.pt"
+        },
+        {
+          "id": "sam2.1_hiera_large.pt",
+          "path": "models/sam2.1_hiera_large.pt",
+          "size_bytes": 898083611,
+          "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/sam2.1_hiera_large.pt"
+        },
+        {
+          "id": "groundingdino_swint_ogc.pth",
+          "path": "models/groundingdino_swint_ogc.pth",
+          "size_bytes": 693997677,
+          "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/ShilongLiu/GroundingDINO/resolve/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swint_ogc.pth"
+        },
+        {
+          "id": "groundingdino_swinb_cogcoor.pth",
+          "path": "models/groundingdino_swinb_cogcoor.pth",
+          "size_bytes": 938057991,
+          "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/ShilongLiu/GroundingDINO/resolve/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swinb_cogcoor.pth"
+        },
+        {
+          "id": "model.safetensors",
+          "path": "models/model.safetensors",
+          "size_bytes": 440449768,
+          "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/model.safetensors"
+        },
+        {
+          "id": "config.json",
+          "path": "models/config.json",
+          "size_bytes": 570,
+          "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/config.json"
+        },
+        {
+          "id": "tokenizer.json",
+          "path": "models/tokenizer.json",
+          "size_bytes": 466062,
+          "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/tokenizer.json"
+        },
+        {
+          "id": "tokenizer_config.json",
+          "path": "models/tokenizer_config.json",
+          "size_bytes": 48,
+          "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/tokenizer_config.json"
+        },
+        {
+          "id": "vocab.txt",
+          "path": "models/vocab.txt",
+          "size_bytes": 231508,
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/vocab.txt"
+        }
+      ],
+      "selections": [
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_size": "tiny"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_size": "tiny"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_size": "tiny"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "tiny",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "tiny",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "tiny",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "tiny",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_tiny.pt",
+              "size_bytes": 156008466,
+              "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_size": "small"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_size": "small"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_size": "small"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "small",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "small",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "small",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "small",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_small.pt",
+              "size_bytes": 184416285,
+              "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_size": "base_plus"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_size": "base_plus"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_size": "base_plus"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "base_plus",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "base_plus",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "base_plus",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "base_plus",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_base_plus.pt",
+              "size_bytes": 323606802,
+              "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_size": "large"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_size": "large"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_size": "large"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "large",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "large",
+            "dino_size": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            },
+            {
+              "path": "models/groundingdino_swint_ogc.pth",
+              "size_bytes": 693997677,
+              "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_size": "large",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_size": "large",
+            "dino_size": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {
+              "path": "models/sam2.1_hiera_large.pt",
+              "size_bytes": 898083611,
+              "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+            },
+            {
+              "path": "models/groundingdino_swinb_cogcoor.pth",
+              "size_bytes": 938057991,
+              "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7"
+            },
+            {
+              "path": "models/model.safetensors",
+              "size_bytes": 440449768,
+              "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+            },
+            {
+              "path": "models/config.json",
+              "size_bytes": 570,
+              "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+            },
+            {
+              "path": "models/tokenizer.json",
+              "size_bytes": 466062,
+              "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98"
+            },
+            {
+              "path": "models/tokenizer_config.json",
+              "size_bytes": 48,
+              "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10"
+            },
+            {
+              "path": "models/vocab.txt",
+              "size_bytes": 231508,
+              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            }
+          ]
+        }
+      ]
+    },
+    "runtime_targets": [
+      {
+        "execution_mode": "container",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8001",
+          "--workers",
+          "1"
+        ],
+        "gpu_memory_mb": 4096
+      },
+      {
+        "execution_mode": "uv_venv",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "python",
+          "-m",
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0"
+        ],
+        "gpu_memory_mb": 4096,
+        "system_dependencies": [
+          "cuda-toolkit>=12.1",
+          "ninja-build",
+          "gcc",
+          "g++",
+          "libgl1",
+          "libglib2.0-0"
+        ],
+        "asset_manifest_sha256": "4d4afba18df97c120c2ec722445211ba8a2b8eb6425b72ae97c18f2e717678ba"
+      }
+    ]
   },
   "icon": "icon.svg"
 }

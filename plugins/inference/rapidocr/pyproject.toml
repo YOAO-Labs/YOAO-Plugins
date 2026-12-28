@@ -1,13 +1,13 @@
 [project]
 name = "yoao-rapidocr-plugin"
-version = "0.1.0"
+version = "1.0.0"
 description = "YOAO RapidOCR plugin — OCR detection, recognition and end-to-end composition"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 license = { file = "LICENSE" }
 
 dependencies = [
-    "yoao-plugin-sdk[inference-runtime]==0.1.0",
-    "yoao-sdk[protocol]==0.20.0",
+    "yoao-plugin-sdk[inference-runtime]==0.2.0",
+    "yoao-sdk[protocol]==0.21.0",
     "cryptography>=43.0.0",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
@@ -49,3 +49,7 @@ pythonpath = ["."]
 [tool.uv]
 conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
 
+[tool.uv.sources]
+yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/920ea2bfd781868935b63c26374699a75cc18e66.tar.gz", subdirectory = "packages/python" }
+yoao-sdk = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
+rapidocr = { path = "vendor/rapidocr" }

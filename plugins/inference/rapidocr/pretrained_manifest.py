@@ -66,7 +66,7 @@ def descriptor() -> dict:
     return {
         "version": 1,
         "plugin_id": "rapidocr",
-        "plugin_version": "0.1.0",
+        "plugin_version": "1.0.0",
         "runtime_compatibility": {
             "rapidocr": "3.9.0",
             "onnxruntime": "1.23.2",

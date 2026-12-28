@@ -7,14 +7,16 @@ import argparse
 import hashlib
 import json
 import stat
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
 from yoao_plugin_sdk.manifest import (
     CatalogTargetArtifactV1,
     CatalogWeightAssetV1,
-    load_catalog_artifacts_file,
+    InferenceRuntimeTargetV1,
     load_manifest_file,
 )
 from yoao_plugin_sdk.trainer import trainer_entrypoint_digest
@@ -100,6 +102,67 @@ def _verify_lockfile(plugin_dir: Path, lockfile: str | None, expected_sha: str |
         )
 
 
+def _submodule_snapshot(plugin_dir: Path) -> dict[str, Any] | None:
+    """Bind the files available to GitHub's archive to the complete initialized checkout."""
+    def git(root: Path, *args: str) -> bytes:
+        return subprocess.check_output(["git", "-C", str(root), *args])
+
+    tracked = git(plugin_dir, "ls-files", "--stage", "-z").split(b"\0")
+    links = {}
+    for row in tracked:
+        if row.startswith(b"160000 "):
+            meta, path = row.split(b"\t", 1)
+            links[path.decode()] = meta.split()[1].decode()
+    if not links:
+        return None
+
+    def inputs(root: Path, *, untracked: bool = False) -> dict[str, Path]:
+        flags = ["--cached", "--others", "--exclude-standard"] if untracked else ["--cached"]
+        files = {}
+        for raw in git(root, "ls-files", "-z", *flags).split(b"\0"):
+            if not raw:
+                continue
+            path = root / raw.decode()
+            if not path.is_file():
+                continue
+            resolved = path.resolve(strict=True)
+            if not resolved.is_relative_to(root.resolve()) or (untracked and path.is_symlink()):
+                raise ValueError(f"Unsafe source file: {path}")
+            rel = path.relative_to(plugin_dir).as_posix()
+            parts = rel.split("/")
+            if (
+                parts[0] in {"data", "logs", "models", "checkpoints"}
+                or any(p in {".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "build", "dist"} for p in parts[:-1])
+                or any(p.startswith(".yoao-") or p.endswith(".egg-info") for p in parts)
+                or rel.endswith((".pyc", ".pyo"))
+            ):
+                continue
+            files[rel] = resolved
+        return files
+
+    def digest(files: dict[str, Path]) -> str:
+        result = hashlib.sha256()
+        for rel, file in sorted(files.items()):
+            result.update(rel.encode())
+            result.update(b"\x001\x00" if file.stat().st_mode & 0o111 else b"\x000\x00")
+            with file.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    result.update(chunk)
+            result.update(b"\x00")
+        return result.hexdigest()
+
+    files = inputs(plugin_dir, untracked=True)
+    base = digest(files)
+    for path, commit in links.items():
+        root = plugin_dir / path
+        if not (root / ".git").exists() or git(root, "rev-parse", "HEAD").decode().strip() != commit:
+            raise ValueError(f"Initialize pinned submodule {root} before validating the catalog")
+        if git(root, "status", "--porcelain", "--untracked-files=no"):
+            raise ValueError(f"Modified submodule {root} cannot be published")
+        files.update(inputs(root))
+    return {"gitlinks": links, "base_sha256": base, "source_tree_sha256": digest(files)}
+
+
 def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
     plugins_dir = repo_root / "plugins"
     entries: list[dict[str, Any]] = []
@@ -112,7 +175,6 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
             slug = plugin_dir.name
             rel_path = f"plugins/{dir_kind}/{slug}"
             manifest_path = plugin_dir / "manifest.json"
-            catalog_artifacts_path = plugin_dir / "catalog-artifacts.json"
 
             if not manifest_path.is_file():
                 raise ValueError(f"{rel_path}: missing required manifest.json")
@@ -150,8 +212,89 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
             if isinstance(ext.get("python_version"), str):
                 entry["python_version"] = ext["python_version"]
 
+            raw_runtime_targets = ext.get("runtime_targets")
+            has_source_runtime_targets = isinstance(raw_runtime_targets, list) and bool(
+                raw_runtime_targets
+            )
+            pyproject_path = plugin_dir / "pyproject.toml"
+            uv_lock_path = plugin_dir / "uv.lock"
+            if extension_point == "inference":
+                if not has_source_runtime_targets:
+                    raise ValueError(f"{rel_path}: missing inference runtime_targets")
+                if not pyproject_path.is_file() or not uv_lock_path.is_file():
+                    raise ValueError(f"{rel_path}: source installation requires pyproject.toml and uv.lock")
+            pyproject_req_py: str | None = None
+            if pyproject_path.is_file():
+                py_doc = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+                proj = py_doc.get("project") or {}
+                if proj.get("version") != manifest.version:
+                    raise ValueError(
+                        f"{rel_path}: pyproject.toml version {proj.get('version')!r} != manifest.json version {manifest.version!r}"
+                    )
+                if isinstance(proj.get("requires-python"), str) and proj["requires-python"].strip():
+                    pyproject_req_py = proj["requires-python"].strip()
+                    entry["python_version"] = pyproject_req_py
+                if uv_lock_path.is_file():
+                    lock_doc = tomllib.loads(uv_lock_path.read_text(encoding="utf-8"))
+                    norm_name = str(proj.get("name") or "").lower().replace("_", "-")
+                    root_pkgs = [
+                        p
+                        for p in lock_doc.get("package", [])
+                        if isinstance(p, dict)
+                        and isinstance(p.get("source"), dict)
+                        and (p["source"].get("editable") == "." or p["source"].get("virtual") == ".")
+                        and str(p.get("name") or "").lower().replace("_", "-") == norm_name
+                    ]
+                    if not root_pkgs or root_pkgs[0].get("version") != manifest.version:
+                        raise ValueError(
+                            f"{rel_path}: uv.lock root package version does not match {manifest.version!r}"
+                        )
+                    if has_source_runtime_targets:
+                        entry["lockfile"] = "uv.lock"
+                        entry["lockfile_sha256"] = _sha256_file(uv_lock_path)
+
+            if has_source_runtime_targets:
+                if (repo_root / ".gitmodules").exists():
+                    proof = _submodule_snapshot(plugin_dir)
+                    if proof:
+                        entry["submodule_snapshot"] = proof
+                parsed_rts = [
+                    InferenceRuntimeTargetV1.model_validate(item) for item in raw_runtime_targets
+                ]
+                if not pyproject_req_py or not any(t.execution_mode == "uv_venv" for t in parsed_rts):
+                    raise ValueError(f"{rel_path}: source installation requires requires-python and a uv_venv target")
+                declared_extras = set(proj.get("optional-dependencies", {}))
+                for rt in parsed_rts:
+                    if missing := set(rt.extras) - declared_extras:
+                        raise ValueError(f"{rel_path}: undeclared project extras: {sorted(missing)}")
+                entry["target_artifacts"] = [
+                    {
+                        "os": rt.os,
+                        "arch": rt.arch,
+                        "device": rt.device,
+                        "execution_mode": rt.execution_mode,
+                        **({
+                            "python_version": pyproject_req_py,
+                            "lockfile": "uv.lock",
+                            "lockfile_sha256": entry["lockfile_sha256"],
+                        } if rt.execution_mode == "uv_venv" else {}),
+                        "entrypoint": list(rt.entrypoint),
+                        **({"extras": list(rt.extras)} if rt.extras else {}),
+                        **({"system_dependencies": list(rt.system_dependencies)} if rt.system_dependencies else {}),
+                    }
+                    for rt in parsed_rts
+                ]
+                wp = ext.get("weight_plan")
+                if not wp:
+                    for rt in parsed_rts:
+                        if rt.weight_plan:
+                            wp = rt.weight_plan
+                            break
+                if isinstance(wp, dict) and isinstance(wp.get("weights"), list):
+                    entry["weights"] = wp["weights"]
+
             raw_targets = ext.get("target_artifacts")
-            if isinstance(raw_targets, list) and raw_targets:
+            if not has_source_runtime_targets and isinstance(raw_targets, list) and raw_targets:
                 parsed_targets = [
                     CatalogTargetArtifactV1.model_validate(item) for item in raw_targets
                 ]
@@ -167,42 +310,12 @@ def build_catalog_index(repo_root: Path = ROOT) -> dict[str, Any]:
                 ]
 
             raw_weights = ext.get("weights")
-            if isinstance(raw_weights, list) and raw_weights:
+            if not has_source_runtime_targets and isinstance(raw_weights, list) and raw_weights:
                 parsed_weights = [
                     CatalogWeightAssetV1.model_validate(item) for item in raw_weights
                 ]
                 entry["weights"] = [
                     w.model_dump(mode="json", exclude_none=True) for w in parsed_weights
-                ]
-
-            if catalog_artifacts_path.is_file():
-                cat = load_catalog_artifacts_file(catalog_artifacts_path)
-                _verify_lockfile(
-                    plugin_dir,
-                    cat.lockfile,
-                    cat.lockfile_sha256,
-                    f"{rel_path}/catalog-artifacts.json",
-                )
-                for idx, target in enumerate(cat.target_artifacts):
-                    _verify_lockfile(
-                        plugin_dir,
-                        target.lockfile or cat.lockfile,
-                        target.lockfile_sha256 or cat.lockfile_sha256,
-                        f"{rel_path}/catalog-artifacts.json target_artifacts[{idx}]",
-                    )
-                entry["catalog_artifacts_file"] = "catalog-artifacts.json"
-                if cat.python_version:
-                    entry["python_version"] = cat.python_version
-                if cat.lockfile:
-                    entry["lockfile"] = cat.lockfile
-                    entry["lockfile_sha256"] = cat.lockfile_sha256
-                if cat.entrypoint:
-                    entry["entrypoint"] = list(cat.entrypoint)
-                entry["target_artifacts"] = [
-                    t.model_dump(mode="json", exclude_none=True) for t in cat.target_artifacts
-                ]
-                entry["weights"] = [
-                    w.model_dump(mode="json", exclude_none=True) for w in cat.weights
                 ]
 
             entries.append(entry)
