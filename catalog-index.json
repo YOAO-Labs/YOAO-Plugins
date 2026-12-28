@@ -28,7 +28,7 @@
       "catalog_artifacts_file": "catalog-artifacts.json",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "1567920459b2c1de1b0a5ac899862765c9e347cf84b68cd7102beecc3503a57c",
+      "lockfile_sha256": "6c79a64fa522978f73ca6062206ee83064663cbcdbf6ec254de26760450347d0",
       "entrypoint": [
         "yoao-libreyolo",
         "serve",
@@ -150,7 +150,7 @@
       "catalog_artifacts_file": "catalog-artifacts.json",
       "python_version": ">=3.10",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "4ded9ddf253c822f22263b4f10ecdfcd4c1ae3268c5b9d665903551c39e72af5",
+      "lockfile_sha256": "ba49c76df7bbc566a461d8ce89644598758cff032fee49979376f23c997e275a",
       "entrypoint": [
         "python",
         "-m",
@@ -393,7 +393,7 @@
       "catalog_artifacts_file": "catalog-artifacts.json",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "f80f83ecf78c7885add91ada3a51fe6ea9f998b5df1bc37d53b6ca4d17bd020b",
+      "lockfile_sha256": "f615b03a0b59ddf2b7feaa891ae365e538b7a947d084f889ca955a39e1f2ff35",
       "entrypoint": [
         "python",
         "-m",

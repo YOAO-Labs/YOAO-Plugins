@@ -2009,8 +2009,8 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'inference'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.20.0,<0.21" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.20.0,<0.21" },
 ]
 provides-extras = ["inference-runtime", "inference", "mask", "qualification", "format", "trainer", "dev"]
 
