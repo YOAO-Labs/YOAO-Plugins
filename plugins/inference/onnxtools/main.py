@@ -18,10 +18,12 @@ import gc
 import logging
 import os
 import platform
+import sysconfig
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import Enum
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +49,10 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     plugin_lifecycle_options,
     plugin_setup_fields,
     plugin_verified_lifecycle,
+)
+from yoao_plugin_sdk.inference.runtime.uv_qualification import (
+    UvGpuQualification,
+    qualify_uv_gpu,
 )
 from yoao_protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
@@ -95,7 +101,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-BACKEND_VERSION = "0.4.0"
+BACKEND_VERSION = "1.0.0"
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-onnxtools-plugin", source_root=Path(__file__).resolve().parent
 )
@@ -212,6 +218,7 @@ class AppRuntime:
     idle_task: asyncio.Task[None] | None = None
     provider_preference: list[str] | None = None
     gpu_facts: dict[str, Any] | None = None
+    uv_gpu: UvGpuQualification | None = None
     runtime_versions: dict[str, str] = field(
         default_factory=lambda: {"python": platform.python_version(), "backend": BACKEND_VERSION}
     )
@@ -372,11 +379,48 @@ async def _idle_watcher(runtime: AppRuntime) -> None:
             logger.warning("idle_watcher error: %s", exc)
 
 
+def _validate_uv_installation() -> None:
+    root = Path(__file__).resolve().parent
+    if not (root / "pyproject.toml").is_file():
+        root = Path(sysconfig.get_path("data")) / "share/yoao-onnxtools-plugin"
+    descriptor = root / "pretrained-model-assets.json"
+    digest = sha256(descriptor.read_bytes()).hexdigest()
+    if os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256") != digest:
+        raise RuntimeError("Plugin asset manifest does not match the ONNXTools catalog")
+    if (
+        os.environ.get("YOAO_PLUGIN_ID") != _PLUGIN_IDENTITY["plugin_id"]
+        or os.environ.get("YOAO_PLUGIN_VERSION") != _PLUGIN_IDENTITY["version"]
+        or not os.environ.get("YOAO_PLUGIN_INSTALLATION_ID", "").strip()
+        or not Path(os.environ.get("YOAO_PLUGIN_DATA_DIR", "")).is_absolute()
+    ):
+        raise RuntimeError("Invalid ONNXTools uv installation binding")
+
+
+def _preload_uv_cuda() -> None:
+    import ctypes
+
+    root = Path(sysconfig.get_path("purelib")) / "nvidia"
+    for library in (
+        "cuda_runtime/lib/libcudart.so.12",
+        "nvjitlink/lib/libnvJitLink.so.12",
+        "cuda_nvrtc/lib/libnvrtc.so.12",
+        "cublas/lib/libcublasLt.so.12",
+        "cublas/lib/libcublas.so.12",
+        "cufft/lib/libcufft.so.11",
+        "curand/lib/libcurand.so.10",
+        "cudnn/lib/libcudnn.so.9",
+    ):
+        ctypes.CDLL(str(root / library), mode=ctypes.RTLD_GLOBAL)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_single_gpu_device_set()
     plugin_options = plugin_lifecycle_options()
     policy = DevicePolicy.resolve(plugin_options)
+    uv = os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+    if uv and not policy.strict_cuda and os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256"):
+        raise RuntimeError("ONNXTools uv assets require a registered CUDA plugin")
     runtime = AppRuntime(state=AppState.STARTING, device_policy=policy)
     app.state.runtime = runtime
 
@@ -386,14 +430,6 @@ async def lifespan(app: FastAPI):
     if policy.strict_cuda:
         if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
             raise RuntimeError("CUDA plugin requires the ONNX Runtime CUDA provider")
-        cuda_image = os.environ.get("CUDA_VERSION", "").strip()
-        if not cuda_image:
-            raise RuntimeError("CUDA image version is unavailable")
-        runtime.runtime_versions["cuda_image"] = cuda_image
-        runtime.runtime_versions["cuda"] = observed_cuda_runtime_version()
-        runtime.gpu_facts = observed_single_nvidia_gpu(
-            os.environ.get("YOAO_PLUGIN_GPU_UUID") or ""
-        )
         keyring_path = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if not keyring_path:
             raise RuntimeError("CUDA plugin lifecycle keyring is unavailable")
@@ -405,9 +441,28 @@ async def lifespan(app: FastAPI):
     else:
         raw_keyring = os.environ.get("GPU_LIFECYCLE_VERIFY_KEYS_JSON", "").strip()
     verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
-    if policy.strict_cuda and not verify_keyring:
-        raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
-    if policy.plugin_mode:
+    if policy.strict_cuda:
+        if not verify_keyring:
+            raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
+        if uv:
+            _validate_uv_installation()
+            _preload_uv_cuda()
+        else:
+            cuda_image = os.environ.get("CUDA_VERSION", "").strip()
+            if not cuda_image:
+                raise RuntimeError("CUDA image version is unavailable")
+            runtime.runtime_versions["cuda_image"] = cuda_image
+        runtime.runtime_versions["cuda"] = observed_cuda_runtime_version()
+        runtime.gpu_facts = observed_single_nvidia_gpu(
+            os.environ["YOAO_PLUGIN_GPU_UUID"], query_by_uuid=uv
+        )
+    if uv and policy.strict_cuda:
+        runtime.uv_gpu = await qualify_uv_gpu(
+            library_name="libcudart.so.12", gpu_facts=runtime.gpu_facts
+        )
+        plugin_options["boot_id"] = runtime.uv_gpu.report["boot_id"]
+        runtime.lifecycle_verified = True
+    elif policy.plugin_mode:
         expected_weights = []
         if policy.strict_cuda and os.environ.get("YOAO_PLUGIN_QUALIFICATION_FILE"):
             for name in (DET_MODEL, VA_MODEL):
@@ -434,6 +489,7 @@ async def lifespan(app: FastAPI):
         inspect_handle_providers,
         build_timeout=BUILD_TIMEOUT,
         validate_handle=strict_cuda_handle_error if policy.strict_cuda else None,
+        uv_gpu=runtime.uv_gpu,
     )
     runtime.predictor = VehicleAttributePredictor(runtime.handle_pool)
     runtime.gpu_lifecycle = ManagedGpuLifecycle(
@@ -659,6 +715,9 @@ def setup() -> dict[str, Any]:
         payload["managed_lifecycle"] = ManagedLifecycleCapabilities().model_dump(
             mode="json"
         )
+        if runtime.uv_gpu is not None:
+            payload["uv_gpu_qualification"] = runtime.uv_gpu.report
+            payload["uv_model_cycles"] = runtime.uv_gpu.model_cycles
     if policy.plugin_mode:
         fields = plugin_setup_fields(_POOL_TOPOLOGY, runtime.runtime_versions)
         fields["runtime_info"]["ort_session_counts"] = dict(HANDLE_SESSION_COUNTS)

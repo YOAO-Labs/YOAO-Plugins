@@ -6,13 +6,13 @@ YOAO（You Only Annotate Once）的官方插件仓库，集中维护平台使用
 
 插件开发 SDK 与共享推理运行时由 [YOAO-Labs/Plugin-SDK](https://github.com/YOAO-Labs/Plugin-SDK) 维护。各插件目录提供 `README.md` / `README.zh-CN.md` 用于插件介绍，以及 `INSTALL.md` / `INSTALL.zh-CN.md` 用于安装与配置。
 
-## 发布独立 uv 环境的推理插件包
+## 用 uv 安装推理插件
 
-在 `main` 上运行 **Actions → Plugin Python acceptance**，勾选 **publish_catalog**（可选填 `plugins` 如 `rapidocr` 仅增量构建改动的插件）。流程按所选提交构建插件、校验目录和安装包；插件测试通过后发布 `catalog-YYYY.MM.DD` Release，匿名回读逐字节比对通过后，默认直接回写顶层 `catalog-index.json` 到 `main`（若取消 `direct_commit_catalog` 则创建 PR）。未改动的插件继续指向既有 Release 链接，无需整库重发。
+生成或校验目录前，先运行 `git submodule update --init --depth 1`。修改含子模块的插件后，运行 `python scripts/validate-catalog.py --write`，将 `catalog-index.json` 与源码一起提交。部署器会核对完整快照，包括固定提交的子模块文件。
 
-推送、PR 和未勾选 **publish_catalog** 的手动运行只生成预览。`uv-packages` 构建产物中的 `release/` 存放 ZIP 和 `SHA256SUMS`，`catalog/` 存放目录变更和各目标的依赖锁。流程在 Linux amd64 上试装 RapidOCR CPU 包，对其余目标检查依赖能否解析，不验证 GPU 推理。
+在插件目录中提交 `manifest.json`、`pyproject.toml`、`uv.lock` 和构建所需的本地文件。在 `extension.runtime_targets` 中声明支持的系统、架构、设备和依赖组。提交前运行 `uv lock --project plugins/inference/<插件名> --check` 和 `python scripts/validate-catalog.py --check`。
 
-安装包包含插件 wheel；RapidOCR 包还包含已移除内置模型的 Apache-2.0 运行库。第一方 SDK（`yoao-sdk` 与 `yoao-plugin-sdk`）及第三方依赖均以 SHA-256 锁定在 `requirements.lock` 中，直接从 PyPI / PyTorch 索引解析安装。目标机仍须能访问锁定的依赖源。YOLO 的 CPU 和 CUDA 包共用含 CUDA 依赖的 PyTorch 锁。先安装服务，再到实例详情选择模型规格、确认相应许可并下载。命中缓存不代表有权读取或再分发。
+插件市场固定 Git 提交并核对插件目录，部署器按选定设备的依赖组执行 `uv sync --locked`。只有当前目录的内容变化才会触发更新。自建仓库和受控目录的快照须经管理员确认。模型下载和许可独立于安装，命中缓存不代表有权读取或再分发。
 
 CUDA 服务启动时核对分配的 GPU 并实测显存释放。每个模型首次通过签名准入后，还要实测两轮冷加载和卸载。检查失败会阻止推理，不会切换到 CPU。
 

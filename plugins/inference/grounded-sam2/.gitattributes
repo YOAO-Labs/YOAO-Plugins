@@ -3,5 +3,5 @@
 #   - 排除出仓库语言统计 (Languages bar 不被第三方代码刷数据)
 #   - PR diff 默认折叠 (review 时不被噪声淹没, 点开仍可看)
 #   - git blame UI 跳过 (找责任人不会指向 vendor)
-vendor/** linguist-vendored=true
-vendor/** linguist-generated=true
+vendor/grounded-sam-2/** linguist-vendored=true
+vendor/grounded-sam-2/** linguist-generated=true

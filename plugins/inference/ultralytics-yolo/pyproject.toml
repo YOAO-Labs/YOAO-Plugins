@@ -1,6 +1,6 @@
 [project]
 name = "yoao-ultralytics-yolo-plugin"
-version = "0.1.0"
+version = "1.0.0"
 description = "YOLO (Ultralytics) inference plugin for YOAO — det/seg/pose/obb multi-task, multi-series"
 license = "MIT"
 license-files = ["LICENSE", "AGPL-3.0.txt"]
@@ -8,8 +8,8 @@ requires-python = ">=3.11,<3.14"
 
 # Binary packages are supplied by the matching immutable Docker base.
 dependencies = [
-    "yoao-plugin-sdk[inference-runtime]==0.1.0",
-    "yoao-sdk[protocol]==0.20.0",
+    "yoao-plugin-sdk[inference-runtime]==0.2.0",
+    "yoao-sdk[protocol]==0.21.0",
     "torch==2.14.1",
     "torchvision==0.29.1",
     "fastapi>=0.110",
@@ -55,6 +55,8 @@ yolo_plugin = ["pretrained-assets.json"]
 "share/yoao-ultralytics-yolo-plugin" = ["manifest.json", "icon.svg"]
 
 [tool.uv.sources]
+yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
+yoao-sdk = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 clip = { git = "https://github.com/ultralytics/CLIP.git", rev = "7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40" }

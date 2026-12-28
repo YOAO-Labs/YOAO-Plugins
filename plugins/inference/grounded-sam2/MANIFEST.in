@@ -1,4 +1,5 @@
 include Dockerfile Dockerfile.dockerignore LICENSE README.md icon.svg export_requirements.py *requirements.lock requirements.lock uv.lock groundingdino-canonical-imports.patch
+include vendor/pyproject.toml vendor/build_groundingdino.py
 recursive-include scripts *.py
 recursive-include tests *.py
 recursive-include grounded_sam2_plugin *.json

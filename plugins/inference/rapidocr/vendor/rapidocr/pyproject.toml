@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rapidocr"
+version = "3.9.0"
+description = "Vendored RapidOCR 3.9.0 runtime without bundled ONNX model weights"
+requires-python = ">=3.10,<3.14"
+license = { file = "LICENSE" }
+dependencies = [
+    "pyclipper>=1.2.0",
+    "numpy<3.0.0,>=1.19.5",
+    "six>=1.15.0",
+    "Shapely!=2.0.4,>=1.7.1",
+    "PyYAML",
+    "Pillow",
+    "tqdm",
+    "omegaconf!=2.2.1",
+    "requests",
+    "colorlog"
+]
+
+[tool.setuptools.packages.find]
+include = ["rapidocr*"]
+
+[tool.setuptools.package-data]
+rapidocr = ["*.yaml", "**/*.yaml", "**/*.txt"]

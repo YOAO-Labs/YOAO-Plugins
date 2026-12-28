@@ -41,7 +41,7 @@ def main():
         "manifest_schema": "yoao-extension-manifest/v1",
         "extension_point": "inference",
         "plugin_id": "onnxtools",
-        "version": "0.3.0",
+        "version": "1.0.0",
         "publisher": args.publisher,
         "license": args.license,
         "protocol_version": "yoao-inference/v2",

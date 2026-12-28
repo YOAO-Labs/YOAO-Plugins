@@ -1,0 +1,9 @@
+[project]
+name = "groundingdino"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+
+[build-system]
+requires = ["setuptools==70.3.0", "wheel==0.45.1", "torch==2.3.1"]
+build-backend = "build_groundingdino"
+backend-path = ["."]

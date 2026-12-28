@@ -7,6 +7,14 @@ resolution-markers = [
     "(platform_machine != 'aarch64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux')",
 ]
 
+[manifest]
+
+[[manifest.dependency-metadata]]
+name = "sam-2"
+version = "1.0"
+requires-dist = ["torch>=2.3.1", "torchvision>=0.18.1", "numpy>=1.24.4", "tqdm>=4.66.1", "hydra-core>=1.3.2", "iopath>=0.1.10", "pillow>=9.4.0"]
+requires-python = ">=3.10"
+
 [[package]]
 name = "addict"
 version = "2.4.0"
@@ -283,6 +291,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/d5/8d/1c51c094345df128c
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d5/0c/043d5e551459da400957a1395e0febbf771446ff34291afcbe3d8be2a279/fsspec-2026.4.0-py3-none-any.whl", hash = "sha256:11ef7bb35dab8a394fde6e608221d5cf3e8499401c249bebaeaad760a1a8dec2", size = 203402, upload-time = "2026-04-29T20:42:36.842Z" },
 ]
+
+[[package]]
+name = "groundingdino"
+version = "0.1.0"
+source = { directory = "vendor" }
 
 [[package]]
 name = "h11"
@@ -1073,6 +1086,31 @@ wheels = [
 ]
 
 [[package]]
+name = "sam-2"
+version = "1.0"
+source = { directory = "vendor/grounded-sam-2" }
+dependencies = [
+    { name = "hydra-core" },
+    { name = "iopath" },
+    { name = "numpy" },
+    { name = "pillow" },
+    { name = "torch" },
+    { name = "torchvision" },
+    { name = "tqdm" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "hydra-core", specifier = ">=1.3.2" },
+    { name = "iopath", specifier = ">=0.1.10" },
+    { name = "numpy", specifier = ">=1.24.4" },
+    { name = "pillow", specifier = ">=9.4.0" },
+    { name = "torch", specifier = ">=2.3.1" },
+    { name = "torchvision", specifier = ">=0.18.1" },
+    { name = "tqdm", specifier = ">=4.66.1" },
+]
+
+[[package]]
 name = "scipy"
 version = "1.15.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1090,6 +1128,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/25/e1/3df8f83cb15f3500478c889be8fb18700813b95e9e087328230b98d547ff/scipy-1.15.3-cp310-cp310-musllinux_1_2_aarch64.whl", hash = "sha256:ed7284b21a7a0c8f1b6e5977ac05396c0d008b89e05498c8b7e8f4a1423bba0e", size = 37238749, upload-time = "2025-05-08T16:04:55.215Z" },
     { url = "https://files.pythonhosted.org/packages/93/3e/b3257cf446f2a3533ed7809757039016b74cd6f38271de91682aa844cfc5/scipy-1.15.3-cp310-cp310-musllinux_1_2_x86_64.whl", hash = "sha256:5380741e53df2c566f4d234b100a484b420af85deb39ea35a1cc1be84ff53a5c", size = 40022383, upload-time = "2025-05-08T16:05:01.914Z" },
     { url = "https://files.pythonhosted.org/packages/d1/84/55bc4881973d3f79b479a5a2e2df61c8c9a04fcb986a213ac9c02cfb659b/scipy-1.15.3-cp310-cp310-win_amd64.whl", hash = "sha256:9d61e97b186a57350f6d6fd72640f9e99d5a4a2b8fbf4b9ee9a841eab327dc13", size = 41259201, upload-time = "2025-05-08T16:05:08.166Z" },
+]
+
+[[package]]
+name = "setuptools"
+version = "70.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/65/d8/10a70e86f6c28ae59f101a9de6d77bf70f147180fbf40c3af0f64080adc3/setuptools-70.3.0.tar.gz", hash = "sha256:f171bab1dfbc86b132997f26a119f6056a57950d058587841a0082e8830f9dc5", size = 2333112, upload-time = "2024-07-09T16:08:06.251Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/15/88e46eb9387e905704b69849618e699dc2f54407d8953cc4ec4b8b46528d/setuptools-70.3.0-py3-none-any.whl", hash = "sha256:fe384da74336c398e0d956d1cae0669bc02eed936cdb1d49b57de1990dc11ffc", size = 931070, upload-time = "2024-07-09T16:07:58.829Z" },
 ]
 
 [[package]]
@@ -1433,6 +1480,15 @@ wheels = [
 ]
 
 [[package]]
+name = "wheel"
+version = "0.45.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8a/98/2d9906746cdc6a6ef809ae6338005b3f21bb568bea3165cfc6a243fdc25c/wheel-0.45.1.tar.gz", hash = "sha256:661e1abd9198507b1409a20c02106d9670b2576e916d58f520316666abca6729", size = 107545, upload-time = "2024-11-23T00:18:23.513Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0b/2c/87f3254fd8ffd29e4c02732eee68a83a1d3c346ae39bc6822dcbcb697f2b/wheel-0.45.1-py3-none-any.whl", hash = "sha256:708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248", size = 72494, upload-time = "2024-11-23T00:18:21.207Z" },
+]
+
+[[package]]
 name = "yapf"
 version = "0.43.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1447,12 +1503,13 @@ wheels = [
 
 [[package]]
 name = "yoao-grounded-sam2-plugin"
-version = "0.10.1"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "addict" },
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "groundingdino" },
     { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "hydra-core" },
@@ -1467,6 +1524,8 @@ dependencies = [
     { name = "pyjwt" },
     { name = "pynvml" },
     { name = "pyopenssl" },
+    { name = "sam-2" },
+    { name = "setuptools" },
     { name = "shapely" },
     { name = "supervision" },
     { name = "timm" },
@@ -1475,6 +1534,7 @@ dependencies = [
     { name = "tqdm" },
     { name = "transformers" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "wheel" },
     { name = "yapf" },
     { name = "yoao-plugin-sdk", extra = ["inference-runtime"] },
     { name = "yoao-sdk", extra = ["protocol"] },
@@ -1491,6 +1551,7 @@ requires-dist = [
     { name = "addict", specifier = ">=2.4" },
     { name = "cryptography", specifier = ">=43.0.0" },
     { name = "fastapi", specifier = ">=0.110" },
+    { name = "groundingdino", directory = "vendor" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "huggingface-hub", specifier = ">=0.23,<1.0" },
     { name = "hydra-core", specifier = ">=1.3.2" },
@@ -1507,6 +1568,8 @@ requires-dist = [
     { name = "pyopenssl", specifier = ">=24.2.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
+    { name = "sam-2", directory = "vendor/grounded-sam-2" },
+    { name = "setuptools", specifier = "==70.3.0" },
     { name = "shapely", specifier = ">=2.0" },
     { name = "supervision", specifier = ">=0.21" },
     { name = "timm", specifier = ">=0.9" },
@@ -1515,23 +1578,21 @@ requires-dist = [
     { name = "tqdm", specifier = ">=4.66.1" },
     { name = "transformers", specifier = ">=4.40,<5" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27" },
+    { name = "wheel", specifier = "==0.45.1" },
     { name = "yapf" },
-    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], specifier = "==0.1.0" },
-    { name = "yoao-sdk", extras = ["protocol"], specifier = "==0.20.0" },
+    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" },
+    { name = "yoao-sdk", extras = ["protocol"], url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" },
 ]
 provides-extras = ["dev"]
 
 [[package]]
 name = "yoao-plugin-sdk"
-version = "0.1.0"
-source = { registry = "https://pypi.org/simple" }
+version = "0.2.0"
+source = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/58/09/ed061d3e72a61fdb7e8a5ac19affdbfdad5297062376bb619d50dbe89742/yoao_plugin_sdk-0.1.0.tar.gz", hash = "sha256:fc9213a8327c0cbaa2f2b6f7596767063eae5a5453e51ce9d3b07872511f65d4", size = 181956, upload-time = "2026-12-28T04:26:23.544Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/d8/49f6454f423c7f6b56047f259d4d61f0b9d4f23ea2b5e09cc12b7497d19a/yoao_plugin_sdk-0.1.0-py3-none-any.whl", hash = "sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1", size = 189128, upload-time = "2026-12-28T04:26:22.109Z" },
-]
+sdist = { hash = "sha256:ceffb04662bf2ac670933aa707cb99931870188950501b62bbab4fe6b301b8c3" }
 
 [package.optional-dependencies]
 inference-runtime = [
@@ -1542,19 +1603,43 @@ inference-runtime = [
     { name = "yoao-sdk", extra = ["protocol"] },
 ]
 
+[package.metadata]
+requires-dist = [
+    { name = "build", marker = "extra == 'dev'", specifier = ">=1.2,<2" },
+    { name = "cryptography", marker = "extra == 'inference'", specifier = ">=43.0.0" },
+    { name = "cryptography", marker = "extra == 'inference-runtime'", specifier = ">=43.0.0" },
+    { name = "fastapi", marker = "extra == 'inference'", specifier = ">=0.115" },
+    { name = "fastapi", marker = "extra == 'inference-runtime'", specifier = ">=0.110" },
+    { name = "httpx", marker = "extra == 'inference'", specifier = ">=0.27" },
+    { name = "httpx", marker = "extra == 'inference-runtime'", specifier = ">=0.27" },
+    { name = "numpy", marker = "extra == 'mask'", specifier = ">=1.24" },
+    { name = "opencv-python-headless", marker = "extra == 'mask'", specifier = ">=4.8" },
+    { name = "pillow", marker = "extra == 'inference'", specifier = ">=10.0" },
+    { name = "pillow", marker = "extra == 'inference-runtime'", specifier = ">=10.0" },
+    { name = "pydantic", specifier = ">=2.5" },
+    { name = "pyjwt", marker = "extra == 'dev'", specifier = ">=2.8,<3" },
+    { name = "pyjwt", marker = "extra == 'qualification'", specifier = ">=2.8,<3" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
+    { name = "shapely", marker = "extra == 'mask'", specifier = ">=2.0" },
+    { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
+    { name = "uvicorn", marker = "extra == 'inference'", specifier = ">=0.30" },
+    { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.21.0,<0.22" },
+    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.21.0,<0.22" },
+]
+provides-extras = ["inference-runtime", "inference", "mask", "qualification", "format", "trainer", "dev"]
+
 [[package]]
 name = "yoao-sdk"
-version = "0.20.0"
-source = { registry = "https://pypi.org/simple" }
+version = "0.21.0"
+source = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "tomli" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/25/778ee11449deaddf5c9224ab461916c1d4c3a724f94c499f7fa1e63e91ea/yoao_sdk-0.20.0.tar.gz", hash = "sha256:a6d10463937cde8e878c381f230b1a9c340258da1a84a35f530fa0d3f3e986da", size = 916758, upload-time = "2026-12-28T03:52:50.401Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/29/b4/dae1b383eba77572434b00081610b8adcdf1cd7e59938753471395dd39c7/yoao_sdk-0.20.0-py3-none-any.whl", hash = "sha256:3df9e5368d6816d40628e665ac13552281b5f77d577d918d0a55335d711ed7ac", size = 871631, upload-time = "2026-12-28T03:52:49.093Z" },
-]
+sdist = { hash = "sha256:3d8d06ea7123b4e83381632663a343306a0f6e3a51a13bf01b785cd48e3ab598" }
 
 [package.optional-dependencies]
 protocol = [
@@ -1562,3 +1647,34 @@ protocol = [
     { name = "fastapi" },
     { name = "pyjwt" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", marker = "extra == 'protocol'", specifier = ">=43.0.0" },
+    { name = "cryptography", marker = "extra == 'test'", specifier = ">=43.0.0" },
+    { name = "fastapi", marker = "extra == 'protocol'", specifier = ">=0.110" },
+    { name = "fastapi", marker = "extra == 'test'", specifier = ">=0.110" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "numpy", marker = "extra == 'test'", specifier = ">=1.24" },
+    { name = "pydantic", specifier = ">=2.10.0" },
+    { name = "pyjwt", marker = "extra == 'protocol'", specifier = ">=2.10,<3" },
+    { name = "pyjwt", marker = "extra == 'test'", specifier = ">=2.10,<3" },
+    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3" },
+    { name = "pytest-asyncio", marker = "extra == 'test'", specifier = ">=0.24" },
+    { name = "respx", marker = "extra == 'test'", specifier = ">=0.21" },
+    { name = "rich", marker = "extra == 'cli'", specifier = ">=13.0" },
+    { name = "rich", marker = "extra == 'plugins'", specifier = ">=13.0" },
+    { name = "rich", marker = "extra == 'test'", specifier = ">=13.0" },
+    { name = "rich", marker = "extra == 'tui'", specifier = ">=13.0" },
+    { name = "textual", marker = "extra == 'test'", specifier = ">=8.2,<9" },
+    { name = "textual", marker = "extra == 'tui'", specifier = ">=8.2,<9" },
+    { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=2.0" },
+    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.12" },
+    { name = "typer", marker = "extra == 'plugins'", specifier = ">=0.12" },
+    { name = "typer", marker = "extra == 'test'", specifier = ">=0.12" },
+    { name = "typer", marker = "extra == 'tui'", specifier = ">=0.12" },
+    { name = "websockets", marker = "extra == 'streams'", specifier = ">=12" },
+    { name = "websockets", marker = "extra == 'test'", specifier = ">=12" },
+    { name = "websockets", marker = "extra == 'tui'", specifier = ">=12" },
+]
+provides-extras = ["protocol", "cli", "plugins", "streams", "tui", "test"]

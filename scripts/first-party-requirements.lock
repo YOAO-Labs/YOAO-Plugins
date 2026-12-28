@@ -1,2 +1,2 @@
-yoao-plugin-sdk==0.1.0 --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1
-yoao-sdk==0.20.0 --hash=sha256:3df9e5368d6816d40628e665ac13552281b5f77d577d918d0a55335d711ed7ac
+yoao-plugin-sdk @ https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz#subdirectory=packages/python --hash=sha256:ceffb04662bf2ac670933aa707cb99931870188950501b62bbab4fe6b301b8c3
+yoao-sdk @ https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz#subdirectory=packages/python-sdk --hash=sha256:3d8d06ea7123b4e83381632663a343306a0f6e3a51a13bf01b785cd48e3ab598

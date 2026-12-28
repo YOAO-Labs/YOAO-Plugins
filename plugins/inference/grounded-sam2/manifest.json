@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "grounded-sam2",
-  "version": "0.10.1",
+  "version": "1.0.0",
   "display_name": "Grounded-SAM 2",
   "description": "Open-vocabulary detection, interactive image segmentation, and stateful video tracking plugin built on GroundingDINO and SAM 2.1.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/grounded-sam2",
@@ -135,7 +135,751 @@
     },
     "asset_manifest_sha256": "1655d3515866f6d1f796900efff621831eef0a4b97c12c4b231b99289e51f81d",
     "allowed_asset_sources": [],
-    "managed_model_compatibility": []
+    "managed_model_compatibility": [],
+    "weight_plan": {
+      "weights": [
+        {
+          "id": "sam2.1_hiera_tiny.pt",
+          "path": "models/sam2.1_hiera_tiny.pt",
+          "size_bytes": 156008466,
+          "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/sam2.1_hiera_tiny.pt"
+        },
+        {
+          "id": "sam2.1_hiera_small.pt",
+          "path": "models/sam2.1_hiera_small.pt",
+          "size_bytes": 184416285,
+          "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-small/resolve/ee5bba1d82bb8749febdf90f45e84b687142ba03/sam2.1_hiera_small.pt"
+        },
+        {
+          "id": "sam2.1_hiera_base_plus.pt",
+          "path": "models/sam2.1_hiera_base_plus.pt",
+          "size_bytes": 323606802,
+          "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-base-plus/resolve/b7320756a13354e7530a63935656d35b2f91a290/sam2.1_hiera_base_plus.pt"
+        },
+        {
+          "id": "sam2.1_hiera_large.pt",
+          "path": "models/sam2.1_hiera_large.pt",
+          "size_bytes": 898083611,
+          "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/sam2.1_hiera_large.pt"
+        },
+        {
+          "id": "groundingdino_swint_ogc.pth",
+          "path": "models/groundingdino_swint_ogc.pth",
+          "size_bytes": 693997677,
+          "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/ShilongLiu/GroundingDINO/resolve/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swint_ogc.pth"
+        },
+        {
+          "id": "groundingdino_swinb_cogcoor.pth",
+          "path": "models/groundingdino_swinb_cogcoor.pth",
+          "size_bytes": 938057991,
+          "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/ShilongLiu/GroundingDINO/resolve/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swinb_cogcoor.pth"
+        },
+        {
+          "id": "model.safetensors",
+          "path": "models/bert-base-uncased/model.safetensors",
+          "size_bytes": 440449768,
+          "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/model.safetensors"
+        },
+        {
+          "id": "config.json",
+          "path": "models/bert-base-uncased/config.json",
+          "size_bytes": 570,
+          "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/config.json"
+        },
+        {
+          "id": "tokenizer.json",
+          "path": "models/bert-base-uncased/tokenizer.json",
+          "size_bytes": 466062,
+          "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/tokenizer.json"
+        },
+        {
+          "id": "tokenizer_config.json",
+          "path": "models/bert-base-uncased/tokenizer_config.json",
+          "size_bytes": 48,
+          "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/tokenizer_config.json"
+        },
+        {
+          "id": "vocab.txt",
+          "path": "models/bert-base-uncased/vocab.txt",
+          "size_bytes": 231508,
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "license": "Apache-2.0",
+          "redistributable": true,
+          "auth_scope": "public",
+          "source_url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/vocab.txt"
+        }
+      ],
+      "selections": [
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_variant": "tiny"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "tiny",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_tiny.pt", "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69", "size_bytes": 156008466},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_variant": "small"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "small",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_small.pt", "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38", "size_bytes": 184416285},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_variant": "base_plus"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "base_plus",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_base_plus.pt", "sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5", "size_bytes": 323606802},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-tracker",
+          "variants": {
+            "sam_variant": "large"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "T"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swint_ogc.pth", "sha256": "3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799", "size_bytes": 693997677},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-detection",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-segmentation",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-interactive-seg",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        },
+        {
+          "model_id": "grounded-sam2-box-seg",
+          "variants": {
+            "sam_variant": "large",
+            "dino_variant": "B"
+          },
+          "asset_free": false,
+          "assets": [
+            {"path": "models/sam2.1_hiera_large.pt", "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318", "size_bytes": 898083611},
+            {"path": "models/groundingdino_swinb_cogcoor.pth", "sha256": "46270f7a822e6906b655b729c90613e48929d0f2bb8b9b76fd10a856f3ac6ab7", "size_bytes": 938057991},
+            {"path": "models/bert-base-uncased/model.safetensors", "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3", "size_bytes": 440449768},
+            {"path": "models/bert-base-uncased/config.json", "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20", "size_bytes": 570},
+            {"path": "models/bert-base-uncased/tokenizer.json", "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98", "size_bytes": 466062},
+            {"path": "models/bert-base-uncased/tokenizer_config.json", "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10", "size_bytes": 48},
+            {"path": "models/bert-base-uncased/vocab.txt", "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "size_bytes": 231508}
+          ]
+        }
+      ]
+    },
+    "runtime_targets": [
+      {
+        "execution_mode": "container",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8001",
+          "--workers",
+          "1"
+        ],
+        "gpu_memory_mb": 4096
+      },
+      {
+        "execution_mode": "uv_venv",
+        "os": "linux",
+        "arch": "amd64",
+        "device": "cuda",
+        "entrypoint": [
+          "python",
+          "-m",
+          "uvicorn",
+          "main:app",
+          "--host",
+          "0.0.0.0"
+        ],
+        "gpu_memory_mb": 4096,
+        "system_dependencies": [
+          "cuda-toolkit>=12.1",
+          "ninja-build",
+          "patch",
+          "gcc",
+          "g++",
+          "libgl1",
+          "libglib2.0-0"
+        ],
+        "asset_manifest_sha256": "47a2a59106093208cb8959d678734a9e427e27c835be3a6d7ccb302157057c56"
+      }
+    ]
   },
   "icon": "icon.svg"
 }

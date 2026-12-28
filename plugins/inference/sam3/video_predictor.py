@@ -103,6 +103,9 @@ class SAM3MultiplexVideoTracker:
         # state_dict 形状不匹配加载失败)——不暴露为可调项。
         # The pinned builder has no device argument and uses bare .cuda().
         # Scope its current device to the selected logical CUDA device.
+        prev_autocast = (
+            torch.is_autocast_enabled("cuda") if torch.cuda.is_available() else False
+        )
         try:
             with torch.cuda.device(self.device):
                 predictor = build_sam3_multiplex_video_predictor(
@@ -125,6 +128,7 @@ class SAM3MultiplexVideoTracker:
                 free_gpu_memory()
                 setattr(exc, "cleanup_uncertain", True)
             raise
+        _release_leaked_bf16_autocast(predictor, previously_enabled=prev_autocast)
         _patch_init_state_kwargs(predictor)
         return predictor
 
@@ -449,6 +453,29 @@ class SAM3MultiplexVideoTracker:
             shutil.rmtree(tmp_dir, ignore_errors=True)
         except Exception:  # noqa: BLE001
             logger.debug("failed to remove tmp dir %s", tmp_dir)
+
+
+def _release_leaked_bf16_autocast(obj: Any, *, previously_enabled: bool) -> None:
+    """Exit any process-wide BF16 autocast context entered by unpatched vendor/sam3 init."""
+    if previously_enabled or not torch.cuda.is_available():
+        return
+    visited: set[int] = set()
+    stack: list[Any] = [obj]
+    while stack and torch.is_autocast_enabled("cuda"):
+        cur = stack.pop()
+        if cur is None or id(cur) in visited:
+            continue
+        visited.add(id(cur))
+        ctx = getattr(cur, "bf16_context", None)
+        if ctx is not None and hasattr(ctx, "__exit__"):
+            try:
+                ctx.__exit__(None, None, None)
+            except Exception:  # noqa: BLE001
+                pass
+        for attr in ("model", "tracker", "detector"):
+            child = getattr(cur, attr, None)
+            if child is not None and id(child) not in visited:
+                stack.append(child)
 
 
 def _patch_init_state_kwargs(predictor: Any) -> None:

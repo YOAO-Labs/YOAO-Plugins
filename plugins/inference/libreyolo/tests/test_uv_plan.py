@@ -44,7 +44,7 @@ def _make_uv_app(
         "YOAO_PLUGIN_REGISTRY_ID": REGISTRY,
         "ROUTE_REGISTRY_ID": REGISTRY,
         "YOAO_PLUGIN_ID": "libreyolo",
-        "YOAO_PLUGIN_VERSION": "0.1.0",
+        "YOAO_PLUGIN_VERSION": importlib.metadata.version("yoao-libreyolo-plugin"),
         "YOAO_PLUGIN_EXECUTION_MODE": "uv_venv",
         "YOAO_PLUGIN_HOST": "127.0.0.1",
         "YOAO_PLUGIN_INSTALLATION_ID": "24975bc2-74b7-491d-8011-02553472cb5b",
@@ -121,7 +121,8 @@ def test_empty_uv_install_starts_and_advertises_all_sizes_before_weights_downloa
 
         setup = client.get("/setup").json()
         assert setup["protocol_version"] == PROTOCOL_VERSION
-        assert setup["plugin_identity"] == {"plugin_id": "libreyolo", "version": "0.1.0"}
+        manifest = json.loads((Path(__file__).resolve().parents[1] / "manifest.json").read_bytes())
+        assert setup["plugin_identity"] == {key: manifest[key] for key in ("plugin_id", "version")}
         assert setup["registry_id"] == REGISTRY
         assert setup["managed_model_compatibility"] == []
         assert setup["terminal_lifecycle"] == {"terminal_drain_endpoint": "/lifecycle/terminal-drain"}
@@ -205,7 +206,7 @@ def test_uv_plan_rejects_invalid_bindings(tmp_path, monkeypatch, env_override):
     for key, value in {
         "YOAO_PLUGIN_REGISTRY_ID": REGISTRY,
         "YOAO_PLUGIN_ID": "libreyolo",
-        "YOAO_PLUGIN_VERSION": "0.1.0",
+        "YOAO_PLUGIN_VERSION": importlib.metadata.version("yoao-libreyolo-plugin"),
         "YOAO_PLUGIN_EXECUTION_MODE": "uv_venv",
         "YOAO_PLUGIN_DATA_DIR": str(tmp_path),
         "YOAO_PLUGIN_ASSET_MANIFEST_SHA256": "a" * 64,

@@ -1,4 +1,5 @@
 import hashlib
+from importlib.metadata import version
 import json
 
 import pytest
@@ -31,7 +32,7 @@ def test_report_requires_exact_digest_and_deployment_identity(tmp_path, monkeypa
     }
     versions.update(
         plugin_id="libreyolo",
-        plugin_version="0.1.0",
+        plugin_version=version("yoao-libreyolo-plugin"),
         artifact=artifact,
         asset_manifest_sha256=hashlib.sha256(manifest).hexdigest(),
         driver_version="595.99",

@@ -1,4 +1,7 @@
 *
+!scripts/
+scripts/*
+!scripts/plugin-sdk-requirements.lock
 !plugins/
 plugins/*
 !plugins/trainer/
