@@ -10,19 +10,19 @@
     {
       "file": "yoao_sdk-0.20.0-py3-none-any.whl",
       "name": "yoao-sdk",
-      "sha256": "edecf58d69144a995813ec79823fffb7792e2a859588996d5ae485adc7171c40",
-      "source_date_epoch": 1798107152,
+      "sha256": "2692988be3569491ba4b8917d96509f0e756c725d40d54175fc51969313d7fbd",
+      "source_date_epoch": 1798279559,
       "source_repository": "https://github.com/YOAO-Labs/YOAO",
-      "source_revision": "a1f731cec471f8943a61fee0c14de8812464f339",
+      "source_revision": "89535f254e85fb3bf8be08225fcf331a40c86cc7",
       "version": "0.20.0"
     },
     {
       "file": "yoao_plugin_sdk-0.1.0-py3-none-any.whl",
       "name": "yoao-plugin-sdk",
-      "sha256": "c9dc5fc71b05b92852fbdde0d128cef0a3a1685c86421254c4764f33222b6e75",
-      "source_date_epoch": 1798106456,
+      "sha256": "f39e659de7aa3ba3d29f0f97228e701cf3ed27a4909532eec41c7310e37d14bc",
+      "source_date_epoch": 1798357489,
       "source_repository": "https://github.com/YOAO-Labs/Plugin-SDK",
-      "source_revision": "bbd4377fdc5c493ba66fe9de8f930fd22860fcfb",
+      "source_revision": "2598fc926cfdff0e83bc740e13c7f426e6429889",
       "version": "0.1.0"
     }
   ],
