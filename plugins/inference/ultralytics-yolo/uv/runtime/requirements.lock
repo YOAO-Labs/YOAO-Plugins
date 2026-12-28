@@ -1,10 +1,6 @@
-./wheels/yoao_yolo_plugin-0.1.0-py3-none-any.whl --hash=sha256:8716085c62129d13d6566951582adbd3681b1c14850c2558c0ecde0b47832652
+./wheels/yoao_ultralytics_yolo_plugin-0.1.0-py3-none-any.whl --hash=sha256:996463d1d67270e9cafaea28e9c90eb8f81a19d3998aae055c6303c8c2d4a704
 --find-links https://download.pytorch.org/whl/cu132/torch/
 --find-links https://download.pytorch.org/whl/cu132/torchvision/
-./wheels/yoao_plugin_sdk-0.1.0-py3-none-any.whl \
-    --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1
-./wheels/yoao_sdk-0.20.0-py3-none-any.whl \
-    --hash=sha256:3df9e5368d6816d40628e665ac13552281b5f77d577d918d0a55335d711ed7ac
 annotated-doc==0.0.4 \
     --hash=sha256:571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320 \
     --hash=sha256:fbcda96e87e9c92ad167c2e53839e57503ecfda18804ea28102353485033faa4
@@ -1035,3 +1031,9 @@ websockets==16.0 \
 wheel==0.48.0 \
     --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab \
     --hash=sha256:94800765601e9171bf5d58d066e640662842bcedcbab982b2c90787a2c987322
+yoao-plugin-sdk==0.1.0 \
+    --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1 \
+    --hash=sha256:fc9213a8327c0cbaa2f2b6f7596767063eae5a5453e51ce9d3b07872511f65d4
+yoao-sdk==0.20.0 \
+    --hash=sha256:3df9e5368d6816d40628e665ac13552281b5f77d577d918d0a55335d711ed7ac \
+    --hash=sha256:a6d10463937cde8e878c381f230b1a9c340258da1a84a35f530fa0d3f3e986da
