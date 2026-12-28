@@ -2,7 +2,7 @@
   "schema_version": 1,
   "python_version": ">=3.11,<3.14",
   "lockfile": "uv.lock",
-  "lockfile_sha256": "72327b10fc87d57eb368a1567806bcb5d274017f3b8988556e5d7b4b303a8f0e",
+  "lockfile_sha256": "f80f83ecf78c7885add91ada3a51fe6ea9f998b5df1bc37d53b6ca4d17bd020b",
   "entrypoint": [
     "python",
     "-m",

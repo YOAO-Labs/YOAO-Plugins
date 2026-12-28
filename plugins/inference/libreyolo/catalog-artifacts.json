@@ -2,7 +2,7 @@
   "schema_version": 1,
   "python_version": ">=3.11,<3.14",
   "lockfile": "uv.lock",
-  "lockfile_sha256": "93893e25fb382f2871af900693fd2666ac7ea08708d8d264bec91abbb9a10cdf",
+  "lockfile_sha256": "1567920459b2c1de1b0a5ac899862765c9e347cf84b68cd7102beecc3503a57c",
   "entrypoint": [
     "yoao-libreyolo",
     "serve",

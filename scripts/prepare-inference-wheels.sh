@@ -1,13 +1,28 @@
 #!/usr/bin/env bash
-# Stage the same SDK pair from a published manifest or two committed worktrees.
+# Stage the locked SDK pair from PyPI (--pypi), a published manifest (--manifest), or two committed worktrees.
 set -euo pipefail
-if [[ $# != 3 || -z $2 ]]; then
-  echo 'Usage: prepare-inference-wheels.sh (--manifest PATH_OR_URL | YOAO_CHECKOUT PLUGIN_SDK_CHECKOUT) OUTPUT' >&2
-  echo 'CI requires YOAO_INFERENCE_MANIFEST pointing to the published SDK pair.' >&2
-  exit 2
-fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 lock="$root/.github/actions/stage-inference-wheels/manifest.json"
+reqs="$root/scripts/first-party-requirements.lock"
+
+if [[ $# == 2 && $1 == --pypi && -n $2 ]]; then
+  output=$2
+  mkdir -p "$output"
+  python3 -m pip download \
+    --disable-pip-version-check \
+    --no-deps \
+    --only-binary=:all: \
+    --require-hashes \
+    --dest "$output" \
+    -r "$reqs"
+  cp "$lock" "$output/manifest.json"
+  exit 0
+fi
+
+if [[ $# != 3 || -z $2 ]]; then
+  echo 'Usage: prepare-inference-wheels.sh (--pypi OUTPUT | --manifest PATH_OR_URL OUTPUT | YOAO_CHECKOUT PLUGIN_SDK_CHECKOUT OUTPUT)' >&2
+  exit 2
+fi
 output=$3
 if [[ $1 == --manifest ]]; then
   manifest=$2

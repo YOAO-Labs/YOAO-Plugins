@@ -9,7 +9,6 @@ permissions:
   contents: read
 
 env:
-  SDK_MANIFEST: ${{ vars.YOAO_INFERENCE_MANIFEST }}
   CUDA_VISIBLE_DEVICES: ''
   NVIDIA_VISIBLE_DEVICES: void
   PYTHONDONTWRITEBYTECODE: '1'
@@ -24,10 +23,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Stage verified yoao-plugin-sdk wheel
+      - name: Stage verified yoao-plugin-sdk wheel from PyPI
         run: |
-          : "${SDK_MANIFEST:?Set YOAO_INFERENCE_MANIFEST}"
-          bash scripts/prepare-inference-wheels.sh --manifest "$SDK_MANIFEST" .artifacts/python/first-party
+          bash scripts/prepare-inference-wheels.sh --pypi .artifacts/python/first-party
       - name: Build and verify Ultralytics trainer wheel on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv-ultralytics"
@@ -49,10 +47,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Stage verified yoao-plugin-sdk wheel
+      - name: Stage verified yoao-plugin-sdk wheel from PyPI
         run: |
-          : "${SDK_MANIFEST:?Set YOAO_INFERENCE_MANIFEST}"
-          bash scripts/prepare-inference-wheels.sh --manifest "$SDK_MANIFEST" .artifacts/python/first-party
+          bash scripts/prepare-inference-wheels.sh --pypi .artifacts/python/first-party
       - name: Build and verify LibreYOLO trainer wheel on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv-libreyolo"

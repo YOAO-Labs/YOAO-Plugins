@@ -35,12 +35,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify and install the pinned inference SDK pair
-        env:
-          SDK_MANIFEST: ${{ vars.YOAO_INFERENCE_MANIFEST }}
+      - name: Verify and install the pinned inference SDK pair from PyPI
         run: |
           wheels="$RUNNER_TEMP/inference-wheels"
-          bash scripts/prepare-inference-wheels.sh --manifest "$SDK_MANIFEST" "$wheels"
+          bash scripts/prepare-inference-wheels.sh --pypi "$wheels"
           python -m pip install "$wheels/yoao_sdk-0.20.0-py3-none-any.whl[protocol]" \
             "$wheels/yoao_plugin_sdk-0.1.0-py3-none-any.whl[inference-runtime]"
           python -I -c 'from yoao_plugin_sdk.inference.runtime.plugin_service import install_plugin_boundary; from yoao_inference_contract.plugin import parse_inference_manifest'
