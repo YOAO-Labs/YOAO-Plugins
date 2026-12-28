@@ -22,8 +22,7 @@ RUN python3 -m pip install --require-hashes --no-deps -r /build/requirements-bui
 
 COPY wheels/ /build/wheels/
 COPY first-party-requirements.lock /build/
-RUN python3 -m pip install --no-deps --no-index --find-links=/build/wheels \
-        --require-hashes -r /build/first-party-requirements.lock \
+RUN python3 -m pip install --no-deps --require-hashes -r /build/first-party-requirements.lock \
     && python3 -m pip install --no-deps \
         /build/wheels/yoao_rapidocr_plugin-*.whl \
     && rm -rf /build

@@ -29,7 +29,6 @@ DISPLAY_LABELS = {
     "libreyolo": "LibreYOLO",
 }
 RELEASES = "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download"
-WHEEL_PREFIX = "../../../.artifacts/python/first-party/"
 RELEASE_TAG_RE = re.compile(r"^(?:catalog|uv)-[A-Za-z0-9._-]+$")
 ICON_EXTENSIONS = (".png", ".webp", ".svg")
 MAX_ICON_BYTES = 65536
@@ -153,7 +152,7 @@ def rapidocr_runtime(package, weights):
     return output.getvalue()
 
 
-def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, publisher):
+def runtime_inputs(plugin, device, wheel, ocr_runtime, publisher):
     # Both installers run uv pip install -r requirements.lock in the unpacked directory.
     command = [
         "uv",
@@ -199,16 +198,8 @@ def runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, publisher):
                 raise ValueError(f"Unexpected directory dependency export for {package['name']}")
             continue
         path = package["source"].get("path")
-        if not path or path not in exported:
-            continue
-        name = Path(path).name
-        if path != WHEEL_PREFIX + name or not name.endswith(".whl"):
+        if path and path in exported:
             raise ValueError(f"Unexpected local dependency: {path}")
-        data = (first_party / name).read_bytes()
-        if package["wheels"] != [{"filename": name, "hash": f"sha256:{digest(data)}"}]:
-            raise ValueError(f"Wheel differs from {plugin.name}/uv.lock: {name}")
-        files[f"wheels/{name}"] = data
-        exported = exported.replace(path, f"./wheels/{name}")
     if "../" in exported or "file:" in exported:
         raise ValueError(f"Non-portable dependency in {plugin.name} export")
     files["requirements.lock"] = (lock + exported).encode()
@@ -297,7 +288,7 @@ def package_manifest(template, target, lock_sha):
     )
 
 
-def build_plugin(plugin, publisher, first_party, release_tag, output):
+def build_plugin(plugin, publisher, release_tag, output):
     catalog = json.loads((plugin / "catalog-artifacts.json").read_bytes())
     template = json.loads((plugin / "manifest.json").read_bytes())
     version = tomllib.loads((plugin / "pyproject.toml").read_text())["project"]["version"]
@@ -324,7 +315,7 @@ def build_plugin(plugin, publisher, first_party, release_tag, output):
         profile = device if plugin.name == "rapidocr" else "runtime"
         lock_path = f"uv/{profile}/requirements.lock"
         if profile not in profiles:
-            files = runtime_inputs(plugin, device, wheel, first_party, ocr_runtime, publisher)
+            files = runtime_inputs(plugin, device, wheel, ocr_runtime, publisher)
             (overlay / lock_path).parent.mkdir(parents=True, exist_ok=True)
             (overlay / lock_path).write_bytes(files["requirements.lock"])
             profiles[profile] = files
@@ -421,7 +412,6 @@ def main():
         default=[],
         help="Optional plugin slug(s) to package incrementally (comma-separated or repeatable; omit for all)",
     )
-    parser.add_argument("--wheels", type=Path, required=True, help="Staged first-party inference wheels")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
@@ -458,7 +448,7 @@ def main():
         summaries = []
         for slug in selected_plugins:
             plugin_checksums, summary = build_plugin(
-                source / "plugins/inference" / slug, publisher, args.wheels, release_tag, output
+                source / "plugins/inference" / slug, publisher, release_tag, output
             )
             checksums.extend(plugin_checksums)
             summaries.append(summary)

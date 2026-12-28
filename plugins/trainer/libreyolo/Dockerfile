@@ -31,12 +31,9 @@ COPY plugins/trainer/libreyolo/requirements.lock /tmp/requirements.lock
 RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock \
     && rm -f /tmp/requirements.lock
 
-ARG PLUGIN_SDK_WHEEL=/first-party-inputs/yoao_plugin_sdk-0.1.0-py3-none-any.whl
-ARG PLUGIN_SDK_SHA256=50667c6e0c6c118fbb7155d096870bc477c6b1621641fb9b3695fda9f476490c
-RUN --mount=type=bind,from=first-party-inputs,target=/first-party-inputs \
-    test -n "$PLUGIN_SDK_WHEEL" && test -n "$PLUGIN_SDK_SHA256" \
-    && printf '%s  %s\n' "$PLUGIN_SDK_SHA256" "$PLUGIN_SDK_WHEEL" | sha256sum -c - \
-    && python -m pip install --no-deps "$PLUGIN_SDK_WHEEL"
+RUN printf 'yoao-plugin-sdk==0.1.0 --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1\n' > /tmp/plugin-sdk.lock \
+    && python -m pip install --no-deps --require-hashes -r /tmp/plugin-sdk.lock \
+    && rm -f /tmp/plugin-sdk.lock
 
 COPY plugins/trainer/libreyolo/ /tmp/libreyolo-trainer/
 RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/libreyolo-trainer \

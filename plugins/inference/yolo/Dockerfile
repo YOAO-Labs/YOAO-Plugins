@@ -15,9 +15,7 @@ WORKDIR /app
 COPY plugins/inference/yolo/requirements.lock /tmp/
 RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock
 COPY scripts/first-party-requirements.lock /tmp/
-RUN --mount=type=bind,from=first-party-inputs,target=/first-party \
-    python -m pip install --no-deps --no-index --find-links=/first-party \
-        --require-hashes -r /tmp/first-party-requirements.lock
+RUN python -m pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
 RUN python -m pip install --no-deps --no-build-isolation \
     "git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40"
 COPY plugins/inference/yolo/ /tmp/yolo/

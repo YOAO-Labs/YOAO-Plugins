@@ -42,8 +42,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.uv.sources]
-yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
 sam3 = { path = "vendor/sam3" }
 torch = { index = "pytorch-cu128" }
 torchvision = { index = "pytorch-cu128" }

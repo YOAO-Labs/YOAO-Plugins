@@ -55,8 +55,6 @@ yolo_plugin = ["pretrained-assets.json"]
 "share/yoao-yolo-plugin" = ["manifest.json", "icon.svg"]
 
 [tool.uv.sources]
-yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 clip = { git = "https://github.com/ultralytics/CLIP.git", rev = "7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40" }

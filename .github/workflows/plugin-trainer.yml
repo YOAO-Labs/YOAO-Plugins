@@ -23,14 +23,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Stage verified yoao-plugin-sdk wheel from PyPI
-        run: |
-          bash scripts/prepare-inference-wheels.sh --pypi .artifacts/python/first-party
       - name: Build and verify Ultralytics trainer wheel on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv-ultralytics"
           "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pillow pyyaml numpy
-          "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --no-deps .artifacts/python/first-party/yoao_plugin_sdk-*.whl
+          "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --no-deps 'yoao-plugin-sdk==0.1.0'
           "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/ultralytics
           "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_ultralytics-*.whl
           "$RUNNER_TEMP/venv-ultralytics/bin/yoao-plugin" validate plugins/trainer/ultralytics/manifest.json
@@ -47,14 +44,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Stage verified yoao-plugin-sdk wheel from PyPI
-        run: |
-          bash scripts/prepare-inference-wheels.sh --pypi .artifacts/python/first-party
       - name: Build and verify LibreYOLO trainer wheel on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv-libreyolo"
           "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pyyaml
-          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps .artifacts/python/first-party/yoao_plugin_sdk-*.whl
+          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps 'yoao-plugin-sdk==0.1.0'
           "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/libreyolo
           "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_libreyolo-*.whl
           "$RUNNER_TEMP/venv-libreyolo/bin/yoao-plugin" validate plugins/trainer/libreyolo/manifest.json

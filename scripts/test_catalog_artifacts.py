@@ -238,7 +238,7 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
     )
 
     checksums, summary = packager.build_plugin(
-        plugin_dir, publisher, tmp_path / "first-party", "catalog-2026.12.28", output
+        plugin_dir, publisher, "catalog-2026.12.28", output
     )
     assert len(checksums) == 1
     assert summary["plugin_id"] == "yolo"
@@ -303,8 +303,15 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
 @pytest.mark.skipif("UV_RELEASE_DIR" not in os.environ, reason="requires built release archives")
 def test_catalog_resolves_complete_portable_packages():
     release = Path(os.environ["UV_RELEASE_DIR"])
-    pin = json.loads((ROOT / ".github/actions/stage-inference-wheels/manifest.json").read_bytes())
-    assert {item["name"] for item in pin["files"]} == {"yoao-plugin-sdk", "yoao-sdk"}
+    first_party_pins = {}
+    for line in (ROOT / "scripts/first-party-requirements.lock").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        spec, hash_opt = line.split(" --hash=sha256:", 1)
+        pkg_name, pkg_ver = spec.split("==", 1)
+        first_party_pins[pkg_name] = (pkg_ver, hash_opt)
+    assert set(first_party_pins) == {"yoao-plugin-sdk", "yoao-sdk"}
     index = json.loads((ROOT / "catalog-index.json").read_bytes())
     packages = set()
     for plugin in index["plugins"]:
@@ -328,11 +335,12 @@ def test_catalog_resolves_complete_portable_packages():
                 validate_manifest_dict(manifest)
                 assert manifest["extension"]["execution_mode"] == "uv_venv"
                 assert manifest["extension"]["lockfile"] == "requirements.lock"
-                for item in pin["files"]:
-                    wheel = package.read(f"wheels/{item['file']}")
-                    assert hashlib.sha256(wheel).hexdigest() == item["sha256"]
                 ext = manifest["extension"]
                 lock = package.read("requirements.lock")
+                lock_text = lock.decode()
+                for pkg_name, (pkg_ver, pkg_sha) in first_party_pins.items():
+                    assert f"{pkg_name}=={pkg_ver}" in lock_text
+                    assert f"--hash=sha256:{pkg_sha}" in lock_text
                 assert lock == (ROOT / plugin["repo_path"] / target["lockfile"]).read_bytes()
                 assert (
                     hashlib.sha256(lock).hexdigest()
@@ -352,7 +360,7 @@ def test_catalog_resolves_complete_portable_packages():
                 assert "package_url" not in inner and "package_sha256" not in inner
                 assert b"../" not in lock and b"file:" not in lock
                 wheels = {
-                    line.split()[0][2:] for line in lock.decode().splitlines() if line.startswith("./wheels/")
+                    line.split()[0][2:] for line in lock_text.splitlines() if line.startswith("./wheels/")
                 }
                 icon_rel = manifest.get("icon")
                 assert icon_rel == plugin["icon"]
@@ -362,10 +370,6 @@ def test_catalog_resolves_complete_portable_packages():
                 assert all(name.endswith(".whl") for name in wheels)
                 for name in wheels:
                     assert hashlib.sha256(package.read(name)).hexdigest().encode() in lock
-                (sdk,) = [name for name in wheels if name.startswith("wheels/yoao_plugin_sdk-")]
-                with zipfile.ZipFile(io.BytesIO(package.read(sdk))) as wheel:
-                    for module in ("uv_cuda", "uv_qualification"):
-                        assert f"yoao_plugin_sdk/inference/runtime/{module}.py" in wheel.namelist()
                 plan = ext["weight_plan"]
                 assert plan["weights"] == plugin["weights"]
                 assert "weights" not in ext

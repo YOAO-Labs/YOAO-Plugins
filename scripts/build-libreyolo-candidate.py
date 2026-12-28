@@ -70,7 +70,6 @@ def main() -> None:
         type=Path,
         help="optional reusable directory for downloaded, hash-verified wheels",
     )
-    parser.add_argument("--manifest", required=True, type=Path, help="local inference SDK manifest")
     args = parser.parse_args()
     if (
         sys.version_info[:2] != (3, 11)
@@ -132,8 +131,22 @@ def main() -> None:
         )
         downloads.mkdir(parents=True, exist_ok=True)
         run(
-            "bash", str(source / "scripts/prepare-inference-wheels.sh"),
-            "--manifest", str(args.manifest.resolve(strict=True)), str(wheelhouse),
+            sys.executable,
+            "-m",
+            "pip",
+            "--isolated",
+            "download",
+            "--disable-pip-version-check",
+            "--no-cache-dir",
+            "--no-deps",
+            "--only-binary=:all:",
+            "--require-hashes",
+            "--index-url",
+            "https://pypi.org/simple",
+            "--dest",
+            str(wheelhouse),
+            "-r",
+            str(source / "scripts/first-party-requirements.lock"),
         )
         run(
             sys.executable,

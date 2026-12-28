@@ -38,7 +38,3 @@ py-modules = ["main", "predictor", "schemas", "attribute_schema", "handle_pool"]
 testpaths = ["tests"]
 # Tests use the same verified contract wheels installed in the image.
 pythonpath = ["."]
-
-[tool.uv.sources]
-yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }

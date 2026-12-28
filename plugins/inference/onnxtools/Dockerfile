@@ -25,9 +25,7 @@ RUN python3 -m pip install --require-hashes --no-deps -r /build/requirements-bui
     && python3 -m pip install --no-deps --no-build-isolation -r /build/requirements-vcs.txt
 
 COPY scripts/first-party-requirements.lock /tmp/
-RUN --mount=type=bind,from=first-party,target=/first-party \
-    python3 -m pip install --no-deps --no-index --find-links=/first-party \
-        --require-hashes -r /tmp/first-party-requirements.lock
+RUN python3 -m pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
 COPY plugins/inference/onnxtools/pyproject.toml plugins/inference/onnxtools/LICENSE plugins/inference/onnxtools/main.py \
      plugins/inference/onnxtools/predictor.py plugins/inference/onnxtools/schemas.py plugins/inference/onnxtools/attribute_schema.py \
      plugins/inference/onnxtools/handle_pool.py /build/yoao-onnxtools-plugin/

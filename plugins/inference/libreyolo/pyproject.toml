@@ -30,8 +30,6 @@ yoao_libreyolo_plugin = ["controlled-model-assets.json"]
 
 [tool.uv.sources]
 yoao-libreyolo-native = { path = "native", editable = false }
-yoao-plugin-sdk = { path = "../../../.artifacts/python/first-party/yoao_plugin_sdk-0.1.0-py3-none-any.whl" }
-yoao-sdk = { path = "../../../.artifacts/python/first-party/yoao_sdk-0.20.0-py3-none-any.whl" }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 
