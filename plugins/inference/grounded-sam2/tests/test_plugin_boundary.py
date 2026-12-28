@@ -190,6 +190,32 @@ def test_setup_binds_qualification_to_the_running_target(deployment, gpu):
             assert "uv_gpu_qualification" not in setup and "managed_lifecycle" not in setup
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deployment", ["uv_venv"], indirect=True)
+@pytest.mark.parametrize("pool_name, variants, constructor, preflight", [
+    ("pool", ("tiny", "T"), "GroundedSAM2Predictor", "_preflight_image_model"),
+    ("video_pool", ("tiny",), "SAM2VideoTracker", "_preflight_video_model"),
+])
+async def test_uv_pool_refuses_a_model_that_retains_cuda_memory(
+    deployment, gpu, monkeypatch, pool_name, variants, constructor, preflight
+):
+    monkeypatch.setattr(main, preflight, lambda *args: None)
+    async with main.lifespan(main.app):
+        runtime = main.app.state.runtime
+        pool = getattr(runtime, pool_name)
+
+        class LeakingModel:
+            device = "cuda:0"
+
+            def __init__(self, **kwargs):
+                runtime.uv_gpu.probe.used += 128 * 1024**2
+
+        monkeypatch.setattr(main, constructor, LeakingModel)
+        with pytest.raises(RuntimeError, match="working set was not loaded and released"):
+            await pool.warmup(*variants)
+        assert not await pool.is_loaded(*variants)
+
+
 @pytest.mark.parametrize("deployment", ["uv_venv"], indirect=True)
 def test_uv_qualification_is_not_reused_after_restart(deployment, gpu):
     with TestClient(main.app) as client:

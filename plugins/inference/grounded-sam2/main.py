@@ -505,13 +505,20 @@ def _build_predictor(
     sam_variant: str, dino_variant: str, cache: EmbeddingCache
 ) -> GroundedSAM2Predictor:
     """pool 的 build 回调 (在 executor 内同步执行)."""
-    return GroundedSAM2Predictor(
+    build = functools.partial(
+        GroundedSAM2Predictor,
         sam_variant=sam_variant,
         dino_variant=dino_variant,
         box_threshold=BOX_THRESHOLD,
         text_threshold=TEXT_THRESHOLD,
         embedding_cache=cache,
     )
+    qualification = _runtime().uv_gpu
+    if qualification is not None:
+        qualification.verify_model(
+            f"image:{sam_variant}:{dino_variant}", build, _strict_free_gpu_memory
+        )
+    return build()
 
 
 def _strict_free_gpu_memory() -> None:
@@ -563,10 +570,15 @@ def _preflight_video_model(sam_variant: str) -> None:
 
 def _build_video_tracker(sam_variant: str) -> SAM2VideoTracker:
     """video 池的 build 回调 (在 executor 内同步执行)."""
-    return SAM2VideoTracker(
+    build = functools.partial(
+        SAM2VideoTracker,
         sam_variant=sam_variant,
         max_window_frames=VIDEO_TRACKER_MAX_WINDOW_FRAMES,
     )
+    qualification = _runtime().uv_gpu
+    if qualification is not None:
+        qualification.verify_model(f"video:{sam_variant}", build, _strict_free_gpu_memory)
+    return build()
 
 
 def _pool_topology() -> dict[str, dict[str, int]]:

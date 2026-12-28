@@ -298,10 +298,21 @@ async def lifespan(app: FastAPI):
                 expected_weights=_qualification_weights(),
                 session_counts={},
             )
+    def qualified_builder(build: Callable[[str], BuildArtifact]):
+        qualification = runtime.uv_gpu
+        if qualification is None:
+            return build
+
+        def load(key: str) -> BuildArtifact:
+            qualification.verify_model(key, functools.partial(build, key), _strict_free_gpu_memory)
+            return build(key)
+
+        return load
+
     build_serial_lock = asyncio.Lock()
     runtime.image_pool = ManagedLruPool(
         cap=1,
-        build_resource=_image_artifact,
+        build_resource=qualified_builder(_image_artifact),
         key_to_str=str,
         strict_cleanup=_strict_free_gpu_memory,
         cleanup_attachments=_cleanup_image_attachments,
@@ -313,7 +324,7 @@ async def lifespan(app: FastAPI):
     )
     runtime.multiplex_pool = ManagedLruPool(
         cap=1,
-        build_resource=_multiplex_artifact,
+        build_resource=qualified_builder(_multiplex_artifact),
         key_to_str=str,
         strict_cleanup=_strict_free_gpu_memory,
         preflight=_preflight_multiplex,
@@ -324,7 +335,7 @@ async def lifespan(app: FastAPI):
     )
     runtime.pvs_pool = ManagedLruPool(
         cap=1,
-        build_resource=_pvs_artifact,
+        build_resource=qualified_builder(_pvs_artifact),
         key_to_str=str,
         strict_cleanup=_strict_free_gpu_memory,
         preflight=_preflight_pvs,

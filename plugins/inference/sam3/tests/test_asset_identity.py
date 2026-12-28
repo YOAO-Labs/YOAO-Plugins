@@ -125,6 +125,33 @@ def test_managed_setup_binds_the_selected_target(deployment, gpu, tmp_path):
             assert checkpoint_dir() == str(tmp_path / 'checkpoints')
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize('deployment', ['uv_venv'], indirect=True)
+@pytest.mark.parametrize('pool_name, key, constructor, preflight', [
+    ('image_pool', main._POOL_KEY, 'SAM3Predictor', '_preflight_image'),
+    ('multiplex_pool', main._MULTIPLEX_KEY, 'SAM3MultiplexVideoTracker', '_preflight_multiplex'),
+    ('pvs_pool', main._PVS_KEY, 'SAM3PVSVideoTracker', '_preflight_pvs'),
+])
+async def test_uv_pool_refuses_a_model_that_retains_cuda_memory(
+    deployment, gpu, monkeypatch, pool_name, key, constructor, preflight
+):
+    monkeypatch.setattr(main, preflight, lambda key: None)
+    async with main.lifespan(main.app):
+        runtime = main.app.state.runtime
+        pool = getattr(runtime, pool_name)
+
+        class LeakingModel:
+            device = 'cuda:0'
+
+            def __init__(self, **kwargs):
+                runtime.uv_gpu.probe.used += 128 * 1024**2
+
+        monkeypatch.setattr(main, constructor, LeakingModel)
+        with pytest.raises(RuntimeError, match='working set was not loaded and released'):
+            await pool.warmup(key)
+        assert not pool.is_loaded(key)
+
+
 @pytest.mark.parametrize('deployment', ['uv_venv'], indirect=True)
 def test_uv_cannot_reuse_oci_evidence(deployment, gpu, monkeypatch):
     monkeypatch.setenv('YOAO_PLUGIN_OCI_ARTIFACT', IMAGE)
