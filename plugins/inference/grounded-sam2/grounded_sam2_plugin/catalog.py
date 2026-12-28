@@ -2,7 +2,9 @@
 import hashlib
 from importlib.resources import files
 import json
+import os
 from pathlib import Path
+import sysconfig
 
 
 def catalog_bytes():
@@ -11,6 +13,24 @@ def catalog_bytes():
 
 def catalog_sha256():
     return hashlib.sha256(catalog_bytes()).hexdigest()
+
+
+def uv_runtime() -> bool:
+    return os.environ.get("YOAO_PLUGIN_EXECUTION_MODE") == "uv_venv"
+
+
+def uv_weight_plan_sha256() -> str:
+    from yoao_inference_contract.plugin import InferenceExtensionManifestV1
+
+    root = Path(__file__).resolve().parents[1]
+    if not (root / "pyproject.toml").is_file():
+        root = Path(sysconfig.get_path("data")) / "share/yoao-grounded-sam2-plugin"
+    manifest = InferenceExtensionManifestV1.model_validate_json((root / "manifest.json").read_bytes())
+    target, = (t for t in manifest.extension.runtime_targets if t.execution_mode == "uv_venv")
+    plan = target.weight_plan or manifest.extension.weight_plan
+    if plan is None:
+        raise RuntimeError("Grounded-SAM2 uv weight plan is missing")
+    return plan.descriptor(manifest.plugin_id, manifest.version).asset_manifest_sha256
 
 
 def descriptor():

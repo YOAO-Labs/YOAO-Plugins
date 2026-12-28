@@ -48,6 +48,7 @@ from yoao_protocol_v2 import (
     native_mask_candidate_id,
 )
 from embedding_cache import CacheEntry, EmbeddingCache
+from grounded_sam2_plugin.catalog import uv_runtime
 from yoao_plugin_sdk.inference.mask_utils import (
     MultiPolygonRing,
     PromptAdapterError,
@@ -102,7 +103,7 @@ VERTEX_COUNT_WARN_THRESHOLD = 200
 
 _PLUGIN_DATA_DIR = os.environ.get("YOAO_PLUGIN_DATA_DIR")
 CHECKPOINT_DIR = (
-    os.path.join(_PLUGIN_DATA_DIR, "checkpoints")
+    os.path.join(_PLUGIN_DATA_DIR, "models" if uv_runtime() else "checkpoints")
     if _PLUGIN_DATA_DIR
     else os.getenv("CHECKPOINT_DIR", "/app/checkpoints")
 )
