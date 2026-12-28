@@ -33,10 +33,6 @@ cuda = [
 ]
 build = ["setuptools==80.9.0", "wheel==0.45.1"]
 
-[tool.uv.sources]
-yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
-yoao-sdk = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
-
 [build-system]
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"

@@ -49,7 +49,6 @@ yoao_trainer_ultralytics = [
 "share/yoao-trainer-ultralytics-yolo" = ["manifest.json", "icon.svg"]
 
 [tool.uv.sources]
-yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 
