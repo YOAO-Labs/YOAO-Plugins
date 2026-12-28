@@ -5,14 +5,22 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      publish_uv:
-        description: Publish verified inference packages and open the catalog PR
+      publish_catalog:
+        description: Publish verified plugin packages and open the catalog update PR
         type: boolean
         default: false
-      release_tag:
-        description: Optional Release tag (blank defaults to uv-YYYY.MM.DD, auto -2/-3 on collision)
+      plugins:
+        description: Optional comma-separated plugin slugs to package incrementally (e.g. rapidocr; blank packages all)
         type: string
         default: ""
+      release_tag:
+        description: Optional Release tag (blank defaults to catalog-YYYY.MM.DD, auto -2/-3 on collision)
+        type: string
+        default: ""
+      direct_commit_catalog:
+        description: Commit verified catalog-index.json directly to main instead of opening a PR
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -62,6 +70,7 @@ jobs:
       - name: Build and verify the release overlay
         env:
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_PLUGINS: ${{ inputs.plugins }}
         run: |
           set -euo pipefail
           python -m pip install 'build==1.3.0' 'setuptools==80.9.0' 'wheel==0.45.1' 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
@@ -70,7 +79,7 @@ jobs:
           if [ -n "$INPUT_RELEASE_TAG" ]; then
             tag="$INPUT_RELEASE_TAG"
           else
-            base="uv-$(date -u +%Y.%m.%d)"
+            base="catalog-$(date -u +%Y.%m.%d)"
             tag="$base"
             suffix=2
             existing_tags=$(git ls-remote --tags origin "refs/tags/${base}*" | awk '{print $2}' | sed 's#^refs/tags/##')
@@ -80,8 +89,11 @@ jobs:
             done
           fi
           python scripts/validate-catalog.py --check
-          python scripts/build-uv-packages.py --revision "$GITHUB_SHA" --release-tag "$tag" \
-            --wheels .artifacts/python/first-party --output "$RUNNER_TEMP/uv-packages"
+          build_args=(--revision "$GITHUB_SHA" --release-tag "$tag" --wheels .artifacts/python/first-party --output "$RUNNER_TEMP/uv-packages")
+          if [ -n "$INPUT_PLUGINS" ]; then
+            build_args+=(--plugin "$INPUT_PLUGINS")
+          fi
+          python scripts/build-uv-packages.py "${build_args[@]}"
           cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
           python scripts/validate-catalog.py --check
           UV_RELEASE_DIR="$RUNNER_TEMP/uv-packages/release" python -m pytest -q scripts/test_catalog_artifacts.py
@@ -119,15 +131,15 @@ jobs:
           retention-days: 7
 
   publish-uv:
-    name: Publish uv packages
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_uv && github.repository == 'YOAO-Labs/YOAO-Plugins' && github.ref == 'refs/heads/main'
+    name: Publish catalog packages
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_catalog && github.repository == 'YOAO-Labs/YOAO-Plugins' && github.ref == 'refs/heads/main'
     needs: [uv-packages, rapidocr-python310, yolo-python312, libreyolo-python311]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
-    concurrency: publish-uv
+    concurrency: publish-catalog
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -148,7 +160,7 @@ jobs:
           sha256sum -c SHA256SUMS
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest=false --title "$title" \
+              --latest --title "$title" \
               --notes-file "$RUNNER_TEMP/release-notes.md" ./*.zip SHA256SUMS
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
@@ -159,27 +171,39 @@ jobs:
               --output "$RUNNER_TEMP/readback/$asset"
             cmp "$asset" "$RUNNER_TEMP/readback/$asset"
           done
-      - name: Propose the verified catalog
+      - name: Update the verified top-level catalog
         env:
           GH_TOKEN: ${{ github.token }}
+          DIRECT_COMMIT: ${{ inputs.direct_commit_catalog }}
         run: |
           set -euo pipefail
           meta="$RUNNER_TEMP/uv-packages/release-metadata.json"
           tag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$meta")
           title=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["title"])' "$meta")
-          branch="catalog/$tag"
           cp -R "$RUNNER_TEMP/uv-packages/catalog/." .
-          git add -- catalog-index.json plugins/inference/{rapidocr,yolo,libreyolo}/{catalog-artifacts.json,uv}
+          git add -- catalog-index.json plugins/inference/
+          if git diff --cached --quiet; then
+            echo "Catalog is already up to date for $tag."
+            exit 0
+          fi
+          if [ "$DIRECT_COMMIT" != "false" ]; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "chore(catalog): publish plugin catalog batch ($tag)"
+            git push origin HEAD:main
+            echo "Updated top-level catalog-index.json directly on main for $tag." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="catalog/$tag"
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             git fetch origin "refs/heads/$branch"
             git diff --cached --exit-code FETCH_HEAD
           else
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Publish inference uv catalog ($tag)"
+              commit -m "Publish plugin catalog batch ($tag)"
             git push origin "HEAD:refs/heads/$branch"
           fi
           if [ "$(gh pr list --base main --head "$branch" --json number --jq length)" = 0 ]; then
-            gh pr create --base main --head "$branch" --title "Publish inference uv catalog ($tag)" \
+            gh pr create --base main --head "$branch" --title "Publish plugin catalog batch ($tag)" \
               --body "$title — https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
           fi
 

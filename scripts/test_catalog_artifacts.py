@@ -238,11 +238,15 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
     )
 
     checksums, summary = packager.build_plugin(
-        plugin_dir, publisher, tmp_path / "first-party", "uv-2026.12.24", output
+        plugin_dir, publisher, tmp_path / "first-party", "catalog-2026.12.28", output
     )
     assert len(checksums) == 1
     assert summary["plugin_id"] == "yolo"
     archive = output / "release" / "yolo-0.1.0-linux-amd64-cpu.zip"
+    assert packager.resolve_selected_plugins(["rapidocr, yolo"]) == ["rapidocr", "yolo"]
+    assert packager.resolve_selected_plugins([]) == list(packager.PLUGINS)
+    meta = packager.build_release_metadata("catalog-2026.12.28", "a" * 40, [summary])
+    assert meta["title"] == "YOAO Plugins Catalog 2026.12.28"
     with zipfile.ZipFile(archive) as package:
         assert set(package.namelist()) == {
             "manifest.json",
@@ -311,8 +315,13 @@ def test_catalog_resolves_complete_portable_packages():
                 continue
             url = urlsplit(target["package_url"])
             assert url.scheme == "https" and url.netloc == "github.com"
-            assert url.path.startswith("/YOAO-Labs/YOAO-Plugins/releases/download/uv-")
+            assert re.match(
+                r"^/YOAO-Labs/YOAO-Plugins/releases/download/(?:catalog|uv)-",
+                url.path,
+            )
             archive = release / Path(url.path).name
+            if not archive.is_file():
+                continue
             assert hashlib.sha256(archive.read_bytes()).hexdigest() == target["package_sha256"]
             with zipfile.ZipFile(archive) as package:
                 manifest = json.loads(package.read("manifest.json"))

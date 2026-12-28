@@ -30,7 +30,7 @@ DISPLAY_LABELS = {
 }
 RELEASES = "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download"
 WHEEL_PREFIX = "../../../.artifacts/python/first-party/"
-RELEASE_TAG_RE = re.compile(r"^uv-[A-Za-z0-9._-]+$")
+RELEASE_TAG_RE = re.compile(r"^(?:catalog|uv)-[A-Za-z0-9._-]+$")
 ICON_EXTENSIONS = (".png", ".webp", ".svg")
 MAX_ICON_BYTES = 65536
 
@@ -360,23 +360,25 @@ def build_plugin(plugin, publisher, first_party, release_tag, output):
 
 
 def build_release_metadata(release_tag, revision, summaries):
-    date_match = re.match(r"^uv-(\d{4})\.(\d{2})\.(\d{2})(?:-(\d+))?$", release_tag)
+    date_match = re.match(r"^(?:catalog|uv)-(\d{4})\.(\d{2})\.(\d{2})(?:-(\d+))?$", release_tag)
     if date_match:
         year, month, day, seq = date_match.groups()
-        date_label = f"{year}-{month}-{day}" + (f" #{seq}" if seq else "")
+        date_label = f"{year}.{month}.{day}" + (f" #{seq}" if seq else "")
     else:
-        date_label = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    plugin_list = " / ".join(f"{item['label']} {item['version']}" for item in summaries)
-    title = f"官方推理插件包 · {date_label}（{plugin_list}）"
+        date_label = release_tag
+    title = f"YOAO Plugins Catalog {date_label}"
     bullet_lines = [
-        f"- **{item['label']}** `{item['version']}`（{'、'.join(item['targets'])}）"
+        f"- **{item['label']}** `{item['version']}` ({', '.join(item['targets'])})"
         for item in summaries
     ]
     notes = (
-        "官方 `uv_venv` 便携推理插件包，供 YOAO 插件市场一键安装或离线导出。\n\n"
+        "Incremental official plugin package batch referenced by the top-level `catalog-index.json`.\n\n"
+        "### Updated plugins in this batch\n\n"
         + "\n".join(bullet_lines)
-        + f"\n- **来源提交**：`{revision}`\n\n"
-        + "> 不内置模型权重；安装后按需从官方/上游源拉取并在加载前执行 SHA-256 校验。\n"
+        + f"\n\n- **Source revision**: `{revision}`\n"
+        + "- **Integrity**: Verify archives with `sha256sum -c SHA256SUMS`.\n\n"
+        + "> Unchanged plugins in `catalog-index.json` remain pinned to their existing published Release URLs.\n"
+        + "> Model weights are never bundled; they are fetched on demand and verified by SHA-256 before loading.\n"
     )
     return {
         "tag": release_tag,
@@ -387,22 +389,50 @@ def build_release_metadata(release_tag, revision, summaries):
     }
 
 
+def resolve_selected_plugins(raw_plugins):
+    if not raw_plugins:
+        return list(PLUGINS)
+    selected = []
+    for item in raw_plugins:
+        for slug in item.split(","):
+            cleaned = slug.strip()
+            if not cleaned:
+                continue
+            if cleaned not in PLUGINS:
+                raise ValueError(f"Unsupported plugin slug: {cleaned!r} (valid: {', '.join(PLUGINS)})")
+            if cleaned not in selected:
+                selected.append(cleaned)
+    if not selected:
+        raise ValueError("At least one plugin slug must be selected")
+    return selected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True, help="Full source commit SHA")
     parser.add_argument(
         "--release-tag",
         default="",
-        help="GitHub Release tag (must start with uv-; defaults to uv-YYYY.MM.DD)",
+        help="GitHub Release tag (must start with catalog- or uv-; defaults to catalog-YYYY.MM.DD)",
+    )
+    parser.add_argument(
+        "--plugin",
+        action="append",
+        default=[],
+        help="Optional plugin slug(s) to package incrementally (comma-separated or repeatable; omit for all)",
     )
     parser.add_argument("--wheels", type=Path, required=True, help="Staged first-party inference wheels")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("--revision requires a full commit SHA")
-    release_tag = args.release_tag or f"uv-{datetime.now(timezone.utc).strftime('%Y.%m.%d')}"
+    try:
+        selected_plugins = resolve_selected_plugins(args.plugin)
+    except ValueError as exc:
+        parser.error(str(exc))
+    release_tag = args.release_tag or f"catalog-{datetime.now(timezone.utc).strftime('%Y.%m.%d')}"
     if not RELEASE_TAG_RE.fullmatch(release_tag):
-        parser.error("--release-tag must match ^uv-[A-Za-z0-9._-]+$")
+        parser.error("--release-tag must match ^(?:catalog|uv)-[A-Za-z0-9._-]+$")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     release = output / "release"
@@ -418,7 +448,7 @@ def main():
                 args.revision,
                 "--output",
                 str(publisher),
-                *[arg for slug in PLUGINS for arg in ("--plugin", slug)],
+                *[arg for slug in selected_plugins for arg in ("--plugin", slug)],
             ],
             check=True,
         )
@@ -426,7 +456,7 @@ def main():
             archive.extractall(source, filter="data")
         checksums = []
         summaries = []
-        for slug in PLUGINS:
+        for slug in selected_plugins:
             plugin_checksums, summary = build_plugin(
                 source / "plugins/inference" / slug, publisher, args.wheels, release_tag, output
             )
@@ -435,7 +465,7 @@ def main():
         shutil.copytree(output / "catalog", source, dirs_exist_ok=True)
         subprocess.run([sys.executable, str(source / "scripts/validate-catalog.py"), "--write"], check=True)
         shutil.copyfile(source / "catalog-index.json", output / "catalog/catalog-index.json")
-    (release / "SHA256SUMS").write_text("".join(checksums))
+    (release / "SHA256SUMS").write_text("".join(sorted(checksums)))
     metadata = build_release_metadata(release_tag, args.revision, summaries)
     (output / "release-metadata.json").write_bytes(encoded(metadata))
 
