@@ -20,8 +20,8 @@
         "gitlinks": {
           "vendor/grounded-sam-2": "b7a9c29f196edff0eb54dbe14588d7ae5e3dde28"
         },
-        "base_sha256": "680f3ee1adb75266560b99fe8ee7f9f21289598f0215eac004fb78c5dcd31c38",
-        "source_tree_sha256": "7001638d677dcfdbf4bc3068f3b7ef5923947e03b461de11d4bfe17446d5c6f9"
+        "base_sha256": "1b5b69850eb95880a2e3b2a85a355919f76d60bd774501e11419b71a9c436b91",
+        "source_tree_sha256": "3dd9ec77b3c323799f09b0bae9b870dbef5319adb75f34b93334fb5095090479"
       },
       "target_artifacts": [
         {
@@ -130,7 +130,7 @@
         },
         {
           "id": "model.safetensors",
-          "path": "models/model.safetensors",
+          "path": "models/bert-base-uncased/model.safetensors",
           "size_bytes": 440449768,
           "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3",
           "license": "Apache-2.0",
@@ -140,7 +140,7 @@
         },
         {
           "id": "config.json",
-          "path": "models/config.json",
+          "path": "models/bert-base-uncased/config.json",
           "size_bytes": 570,
           "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20",
           "license": "Apache-2.0",
@@ -150,7 +150,7 @@
         },
         {
           "id": "tokenizer.json",
-          "path": "models/tokenizer.json",
+          "path": "models/bert-base-uncased/tokenizer.json",
           "size_bytes": 466062,
           "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
           "license": "Apache-2.0",
@@ -160,7 +160,7 @@
         },
         {
           "id": "tokenizer_config.json",
-          "path": "models/tokenizer_config.json",
+          "path": "models/bert-base-uncased/tokenizer_config.json",
           "size_bytes": 48,
           "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
           "license": "Apache-2.0",
@@ -170,7 +170,7 @@
         },
         {
           "id": "vocab.txt",
-          "path": "models/vocab.txt",
+          "path": "models/bert-base-uncased/vocab.txt",
           "size_bytes": 231508,
           "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
           "license": "Apache-2.0",
@@ -313,7 +313,7 @@
       "icon_sha256": "e21d38d9de9bb764fd5a0c387f7e486eee220c5ded440c7fa13c414b04eacfa8",
       "python_version": ">=3.10,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "75660613e860d488d9934805afa780a86fa79df9df646b3fb217c216da50e56a",
+      "lockfile_sha256": "152f53c1d81b2d6a632db6cc799e71b219af1cb78b50259b461f211f9cbf5668",
       "target_artifacts": [
         {
           "os": "linux",
@@ -340,7 +340,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "75660613e860d488d9934805afa780a86fa79df9df646b3fb217c216da50e56a",
+          "lockfile_sha256": "152f53c1d81b2d6a632db6cc799e71b219af1cb78b50259b461f211f9cbf5668",
           "entrypoint": [
             "python",
             "-m",
@@ -349,8 +349,11 @@
             "--host",
             "0.0.0.0"
           ],
+          "extras": [
+            "cuda"
+          ],
           "system_dependencies": [
-            "cuda-driver>=12.2",
+            "cuda-driver>=12.8",
             "libgl1",
             "libglib2.0-0"
           ]
