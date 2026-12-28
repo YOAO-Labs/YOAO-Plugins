@@ -27,11 +27,15 @@
 | `ONNXTOOLS_IDLE_CHECK_INTERVAL` | `60` | 空闲检查周期（秒） |
 | `LOG_LEVEL` | `INFO` | Python 日志级别 |
 
-受管插件模式同时读取 `YOAO_PLUGIN_TOKEN_FILE`、`YOAO_PLUGIN_DATA_DIR`、`YOAO_PLUGIN_DEVICE`、`YOAO_PLUGIN_REGISTRY_ID`、`ROUTE_REGISTRY_ID`、`YOAO_PLUGIN_GPU_RESOURCE_ID`、`YOAO_PLUGIN_GPU_UUID`、`YOAO_PLUGIN_GPU_KEYRING_FILE` 以及经审批的 CUDA 生命周期验收报告（`YOAO_PLUGIN_QUALIFICATION_FILE` / `YOAO_PLUGIN_QUALIFICATION_SHA256`）。
+受管插件模式同时读取 `YOAO_PLUGIN_TOKEN_FILE`、`YOAO_PLUGIN_DATA_DIR`、`YOAO_PLUGIN_DEVICE`、`YOAO_PLUGIN_REGISTRY_ID`、`ROUTE_REGISTRY_ID`、`YOAO_PLUGIN_GPU_RESOURCE_ID`、`YOAO_PLUGIN_GPU_UUID` 和 `YOAO_PLUGIN_GPU_KEYRING_FILE`。
+
+- **容器**：启用 CUDA 生命周期管控需要镜像中的 `CUDA_VERSION`，以及经审批的验收报告和摘要（`YOAO_PLUGIN_QUALIFICATION_FILE`、`YOAO_PLUGIN_QUALIFICATION_SHA256`）。
+- **受管 uv**：启动器选择 `cuda` 扩展依赖，并提供锁文件和资产清单摘要。服务进程实测 CUDA 显存分配和释放后才声明支持受管生命周期，不接受容器验收报告。每个句柄首次获准加载时还会检查 CUDA 会话能否释放显存。
 
 ## 运行环境与依赖
 
-- **Python**：`>=3.10`
-- **推理栈**：固定提交的 `onnxtools[inference]`、`onnxruntime-gpu==1.22.0`（支持 CUDA 与 CPU）、`numpy==2.2.6`、`opencv-contrib-python-headless==5.0.0.93`、CUDA `12.8` 运行时基础镜像
+- **Python**：`>=3.10,<3.14`
+- **推理栈**：固定提交的 `onnxtools[inference]`、`onnxruntime-gpu==1.22.0`（支持 CUDA 与 CPU）、`numpy==2.2.6`、`opencv-contrib-python-headless==5.0.0.93`
+- **CUDA**：容器使用 CUDA 12.8 运行时镜像。Linux AMD64 的 uv 部署需要支持 CUDA 12.8 的 NVIDIA 驱动、`libgl1` 和 `libglib2.0-0`。`cuda` 扩展依赖会安装 CUDA 12.8 运行库和 cuDNN 9。
 - **设备策略**：独立部署在 CUDA 不可用时可回退 CPU；受管 CUDA 插件模式拒绝整条业务 session 回退 CPU。
 - **环境隔离**：顶层平铺模块（`main`、`schemas`、`predictor`）须安装在独立 Python 环境中。

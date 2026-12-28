@@ -128,8 +128,12 @@
           "0.0.0.0"
         ],
         "gpu_memory_mb": 2048,
+        "asset_manifest_sha256": "5260902edaa46bbcde22dd3ac9f9d791d82a99d072501f41109236f563ff944c",
+        "extras": [
+          "cuda"
+        ],
         "system_dependencies": [
-          "cuda-driver>=12.2",
+          "cuda-driver>=12.8",
           "libgl1",
           "libglib2.0-0"
         ]

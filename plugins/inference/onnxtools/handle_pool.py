@@ -16,6 +16,7 @@ from yoao_plugin_sdk.inference.runtime import (
     ManagedPoolBusyError,
     PoolPhase,
 )
+from yoao_plugin_sdk.inference.runtime.uv_qualification import UvGpuQualification
 
 HANDLE_ORDER = ("pipeline", "detector", "va")
 HANDLE_SESSION_COUNTS = {"pipeline": 2, "detector": 1, "va": 1}
@@ -89,6 +90,7 @@ class HandlePool:
         build_timeout: float = 30.0,
         validate_handle: Callable[[str, Any], str | None] | None = None,
         strict_cleanup: Callable[[], None] | None = None,
+        uv_gpu: UvGpuQualification | None = None,
     ) -> None:
         if set(factories) != set(HANDLE_ORDER):
             raise ValueError(f"factories must define exactly {HANDLE_ORDER!r}")
@@ -98,7 +100,8 @@ class HandlePool:
         self._factories = dict(factories)
         self._inspect_providers = inspect_providers
         self._validate_handle = validate_handle
-        self._strict_cleanup = strict_cleanup or (lambda: None)
+        self._uv_gpu = uv_gpu
+        self._strict_cleanup = strict_cleanup or self._sync_cuda
         self._pool: ManagedLruPool[str, Any] = ManagedLruPool(
             len(HANDLE_ORDER),
             self._build,
@@ -121,7 +124,16 @@ class HandlePool:
         if name not in self._factories:
             raise ValueError(f"unknown handle {name!r}")
 
+    def _sync_cuda(self) -> None:
+        if self._uv_gpu is not None:
+            self._uv_gpu.probe.used_bytes()
+
     def _build(self, name: str) -> BuildArtifact[Any]:
+        if self._uv_gpu is not None:
+            self._uv_gpu.verify_model(name, lambda: self._create_handle(name))
+        return BuildArtifact(self._create_handle(name))
+
+    def _create_handle(self, name: str) -> Any:
         handle = self._factories[name]()
         if self._validate_handle is not None:
             error = self._validate_handle(name, handle)
@@ -130,7 +142,7 @@ class HandlePool:
                 gc.collect()
                 self._strict_cleanup()
                 raise HandleDeviceError(error)
-        return BuildArtifact(handle)
+        return handle
 
     def _device_of(self, handle: Any) -> str | None:
         return getattr(handle, "device", None)

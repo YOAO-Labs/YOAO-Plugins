@@ -22,6 +22,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+cuda = [
+    "nvidia-cuda-runtime-cu12==12.8.57; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-cuda-nvrtc-cu12==12.8.61; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvjitlink-cu12==12.8.61; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-cublas-cu12==12.8.3.14; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-cufft-cu12==11.3.3.41; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-curand-cu12==10.3.9.55; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-cudnn-cu12==9.7.1.26; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
 build = ["setuptools==80.9.0", "wheel==0.45.1"]
 
 [tool.uv.sources]
