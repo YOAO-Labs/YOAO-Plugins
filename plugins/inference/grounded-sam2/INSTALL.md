@@ -42,5 +42,5 @@ Managed plugin mode consumes `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DIR`, `
 
 - **Python**: `3.10` (`>=3.10,<3.11`)
 - **ML stack**: `torch==2.3.1`, `torchvision==0.18.1`, CUDA `12.1`
-- **Submodule**: initialize the `vendor/grounded-sam-2` Git submodule recursively before building the image.
+- **Submodule**: initialize `vendor/grounded-sam-2` before building the image or running `uv sync --locked`. The source build uses `patch` to prepare GroundingDINO without changing the checkout.
 - **Device policy**: managed CUDA plugin mode rejects CPU fallback.

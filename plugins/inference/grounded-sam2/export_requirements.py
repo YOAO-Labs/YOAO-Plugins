@@ -7,6 +7,7 @@ lock = tomllib.loads((root / "uv.lock").read_text())
 excluded = {
     "yoao-grounded-sam2-plugin", "yoao-plugin-sdk", "yoao-sdk", "torch",
     "torchvision", "triton", "intel-openmp", "mkl", "tbb",
+    "sam-2", "groundingdino", "setuptools", "wheel",
 }
 lines = ["# Generated from uv.lock; Torch/CUDA are supplied by the pinned base image."]
 for package in lock["package"]:

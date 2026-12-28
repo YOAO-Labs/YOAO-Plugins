@@ -1175,6 +1175,7 @@
         "system_dependencies": [
           "cuda-toolkit>=12.1",
           "ninja-build",
+          "patch",
           "gcc",
           "g++",
           "libgl1",

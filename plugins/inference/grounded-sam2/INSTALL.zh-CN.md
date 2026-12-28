@@ -42,5 +42,5 @@
 
 - **Python**：`3.10`（`>=3.10,<3.11`）
 - **推理栈**：`torch==2.3.1`、`torchvision==0.18.1`、CUDA `12.1`
-- **子模块**：构建镜像前需递归初始化 Git 子模块 `vendor/grounded-sam-2`。
+- **子模块**：构建镜像或运行 `uv sync --locked` 前，需初始化 Git 子模块 `vendor/grounded-sam-2`。源码构建使用 `patch` 为 GroundingDINO 应用补丁，不修改检出的源码。
 - **设备策略**：受管 CUDA 插件模式拒绝回退 CPU。
