@@ -1670,38 +1670,14 @@ wheels = [
 [[package]]
 name = "yoao-plugin-sdk"
 version = "0.2.0"
-source = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { hash = "sha256:ceffb04662bf2ac670933aa707cb99931870188950501b62bbab4fe6b301b8c3" }
-
-[package.metadata]
-requires-dist = [
-    { name = "build", marker = "extra == 'dev'", specifier = ">=1.2,<2" },
-    { name = "cryptography", marker = "extra == 'inference'", specifier = ">=43.0.0" },
-    { name = "cryptography", marker = "extra == 'inference-runtime'", specifier = ">=43.0.0" },
-    { name = "fastapi", marker = "extra == 'inference'", specifier = ">=0.115" },
-    { name = "fastapi", marker = "extra == 'inference-runtime'", specifier = ">=0.110" },
-    { name = "httpx", marker = "extra == 'inference'", specifier = ">=0.27" },
-    { name = "httpx", marker = "extra == 'inference-runtime'", specifier = ">=0.27" },
-    { name = "numpy", marker = "extra == 'mask'", specifier = ">=1.24" },
-    { name = "opencv-python-headless", marker = "extra == 'mask'", specifier = ">=4.8" },
-    { name = "pillow", marker = "extra == 'inference'", specifier = ">=10.0" },
-    { name = "pillow", marker = "extra == 'inference-runtime'", specifier = ">=10.0" },
-    { name = "pydantic", specifier = ">=2.5" },
-    { name = "pyjwt", marker = "extra == 'dev'", specifier = ">=2.8,<3" },
-    { name = "pyjwt", marker = "extra == 'qualification'", specifier = ">=2.8,<3" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
-    { name = "shapely", marker = "extra == 'mask'", specifier = ">=2.0" },
-    { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
-    { name = "uvicorn", marker = "extra == 'inference'", specifier = ">=0.30" },
-    { name = "uvicorn", marker = "extra == 'qualification'", specifier = ">=0.29" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference'", specifier = ">=0.21.0,<0.22" },
-    { name = "yoao-sdk", extras = ["protocol"], marker = "extra == 'inference-runtime'", specifier = ">=0.21.0,<0.22" },
+sdist = { url = "https://files.pythonhosted.org/packages/9c/5a/9de33f20baab0707637ed74f34a49220216aa821134e67d350bd605de49c/yoao_plugin_sdk-0.2.0.tar.gz", hash = "sha256:62c06a2f414cce550397c7dd41c72778dfadbc328f38614db785ee01afb45577", size = 181246, upload-time = "2026-12-28T17:51:05.409Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d1/2f/cf5ed070dfa1cb2699290937252195335287ce08d6f91cabbe028e711906/yoao_plugin_sdk-0.2.0-py3-none-any.whl", hash = "sha256:626d796e0ea3a3440b0237e30abe4916b116abf1ad91d209ab18fd0572234291", size = 190081, upload-time = "2026-12-28T17:51:04.207Z" },
 ]
-provides-extras = ["inference-runtime", "inference", "mask", "qualification", "format", "trainer", "dev"]
 
 [[package]]
 name = "yoao-trainer-libreyolo"
@@ -1735,6 +1711,6 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "torch", marker = "extra == 'ml'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu132" },
     { name = "torchvision", marker = "extra == 'ml'", specifier = "==0.29.1", index = "https://download.pytorch.org/whl/cu132" },
-    { name = "yoao-plugin-sdk", url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" },
+    { name = "yoao-plugin-sdk", specifier = "==0.2.0" },
 ]
 provides-extras = ["ml", "dev"]

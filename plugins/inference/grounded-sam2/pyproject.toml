@@ -74,8 +74,6 @@ requires-dist = [
 ]
 
 [tool.uv.sources]
-yoao-plugin-sdk = { url = "https://github.com/YOAO-Labs/Plugin-SDK/archive/168815600ce007037b602caabd1a19fc9f9640af.tar.gz", subdirectory = "packages/python" }
-yoao-sdk = { url = "https://github.com/YOAO-Labs/YOAO/archive/4dd5243e681cc70f828cec83ceb31f128d68341d.tar.gz", subdirectory = "packages/python-sdk" }
 sam-2 = { path = "vendor/grounded-sam-2" }
 groundingdino = { path = "vendor" }
 torch = { index = "pytorch-cu121" }
