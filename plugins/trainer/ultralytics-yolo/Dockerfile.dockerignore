@@ -1,0 +1,15 @@
+*
+!plugins/
+plugins/*
+!plugins/trainer/
+plugins/trainer/*
+!plugins/trainer/ultralytics-yolo/
+plugins/trainer/ultralytics-yolo/.venv/
+plugins/trainer/ultralytics-yolo/build/
+plugins/trainer/ultralytics-yolo/dist/
+plugins/trainer/ultralytics-yolo/*.egg-info/
+plugins/trainer/ultralytics-yolo/**/__pycache__/
+plugins/trainer/ultralytics-yolo/.pytest_cache/
+plugins/trainer/ultralytics-yolo/**/*.pyc
+plugins/trainer/ultralytics-yolo/**/*.pt
+plugins/trainer/ultralytics-yolo/**/*.onnx

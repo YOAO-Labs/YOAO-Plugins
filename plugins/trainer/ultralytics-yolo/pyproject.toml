@@ -1,5 +1,5 @@
 [project]
-name = "yoao-trainer-ultralytics"
+name = "yoao-trainer-ultralytics-yolo"
 version = "1.0.0"
 description = "Official Ultralytics YOLO 8.4.183 detection and instance segmentation trainer plugin for YOAO"
 readme = "README.md"
@@ -29,7 +29,7 @@ dev = [
 ]
 
 [project.scripts]
-yoao-trainer-ultralytics = "yoao_trainer_ultralytics.cli:main"
+yoao-trainer-ultralytics-yolo = "yoao_trainer_ultralytics.cli:main"
 
 [build-system]
 requires = ["setuptools>=77", "wheel"]
@@ -46,7 +46,7 @@ yoao_trainer_ultralytics = [
 ]
 
 [tool.setuptools.data-files]
-"share/yoao-trainer-ultralytics" = ["manifest.json", "icon.svg"]
+"share/yoao-trainer-ultralytics-yolo" = ["manifest.json", "icon.svg"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu132" }

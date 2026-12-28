@@ -1,5 +1,5 @@
 [project]
-name = "yoao-yolo-plugin"
+name = "yoao-ultralytics-yolo-plugin"
 version = "0.1.0"
 description = "YOLO (Ultralytics) inference plugin for YOAO — det/seg/pose/obb multi-task, multi-series"
 license = "MIT"
@@ -52,7 +52,7 @@ include-package-data = true
 yolo_plugin = ["pretrained-assets.json"]
 
 [tool.setuptools.data-files]
-"share/yoao-yolo-plugin" = ["manifest.json", "icon.svg"]
+"share/yoao-ultralytics-yolo-plugin" = ["manifest.json", "icon.svg"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu132" }

@@ -1,7 +1,7 @@
 # Build context: the YOAO-Plugins repository root.
 FROM mirror.gcr.io/pytorch/pytorch:2.14.1-cuda13.2-cudnn9-runtime@sha256:c4ab67f95221a342dff0e8ca4543a7b8885f79f7a0029c0e2e39685d5eaf1722
 
-LABEL io.yoao.plugin.manifest='{"manifest_schema":"yoao-extension-manifest/v1","extension_point":"trainer","plugin_id":"yoao.trainer.ultralytics","version":"1.0.0","display_name":"Ultralytics YOLO Trainer","description":"Official Ultralytics YOLO 8.4.183 detection and instance segmentation trainer plugin for YOAO.","homepage":"https://github.com/YOAO-Labs/YOAO-Plugins","publisher":"YOAO Official","license":"AGPL-3.0-only","protocol_version":"yoao-trainer/v1","entrypoint":["yoao-trainer-ultralytics"],"capabilities":["train","evaluate","preview","export_weights"],"resource":{"memory_mb":8192},"extension":{"framework_id":"ultralytics","framework_version":"8.4.183","requires_gpu":true,"python_version":">=3.11,<3.14","lockfile":"uv.lock","lockfile_sha256":"a9cef7126613bb685f093585f2c312692118e8786f33a5f330baad7728e79922","target_artifacts":[{"os":"linux","arch":"amd64","device":"cuda","execution_mode":"uv_venv","python_version":">=3.11,<3.14","lockfile":"uv.lock","lockfile_sha256":"a9cef7126613bb685f093585f2c312692118e8786f33a5f330baad7728e79922","entrypoint":["yoao-trainer-ultralytics"]},{"os":"linux","arch":"amd64","device":"cpu","execution_mode":"uv_venv","python_version":">=3.11,<3.14","lockfile":"uv.lock","lockfile_sha256":"a9cef7126613bb685f093585f2c312692118e8786f33a5f330baad7728e79922","entrypoint":["yoao-trainer-ultralytics"]}]},"icon":"icon.svg"}'
+LABEL io.yoao.plugin.manifest='{"manifest_schema":"yoao-extension-manifest/v1","extension_point":"trainer","plugin_id":"yoao.trainer.ultralytics-yolo","version":"1.0.0","display_name":"Ultralytics YOLO Trainer","description":"Official Ultralytics YOLO 8.4.183 detection and instance segmentation trainer plugin for YOAO.","homepage":"https://github.com/YOAO-Labs/YOAO-Plugins","publisher":"YOAO Official","license":"AGPL-3.0-only","protocol_version":"yoao-trainer/v1","entrypoint":["yoao-trainer-ultralytics-yolo"],"capabilities":["train","evaluate","preview","export_weights"],"resource":{"memory_mb":8192},"extension":{"framework_id":"ultralytics","framework_version":"8.4.183","requires_gpu":true,"python_version":">=3.11,<3.14","lockfile":"uv.lock","lockfile_sha256":"80cdc0cabd476e92e962fcd8e3b5b0e35b06cf90352ac14d9480bbd828a2463c","target_artifacts":[{"os":"linux","arch":"amd64","device":"cuda","execution_mode":"uv_venv","python_version":">=3.11,<3.14","lockfile":"uv.lock","lockfile_sha256":"80cdc0cabd476e92e962fcd8e3b5b0e35b06cf90352ac14d9480bbd828a2463c","entrypoint":["yoao-trainer-ultralytics-yolo"]},{"os":"linux","arch":"amd64","device":"cpu","execution_mode":"uv_venv","python_version":">=3.11,<3.14","lockfile":"uv.lock","lockfile_sha256":"80cdc0cabd476e92e962fcd8e3b5b0e35b06cf90352ac14d9480bbd828a2463c","entrypoint":["yoao-trainer-ultralytics-yolo"]}]},"icon":"icon.svg"}'
 LABEL io.yoao.plugin.icon='PHN2ZyBmaWxsPSIjZmZmZmZmIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+VWx0cmFseXRpY3M8L3RpdGxlPjxwYXRoIGQ9Im0xMi43MzYgNy4zNDEtLjAwMiAyLjg5N2MuMDEyIDMuOTUzLTMuMTg4IDcuMTc3LTcuMDk4IDcuMTcxLTEuNTUzLS4wMDMtMi45NjctLjQ4LTQuMTEyLTEuMzEzIDIuMDU2IDMuNzI1IDUuOTk5IDYuMjQgMTAuNDggNi4yNDUgNi41MTEtLjAwMyAxMS44OTEtNS4zNDMgMTEuOTkyLTExLjkxbC0uMDAyLS4wMjdjLjAwNi0uMTUxIDAtMi45NTEuMDA2LTMuMDc1LS4wMS0zLjExNi0yLjUzOC01LjY3Ny01LjYzLTUuNjctMy4xMDUtLjAwNi01LjY0NSAyLjU0LTUuNjM0IDUuNjgzek01LjYyOSA0LjU3M0MyLjUyNSA0LjU3MyAwIDcuMTE4IDAgMTAuMjQ2czIuNTI1IDUuNjczIDUuNjMgNS42NzNjMy4xMDMgMCA1LjYyOS0yLjU0NSA1LjYyOS01LjY3M3MtMi41MjYtNS42NzMtNS42My01LjY3MyIvPjwvc3ZnPgo='
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -19,19 +19,19 @@ RUN python -m venv --system-site-packages /opt/trainer-venv
 ENV VIRTUAL_ENV=/opt/trainer-venv PATH=/opt/trainer-venv/bin:$PATH
 
 WORKDIR /app
-COPY plugins/trainer/ultralytics/requirements.lock /tmp/requirements.lock
+COPY plugins/trainer/ultralytics-yolo/requirements.lock /tmp/requirements.lock
 RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock
 
 RUN printf 'yoao-plugin-sdk==0.1.0 --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1\n' > /tmp/plugin-sdk.lock \
     && python -m pip install --no-deps --require-hashes -r /tmp/plugin-sdk.lock \
     && rm -f /tmp/plugin-sdk.lock
 
-COPY plugins/trainer/ultralytics/ /tmp/ultralytics-trainer/
-RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/ultralytics-trainer \
-    && python -m pip install --no-deps /tmp/wheels/yoao_trainer_ultralytics-*.whl \
-    && cp /tmp/ultralytics-trainer/manifest.json /tmp/ultralytics-trainer/icon.svg /app/ \
+COPY plugins/trainer/ultralytics-yolo/ /tmp/ultralytics-yolo-trainer/
+RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/ultralytics-yolo-trainer \
+    && python -m pip install --no-deps /tmp/wheels/yoao_trainer_ultralytics_yolo-*.whl \
+    && cp /tmp/ultralytics-yolo-trainer/manifest.json /tmp/ultralytics-yolo-trainer/icon.svg /app/ \
     && python -c "import torch, torchvision, ultralytics, yoao_plugin_sdk, yoao_trainer_ultralytics; assert torch.__version__ == '2.14.1+cu132'; assert torchvision.__version__ == '0.29.1+cu132'; assert ultralytics.__version__ == '8.4.183'" \
-    && rm -rf /tmp/ultralytics-trainer /tmp/wheels /tmp/requirements.lock \
+    && rm -rf /tmp/ultralytics-yolo-trainer /tmp/wheels /tmp/requirements.lock \
     && groupadd --gid 10001 yoao \
     && useradd --uid 10001 --gid 10001 --home-dir /tmp --no-create-home --shell /usr/sbin/nologin yoao \
     && mkdir -p /tmp/ultralytics /tmp/matplotlib \
@@ -40,4 +40,4 @@ RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/ultra
 
 USER 10001:10001
 
-ENTRYPOINT ["yoao-trainer-ultralytics"]
+ENTRYPOINT ["yoao-trainer-ultralytics-yolo"]

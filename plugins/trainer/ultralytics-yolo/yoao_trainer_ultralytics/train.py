@@ -581,5 +581,5 @@ def run_train_cli(spec_path: Path, output_dir: Path) -> int:
         spec_path,
         output_dir,
         lambda spec, out_dir, sp: run_train(spec, out_dir, spec_path=sp),
-        logger_prefix="yoao-trainer-ultralytics",
+        logger_prefix="yoao-trainer-ultralytics-yolo",
     )

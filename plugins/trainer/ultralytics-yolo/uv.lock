@@ -1427,7 +1427,7 @@ wheels = [
 ]
 
 [[package]]
-name = "yoao-trainer-ultralytics"
+name = "yoao-trainer-ultralytics-yolo"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [

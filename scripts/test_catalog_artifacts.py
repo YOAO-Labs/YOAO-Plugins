@@ -64,12 +64,12 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
         assert 1 <= len(icon_bytes) <= 65536
         assert hashlib.sha256(icon_bytes).hexdigest() == icon_sha
 
-    for inference_id in ("yolo", "rapidocr", "sam3", "grounded-sam2", "onnxtools", "libreyolo"):
+    for inference_id in ("ultralytics-yolo", "rapidocr", "sam3", "grounded-sam2", "onnxtools", "libreyolo"):
         assert inference_id in by_id, f"missing {inference_id} in catalog index"
         assert by_id[inference_id]["extension_point"] == "inference"
         assert by_id[inference_id]["protocol_version"] == "yoao-inference/v2"
 
-    for required in ("rapidocr", "yolo", "libreyolo", "yoao.trainer.ultralytics"):
+    for required in ("rapidocr", "ultralytics-yolo", "libreyolo", "yoao.trainer.ultralytics-yolo"):
         assert required in by_id, f"missing {required} in catalog index"
         entry = by_id[required]
         assert entry.get("target_artifacts"), f"{required} missing target_artifacts"
@@ -85,7 +85,7 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
     }
     assert {t["execution_mode"] for t in rapidocr["target_artifacts"]} == {"uv_venv"}
 
-    yolo = by_id["yolo"]
+    yolo = by_id["ultralytics-yolo"]
     assert len(yolo["weights"]) >= 2
     assert all(
         w["redistributable"] is False and w["auth_scope"] == "license:agpl-3.0" for w in yolo["weights"]
@@ -100,8 +100,8 @@ def test_catalog_index_and_all_manifests_are_valid_and_in_sync() -> None:
     )
     assert {t["execution_mode"] for t in libreyolo["target_artifacts"]} == {"uv_venv"}
 
-    assert len(by_id["yoao.trainer.ultralytics"]["entrypoint_digest"]) == 64
-    assert {t["execution_mode"] for t in by_id["yoao.trainer.ultralytics"]["target_artifacts"]} == {"uv_venv"}
+    assert len(by_id["yoao.trainer.ultralytics-yolo"]["entrypoint_digest"]) == 64
+    assert {t["execution_mode"] for t in by_id["yoao.trainer.ultralytics-yolo"]["target_artifacts"]} == {"uv_venv"}
     assert len(by_id["yoao.trainer.libreyolo"]["entrypoint_digest"]) == 64
     assert "target_artifacts" not in by_id["yoao.trainer.libreyolo"]
     assert "ghcr.io/yoao-labs/" not in json.dumps(index)
@@ -155,17 +155,17 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
     packager = _load_uv_packager()
     validator = _load_validator()
 
-    plugin_dir = tmp_path / "plugins" / "inference" / "yolo"
+    plugin_dir = tmp_path / "plugins" / "inference" / "ultralytics-yolo"
     plugin_dir.mkdir(parents=True)
     icon_bytes = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'/>"
     (plugin_dir / "icon.svg").write_bytes(icon_bytes)
-    (plugin_dir / "pyproject.toml").write_text('[project]\nname = "yoao-yolo-plugin"\nversion = "0.1.0"\n')
+    (plugin_dir / "pyproject.toml").write_text('[project]\nname = "yoao-ultralytics-yolo-plugin"\nversion = "0.1.0"\n')
     (plugin_dir / "manifest.json").write_text(
         json.dumps(
             {
                 "manifest_schema": "yoao-extension-manifest/v1",
                 "extension_point": "inference",
-                "plugin_id": "yolo",
+                "plugin_id": "ultralytics-yolo",
                 "version": "0.1.0",
                 "publisher": "YOAO Official",
                 "license": "MIT",
@@ -223,7 +223,7 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
     )
     publisher = tmp_path / "publisher"
     publisher.mkdir()
-    wheel_path = publisher / "yoao_yolo_plugin-0.1.0-py3-none-any.whl"
+    wheel_path = publisher / "yoao_ultralytics_yolo_plugin-0.1.0-py3-none-any.whl"
     wheel_path.write_bytes(b"wheel-bytes")
     output = tmp_path / "output"
     (output / "release").mkdir(parents=True)
@@ -232,8 +232,8 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
         packager,
         "runtime_inputs",
         lambda *_args, **_kwargs: {
-            "requirements.lock": b"./wheels/yoao_yolo_plugin-0.1.0-py3-none-any.whl\n",
-            "wheels/yoao_yolo_plugin-0.1.0-py3-none-any.whl": b"wheel-bytes",
+            "requirements.lock": b"./wheels/yoao_ultralytics_yolo_plugin-0.1.0-py3-none-any.whl\n",
+            "wheels/yoao_ultralytics_yolo_plugin-0.1.0-py3-none-any.whl": b"wheel-bytes",
         },
     )
 
@@ -241,9 +241,9 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
         plugin_dir, publisher, "catalog-2026.12.28", output
     )
     assert len(checksums) == 1
-    assert summary["plugin_id"] == "yolo"
-    archive = output / "release" / "yolo-0.1.0-linux-amd64-cpu.zip"
-    assert packager.resolve_selected_plugins(["rapidocr, yolo"]) == ["rapidocr", "yolo"]
+    assert summary["plugin_id"] == "ultralytics-yolo"
+    archive = output / "release" / "ultralytics-yolo-0.1.0-linux-amd64-cpu.zip"
+    assert packager.resolve_selected_plugins(["rapidocr, ultralytics-yolo"]) == ["rapidocr", "ultralytics-yolo"]
     assert packager.resolve_selected_plugins([]) == list(packager.PLUGINS)
     meta = packager.build_release_metadata("catalog-2026.12.28", "a" * 40, [summary])
     assert meta["title"] == "YOAO Plugins Catalog 2026.12.28"
@@ -252,7 +252,7 @@ def test_build_uv_packages_packs_declared_icon_and_rejects_invalid_icons(
             "manifest.json",
             "icon.svg",
             "requirements.lock",
-            "wheels/yoao_yolo_plugin-0.1.0-py3-none-any.whl",
+            "wheels/yoao_ultralytics_yolo_plugin-0.1.0-py3-none-any.whl",
         }
         packed_manifest = json.loads(package.read("manifest.json"))
         assert packed_manifest["icon"] == "icon.svg"

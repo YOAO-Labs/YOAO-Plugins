@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 | [安装指南](INSTALL.zh-CN.md)
 
-`yoao-yolo-plugin` 是基于 Ultralytics YOLO `8.4.183` 与固定版本 Ultralytics CLIP 分支实现的 YOAO 多任务推理插件。插件遵循 YOAO ML Backend 协议 v2.2，提供模型池化的 PyTorch 推理运行时，同时支持官方预训练模型与平台受管训练模型。
+`yoao-ultralytics-yolo-plugin` 是基于 Ultralytics YOLO `8.4.183` 与固定版本 Ultralytics CLIP 分支实现的 YOAO 多任务推理插件。插件遵循 YOAO ML Backend 协议 v2.2，提供模型池化的 PyTorch 推理运行时，同时支持官方预训练模型与平台受管训练模型。
 
 ## 能力与模型
 

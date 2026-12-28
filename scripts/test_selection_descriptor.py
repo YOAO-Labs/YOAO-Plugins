@@ -49,7 +49,7 @@ class SelectionDescriptorTests(unittest.TestCase):
         self.assertEqual(pipeline, sorted(detector + classifier, key=lambda item: item["path"]))
 
     def test_yolo_dependencies_and_prepared_precedence(self):
-        result = self.build("yolo")
+        result = self.build("ultralytics-yolo")
         def paths(model, series="yolo11", size="s"):
             return {a["path"] for a in self.lookup(result, model, series=series, size=size)["assets"]}
         self.assertEqual(paths("track"), paths("detect"))
@@ -60,14 +60,14 @@ class SelectionDescriptorTests(unittest.TestCase):
         cache = self.root / "model-assets"
         cache.mkdir()
         (cache / "assets.json").write_text(json.dumps({"version": 1, "assets": [{"filename": "yolo11s.pt", "sha256": item["sha256"], "size_bytes": item["size_bytes"]}]}))
-        fallback = self.build("yolo")
+        fallback = self.build("ultralytics-yolo")
         self.assertEqual(self.lookup(fallback, "detect", series="yolo11", size="s")["assets"][0]["path"], "model-assets/yolo11s.pt")
         (cache / (item["sha256"] + ".pt")).touch()
-        prepared = self.build("yolo")
+        prepared = self.build("ultralytics-yolo")
         self.assertEqual(self.lookup(prepared, "detect", series="yolo11", size="s")["assets"][0]["path"], "model-assets/" + item["sha256"] + ".pt")
         (cache / "assets.json").write_text(json.dumps({"version": 1, "assets": [{"filename": "yolo11s.pt", "sha256": "0" * 64, "size_bytes": item["size_bytes"]}]}))
         with self.assertRaisesRegex(ValueError, "differs"):
-            self.build("yolo")
+            self.build("ultralytics-yolo")
 
     def test_rejects_duplicate_selections_and_paths(self):
         groups = generator.selections_onnx(self.root)

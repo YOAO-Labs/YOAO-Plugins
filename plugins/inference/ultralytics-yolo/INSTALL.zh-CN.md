@@ -2,7 +2,7 @@
 
 [English](INSTALL.md) | 简体中文 | [插件介绍](README.zh-CN.md)
 
-本文说明 `yoao-yolo-plugin` 的权重准备、配置与运行环境要求，插件能力与许可条款请见[插件介绍](README.zh-CN.md)。
+本文说明 `yoao-ultralytics-yolo-plugin` 的权重准备、配置与运行环境要求，插件能力与许可条款请见[插件介绍](README.zh-CN.md)。
 
 ## 模型权重与资产
 

@@ -9,7 +9,7 @@ lines = [
     "# Generated from uv.lock; binary packages come from the immutable Docker base."
 ]
 excluded = {
-    "yoao-yolo-plugin",
+    "yoao-ultralytics-yolo-plugin",
     "yoao-plugin-sdk",
     "yoao-sdk",
     "clip",

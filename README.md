@@ -23,7 +23,7 @@ CUDA services verify the allocated GPU and measure memory release at startup. Th
 | Plugin | Install | Description |
 | --- | --- | --- |
 | [LibreYOLO](plugins/inference/libreyolo/README.md) | [Install Guide](plugins/inference/libreyolo/INSTALL.md) | Object detection inference plugin based on LibreYOLO (YOLOv9), with no Ultralytics dependency |
-| [YOLO](plugins/inference/yolo/README.md) | [Install Guide](plugins/inference/yolo/INSTALL.md) | Multi-task inference plugin based on Ultralytics YOLO supporting detection, instance segmentation, pose estimation, oriented bounding boxes (OBB), open-vocabulary detection and segmentation, visual exemplar prompts, and video tracking |
+| [Ultralytics YOLO](plugins/inference/ultralytics-yolo/README.md) | [Install Guide](plugins/inference/ultralytics-yolo/INSTALL.md) | Multi-task inference plugin based on Ultralytics YOLO supporting detection, instance segmentation, pose estimation, oriented bounding boxes (OBB), open-vocabulary detection and segmentation, visual exemplar prompts, and video tracking |
 | [RapidOCR](plugins/inference/rapidocr/README.md) | [Install Guide](plugins/inference/rapidocr/INSTALL.md) | ONNX-based OCR inference plugin built on RapidOCR for text detection, text recognition, and end-to-end OCR |
 | [ONNX Tools](plugins/inference/onnxtools/README.md) | [Install Guide](plugins/inference/onnxtools/INSTALL.md) | Two-stage vehicle attribute inference plugin built on ONNX Tools for vehicle detection and vehicle type and color classification |
 | [Grounded-SAM2](plugins/inference/grounded-sam2/README.md) | [Install Guide](plugins/inference/grounded-sam2/INSTALL.md) | Open-vocabulary detection, interactive image segmentation, and video tracking plugin based on GroundingDINO and SAM 2.1 |
@@ -33,7 +33,7 @@ CUDA services verify the allocated GPU and measure memory release at startup. Th
 
 | Plugin | Install | Description |
 | --- | --- | --- |
-| [Ultralytics YOLO](plugins/trainer/ultralytics/README.md) | [Install Guide](plugins/trainer/ultralytics/INSTALL.md) | Object detection and instance segmentation trainer plugin based on Ultralytics YOLO, supporting YOLOv8, YOLO11, YOLO26, and offline augmentation preview (runtime dependency is AGPL-3.0-only) |
+| [Ultralytics YOLO](plugins/trainer/ultralytics-yolo/README.md) | [Install Guide](plugins/trainer/ultralytics-yolo/INSTALL.md) | Object detection and instance segmentation trainer plugin based on Ultralytics YOLO, supporting YOLOv8, YOLO11, YOLO26, and offline augmentation preview (runtime dependency is AGPL-3.0-only) |
 | [LibreYOLO](plugins/trainer/libreyolo/README.md) | [Install Guide](plugins/trainer/libreyolo/INSTALL.md) | Object detection trainer plugin based on LibreYOLO (LibreYOLO9), MIT-licensed with no Ultralytics dependency |
 
 ### Format adapter plugins (`plugins/format-adapter/`)

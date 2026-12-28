@@ -22,10 +22,10 @@ import zipfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGINS = ("rapidocr", "yolo", "libreyolo")
+PLUGINS = ("rapidocr", "ultralytics-yolo", "libreyolo")
 DISPLAY_LABELS = {
     "rapidocr": "RapidOCR",
-    "yolo": "YOLO",
+    "ultralytics-yolo": "Ultralytics YOLO",
     "libreyolo": "LibreYOLO",
 }
 RELEASES = "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download"
@@ -305,7 +305,8 @@ def build_plugin(plugin, publisher, release_tag, output):
         ocr_runtime = rapidocr_runtime(
             next(p for p in packages if p["name"] == "rapidocr"), catalog["weights"]
         )
-    (wheel,) = publisher.glob(f"yoao_{plugin.name}_plugin-{version}-*.whl")
+    dist_slug = plugin.name.replace("-", "_")
+    (wheel,) = publisher.glob(f"yoao_{dist_slug}_plugin-{version}-*.whl")
     overlay = output / "catalog" / "plugins" / "inference" / plugin.name
     profiles = {}
     for target in targets:

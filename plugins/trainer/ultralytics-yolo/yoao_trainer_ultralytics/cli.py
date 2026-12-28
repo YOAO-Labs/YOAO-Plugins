@@ -32,7 +32,7 @@ from .evaluation import describe_evaluators
 from .policies import policy_digests
 from .validation import validate_config
 
-_CLI_PROG = "yoao-trainer-ultralytics"
+_CLI_PROG = "yoao-trainer-ultralytics-yolo"
 _CLI_DESCRIPTION = "Official Ultralytics YOLO 8.4.183 trainer plugin (yoao-trainer/v1)."
 
 

@@ -2,24 +2,24 @@
 
 [English](INSTALL.md) | 简体中文 | [插件介绍](README.zh-CN.md)
 
-本文说明 `yoao-trainer-ultralytics` 的 CLI 子命令与运行环境要求，插件能力与许可条款请见[插件介绍](README.zh-CN.md)。
+本文说明 `yoao-trainer-ultralytics-yolo` 的 CLI 子命令与运行环境要求，插件能力与许可条款请见[插件介绍](README.zh-CN.md)。
 
 ## CLI 子命令
 
-容器入口为 `yoao-trainer-ultralytics`：
+容器入口为 `yoao-trainer-ultralytics-yolo`：
 
 ```sh
 # 输出 TrainerCapabilitiesV1 JSON（架构列表、基础权重 SHA-256 目录、参数 schema）
-yoao-trainer-ultralytics describe
+yoao-trainer-ultralytics-yolo describe
 
 # 校验训练配置并输出 ValidateConfigResultV1 JSON（校验不通过时同样返回退出码 0）
-yoao-trainer-ultralytics validate-config --spec /work/input/config-spec.json
+yoao-trainer-ultralytics-yolo validate-config --spec /work/input/config-spec.json
 
 # 执行离线固定批大小训练、评估并生成回执产物
-yoao-trainer-ultralytics train --spec /work/input/spec.json --output /work/output
+yoao-trainer-ultralytics-yolo train --spec /work/input/spec.json --output /work/output
 
 # 执行纯 CPU 确定性数据增强预览（输出 preview-*.png 与 report.json）
-yoao-trainer-ultralytics preview --spec /work/input/spec.json --output /work/output
+yoao-trainer-ultralytics-yolo preview --spec /work/input/spec.json --output /work/output
 ```
 
 - `train` 在离线环境中禁用遥测并以确定性配置运行，产出支持断点续训的检查点、`input-membership.json`、单调递增的 `events.jsonl` 与原子写入的 `result.json` 回执。

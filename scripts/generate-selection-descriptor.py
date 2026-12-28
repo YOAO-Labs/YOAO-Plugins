@@ -64,10 +64,10 @@ def selections_onnx(root):
 
 
 def selections_yolo(root):
-    sys.path.insert(0, str(ROOT / "plugins/inference/yolo"))
+    sys.path.insert(0, str(ROOT / "plugins/inference/ultralytics-yolo"))
     import model_registry as registry
     from training_contract.assets import load_manifest
-    published = json.loads((ROOT / "plugins/inference/yolo/yolo_plugin/pretrained-assets.json").read_bytes())
+    published = json.loads((ROOT / "plugins/inference/ultralytics-yolo/yolo_plugin/pretrained-assets.json").read_bytes())
     by_name = {}
     for item in published["assets"] + published["inference_assets"]:
         name = item["filename"]
@@ -141,7 +141,7 @@ def build(plugin, version, artifact, manifest_sha, root):
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Data root must be a directory")
-    groups = {"libreyolo": selections_libreyolo, "yolo": selections_yolo, "rapidocr": selections_ocr, "onnxtools": selections_onnx, "grounded-sam2": selections_grounded_sam2, "sam3": selections_sam3}[plugin](root)
+    groups = {"libreyolo": selections_libreyolo, "ultralytics-yolo": selections_yolo, "rapidocr": selections_ocr, "onnxtools": selections_onnx, "grounded-sam2": selections_grounded_sam2, "sam3": selections_sam3}[plugin](root)
     seen, paths, selections = set(), {}, []
     for model, variants, assets in groups:
         key = (model, tuple(sorted(variants.items())))
@@ -163,7 +163,7 @@ def build(plugin, version, artifact, manifest_sha, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plugin", choices=("libreyolo", "yolo", "rapidocr", "onnxtools", "grounded-sam2", "sam3"), required=True)
+    parser.add_argument("--plugin", choices=("libreyolo", "ultralytics-yolo", "rapidocr", "onnxtools", "grounded-sam2", "sam3"), required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--artifact", required=True)
     parser.add_argument("--asset-manifest-sha256", required=True)

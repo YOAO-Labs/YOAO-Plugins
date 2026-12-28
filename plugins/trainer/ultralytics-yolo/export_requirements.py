@@ -9,7 +9,7 @@ lines = [
     "# Generated from uv.lock; binary Torch/CUDA packages come from the immutable Docker base."
 ]
 excluded = {
-    "yoao-trainer-ultralytics",
+    "yoao-trainer-ultralytics-yolo",
     "yoao-plugin-sdk",
     "pytest",
     "pluggy",

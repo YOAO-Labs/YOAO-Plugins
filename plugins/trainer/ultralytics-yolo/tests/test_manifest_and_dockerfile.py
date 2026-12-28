@@ -26,14 +26,14 @@ def test_manifest_passes_sdk_and_platform_contract() -> None:
     manifest = load_manifest_file(MANIFEST_PATH)
     assert manifest.manifest_schema == "yoao-extension-manifest/v1"
     assert manifest.extension_point == "trainer"
-    assert manifest.plugin_id == "yoao.trainer.ultralytics"
+    assert manifest.plugin_id == "yoao.trainer.ultralytics-yolo"
     assert manifest.version == "1.0.0"
     assert manifest.display_name == "Ultralytics YOLO Trainer"
     assert manifest.homepage == "https://github.com/YOAO-Labs/YOAO-Plugins"
     assert manifest.publisher == "YOAO Official"
     assert manifest.license == "AGPL-3.0-only"
     assert manifest.protocol_version == "yoao-trainer/v1"
-    assert manifest.entrypoint == ["yoao-trainer-ultralytics"]
+    assert manifest.entrypoint == ["yoao-trainer-ultralytics-yolo"]
     assert manifest.capabilities == ["train", "evaluate", "preview", "export_weights"]
     assert manifest.resource.model_dump() == {"memory_mb": 8192}
     assert manifest.extension["framework_id"] == "ultralytics"
@@ -78,7 +78,7 @@ def test_dockerfile_label_matches_manifest_and_enforces_runtime_invariants() -> 
     assert "chmod -R a+rX" in dockerfile
     assert "USER 10001:10001" in dockerfile
     assert "ultralytics.__version__ == '8.4.183'" in dockerfile
-    assert 'ENTRYPOINT ["yoao-trainer-ultralytics"]' in dockerfile
+    assert 'ENTRYPOINT ["yoao-trainer-ultralytics-yolo"]' in dockerfile
 
 
 def test_requirements_lock_pins_ultralytics_and_build_tools_with_hashes() -> None:
@@ -92,7 +92,7 @@ def test_requirements_lock_pins_ultralytics_and_build_tools_with_hashes() -> Non
     assert by_name["ultralytics"].startswith("ultralytics==8.4.183 ")
     assert "wheel" in by_name
     assert "setuptools" in by_name
-    for excluded in ("pytest", "torch", "torchvision", "yoao-plugin-sdk", "yoao-trainer-ultralytics"):
+    for excluded in ("pytest", "torch", "torchvision", "yoao-plugin-sdk", "yoao-trainer-ultralytics-yolo"):
         assert excluded not in by_name
     for line in lines:
         assert "--hash=sha256:" in line

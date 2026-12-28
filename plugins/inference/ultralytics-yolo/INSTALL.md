@@ -2,7 +2,7 @@
 
 English | [简体中文](INSTALL.zh-CN.md) | [Plugin Overview](README.md)
 
-Use this guide to stage weights, configure `yoao-yolo-plugin`, and verify runtime requirements alongside the capabilities and license terms in the [plugin overview](README.md).
+Use this guide to stage weights, configure `yoao-ultralytics-yolo-plugin`, and verify runtime requirements alongside the capabilities and license terms in the [plugin overview](README.md).
 
 ## Model weights and assets
 

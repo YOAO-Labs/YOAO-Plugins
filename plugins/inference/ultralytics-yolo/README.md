@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) | [Installation Guide](INSTALL.md)
 
-`yoao-yolo-plugin` is a multi-task inference plugin for YOAO built on Ultralytics YOLO `8.4.183` and the pinned Ultralytics CLIP fork. It implements YOAO ML Backend protocol v2.2 with a pooled PyTorch runtime and supports both stock pretrained models and managed trained checkpoints.
+`yoao-ultralytics-yolo-plugin` is a multi-task inference plugin for YOAO built on Ultralytics YOLO `8.4.183` and the pinned Ultralytics CLIP fork. It implements YOAO ML Backend protocol v2.2 with a pooled PyTorch runtime and supports both stock pretrained models and managed trained checkpoints.
 
 ## Capabilities and models
 

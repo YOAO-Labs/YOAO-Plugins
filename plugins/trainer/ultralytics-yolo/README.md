@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) | [Installation Guide](INSTALL.md)
 
-`yoao-trainer-ultralytics` (`yoao.trainer.ultralytics`) is the official `yoao-trainer/v1` trainer plugin for Ultralytics YOLO `8.4.183`. It supports offline object detection and instance segmentation training, configuration validation, and CPU-only augmentation preview under `yoao-extension-manifest/v1`.
+`yoao-trainer-ultralytics-yolo` (`yoao.trainer.ultralytics-yolo`) is the official `yoao-trainer/v1` trainer plugin for Ultralytics YOLO `8.4.183`. It supports offline object detection and instance segmentation training, configuration validation, and CPU-only augmentation preview under `yoao-extension-manifest/v1`.
 
 ## Capabilities
 

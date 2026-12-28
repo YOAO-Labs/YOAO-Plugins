@@ -14,10 +14,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("plugins/inference/libreyolo/native",)
-PLUGINS = ("libreyolo", "yolo", "rapidocr", "onnxtools", "grounded-sam2", "sam3")
+PLUGINS = ("libreyolo", "ultralytics-yolo", "rapidocr", "onnxtools", "grounded-sam2", "sam3")
 CATALOGS = {
     "libreyolo": ("yoao_libreyolo_plugin", "yoao_libreyolo_plugin/controlled-model-assets.json"),
-    "yolo": ("yoao_yolo_plugin", "yolo_plugin/pretrained-assets.json"),
+    "ultralytics-yolo": ("yoao_ultralytics_yolo_plugin", "yolo_plugin/pretrained-assets.json"),
     "rapidocr": ("yoao_rapidocr_plugin", None),
     "onnxtools": ("yoao_onnxtools_plugin", "/share/yoao-onnxtools-plugin/pretrained-model-assets.json"),
     "grounded-sam2": ("yoao_grounded_sam2_plugin", "grounded_sam2_plugin/pretrained-assets.json"),

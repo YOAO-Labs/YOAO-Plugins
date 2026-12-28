@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 | [安装指南](INSTALL.zh-CN.md)
 
-`yoao-trainer-ultralytics`（`yoao.trainer.ultralytics`）是面向 Ultralytics YOLO `8.4.183` 的官方 `yoao-trainer/v1` 训练器插件，遵循 `yoao-extension-manifest/v1` 清单规范，支持离线目标检测与实例分割训练、配置校验及纯 CPU 数据增强预览。
+`yoao-trainer-ultralytics-yolo`（`yoao.trainer.ultralytics-yolo`）是面向 Ultralytics YOLO `8.4.183` 的官方 `yoao-trainer/v1` 训练器插件，遵循 `yoao-extension-manifest/v1` 清单规范，支持离线目标检测与实例分割训练、配置校验及纯 CPU 数据增强预览。
 
 ## 支持的能力
 

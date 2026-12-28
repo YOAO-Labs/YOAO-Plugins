@@ -1,7 +1,7 @@
 {
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "trainer",
-  "plugin_id": "yoao.trainer.ultralytics",
+  "plugin_id": "yoao.trainer.ultralytics-yolo",
   "version": "1.0.0",
   "display_name": "Ultralytics YOLO Trainer",
   "description": "Official Ultralytics YOLO 8.4.183 detection and instance segmentation trainer plugin for YOAO.",
@@ -10,7 +10,7 @@
   "license": "AGPL-3.0-only",
   "protocol_version": "yoao-trainer/v1",
   "entrypoint": [
-    "yoao-trainer-ultralytics"
+    "yoao-trainer-ultralytics-yolo"
   ],
   "capabilities": [
     "train",
@@ -27,7 +27,7 @@
     "requires_gpu": true,
     "python_version": ">=3.11,<3.14",
     "lockfile": "uv.lock",
-    "lockfile_sha256": "a9cef7126613bb685f093585f2c312692118e8786f33a5f330baad7728e79922",
+    "lockfile_sha256": "80cdc0cabd476e92e962fcd8e3b5b0e35b06cf90352ac14d9480bbd828a2463c",
     "target_artifacts": [
       {
         "os": "linux",
@@ -36,9 +36,9 @@
         "execution_mode": "uv_venv",
         "python_version": ">=3.11,<3.14",
         "lockfile": "uv.lock",
-        "lockfile_sha256": "a9cef7126613bb685f093585f2c312692118e8786f33a5f330baad7728e79922",
+        "lockfile_sha256": "80cdc0cabd476e92e962fcd8e3b5b0e35b06cf90352ac14d9480bbd828a2463c",
         "entrypoint": [
-          "yoao-trainer-ultralytics"
+          "yoao-trainer-ultralytics-yolo"
         ]
       },
       {
@@ -48,9 +48,9 @@
         "execution_mode": "uv_venv",
         "python_version": ">=3.11,<3.14",
         "lockfile": "uv.lock",
-        "lockfile_sha256": "a9cef7126613bb685f093585f2c312692118e8786f33a5f330baad7728e79922",
+        "lockfile_sha256": "80cdc0cabd476e92e962fcd8e3b5b0e35b06cf90352ac14d9480bbd828a2463c",
         "entrypoint": [
-          "yoao-trainer-ultralytics"
+          "yoao-trainer-ultralytics-yolo"
         ]
       }
     ]

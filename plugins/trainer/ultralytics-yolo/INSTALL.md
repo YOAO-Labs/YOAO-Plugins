@@ -2,24 +2,24 @@
 
 English | [简体中文](INSTALL.zh-CN.md) | [Plugin Overview](README.md)
 
-Use this guide to run `yoao-trainer-ultralytics` CLI subcommands and verify runtime requirements alongside the capabilities and license terms in the [plugin overview](README.md).
+Use this guide to run `yoao-trainer-ultralytics-yolo` CLI subcommands and verify runtime requirements alongside the capabilities and license terms in the [plugin overview](README.md).
 
 ## CLI subcommands
 
-The container entrypoint is `yoao-trainer-ultralytics`:
+The container entrypoint is `yoao-trainer-ultralytics-yolo`:
 
 ```sh
 # Emit TrainerCapabilitiesV1 JSON (architectures, base-asset SHA-256 catalog, parameter schema)
-yoao-trainer-ultralytics describe
+yoao-trainer-ultralytics-yolo describe
 
 # Validate a training spec and emit ValidateConfigResultV1 JSON (exits 0 even when valid=false)
-yoao-trainer-ultralytics validate-config --spec /work/input/config-spec.json
+yoao-trainer-ultralytics-yolo validate-config --spec /work/input/config-spec.json
 
 # Run offline fixed-batch training, evaluation, and receipt generation
-yoao-trainer-ultralytics train --spec /work/input/spec.json --output /work/output
+yoao-trainer-ultralytics-yolo train --spec /work/input/spec.json --output /work/output
 
 # Run CPU-only deterministic augmentation preview (preview-*.png and report.json)
-yoao-trainer-ultralytics preview --spec /work/input/spec.json --output /work/output
+yoao-trainer-ultralytics-yolo preview --spec /work/input/spec.json --output /work/output
 ```
 
 - `train` runs offline with telemetry disabled, deterministic settings, resume-aware checkpointing, `input-membership.json`, monotonic `events.jsonl`, and atomic `result.json` receipts.

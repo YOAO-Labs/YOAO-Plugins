@@ -18,7 +18,7 @@ def _plugin_env(tmp_path):
         YOAO_PLUGIN_TOKEN_FILE=str(token_file),
         YOAO_PLUGIN_DATA_DIR=str(tmp_path / "data"),
         YOAO_PLUGIN_DEVICE="cpu",
-        YOAO_PLUGIN_ID="yolo",
+        YOAO_PLUGIN_ID="ultralytics-yolo",
         YOAO_PLUGIN_VERSION="0.1.0",
         YOAO_PLUGIN_REGISTRY_ID=registry,
         ROUTE_REGISTRY_ID=registry,
@@ -61,13 +61,13 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
             assert client.get("/setup", headers={"Authorization": "Bearer wrong"}).status_code == 403
             setup = client.get("/setup", headers=auth)
             assert setup.status_code == 200
-            assert setup.json()["plugin_identity"] == {"plugin_id": "yolo", "version": "0.1.0"}
+            assert setup.json()["plugin_identity"] == {"plugin_id": "ultralytics-yolo", "version": "0.1.0"}
             assert setup.json()["terminal_lifecycle"] == {"terminal_drain_endpoint": "/lifecycle/terminal-drain"}
             models = setup.json()["models"]
             cpu_manifest = InferenceExtensionManifestV1.model_validate({
                 "manifest_schema": "yoao-extension-manifest/v1",
                 "extension_point": "inference",
-                "plugin_id": "yolo", "version": "0.1.0", "publisher": "test",
+                "plugin_id": "ultralytics-yolo", "version": "0.1.0", "publisher": "test",
                 "license": "NOASSERTION", "protocol_version": "yoao-inference/v2",
                 "artifact": "example/yolo@sha256:" + "0" * 64,
                 "entrypoint": ["uvicorn"],

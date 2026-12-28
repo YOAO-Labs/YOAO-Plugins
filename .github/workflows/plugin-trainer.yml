@@ -14,8 +14,8 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
-  trainer-ultralytics-python312:
-    name: Plugin trainer Ultralytics Python 3.12 CPU
+  trainer-ultralytics-yolo-python312:
+    name: Plugin trainer Ultralytics YOLO Python 3.12 CPU
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -23,17 +23,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build and verify Ultralytics trainer wheel on CPU
+      - name: Build and verify Ultralytics YOLO trainer wheel on CPU
         run: |
-          python -m venv "$RUNNER_TEMP/venv-ultralytics"
-          "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pillow pyyaml numpy
-          "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --no-deps 'yoao-plugin-sdk==0.1.0'
-          "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/ultralytics
-          "$RUNNER_TEMP/venv-ultralytics/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_ultralytics-*.whl
-          "$RUNNER_TEMP/venv-ultralytics/bin/yoao-plugin" validate plugins/trainer/ultralytics/manifest.json
-          "$RUNNER_TEMP/venv-ultralytics/bin/yoao-plugin" trainer check --manifest plugins/trainer/ultralytics/manifest.json --entrypoint "$RUNNER_TEMP/venv-ultralytics/bin/yoao-trainer-ultralytics" --skip-train > "$RUNNER_TEMP/ultralytics-check.json"
-          "$RUNNER_TEMP/venv-ultralytics/bin/yoao-trainer-ultralytics" describe > "$RUNNER_TEMP/ultralytics-capabilities.json"
-          "$RUNNER_TEMP/venv-ultralytics/bin/pytest" -q plugins/trainer/ultralytics/tests
+          python -m venv "$RUNNER_TEMP/venv-ultralytics-yolo"
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pillow pyyaml numpy
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps 'yoao-plugin-sdk==0.1.0'
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/ultralytics-yolo
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_ultralytics_yolo-*.whl
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-plugin" validate plugins/trainer/ultralytics-yolo/manifest.json
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-plugin" trainer check --manifest plugins/trainer/ultralytics-yolo/manifest.json --entrypoint "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-trainer-ultralytics-yolo" --skip-train > "$RUNNER_TEMP/ultralytics-yolo-check.json"
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-trainer-ultralytics-yolo" describe > "$RUNNER_TEMP/ultralytics-yolo-capabilities.json"
+          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/pytest" -q plugins/trainer/ultralytics-yolo/tests
 
   trainer-libreyolo-python312:
     name: Plugin trainer LibreYOLO Python 3.12 CPU
