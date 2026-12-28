@@ -212,6 +212,7 @@ jobs:
     timeout-minutes: 60
     env:
       CUDA_VISIBLE_DEVICES: ''
+      SAM2_BUILD_CUDA: '0'
       NVIDIA_VISIBLE_DEVICES: void
       HF_HUB_OFFLINE: '1'
       TRANSFORMERS_OFFLINE: '1'
@@ -221,6 +222,9 @@ jobs:
         working-directory: plugins/inference/grounded-sam2
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'

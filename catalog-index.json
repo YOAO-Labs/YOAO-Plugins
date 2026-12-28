@@ -15,13 +15,13 @@
       "icon_sha256": "92337f730e6ce685df3f214415c6129714894abe6e4fdf6783bc27758f39d4f0",
       "python_version": ">=3.10,<3.11",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "5bedbfc0ed790dbec8623c288a1fca1d77a055b90530f6db15244b39bfd8f3a5",
+      "lockfile_sha256": "9b95ba5a1c2a88dac4e7b2737c61471800071c4745bf162e91edf56f3b161333",
       "submodule_snapshot": {
         "gitlinks": {
           "vendor/grounded-sam-2": "b7a9c29f196edff0eb54dbe14588d7ae5e3dde28"
         },
-        "base_sha256": "a8408a32b836c3566866803722ffe86014441976e622a73ff25bb93b73193d84",
-        "source_tree_sha256": "790511546fa037737e04dfa7790b6a9a368eee401d8c4fb661c42289893cf01c"
+        "base_sha256": "680f3ee1adb75266560b99fe8ee7f9f21289598f0215eac004fb78c5dcd31c38",
+        "source_tree_sha256": "7001638d677dcfdbf4bc3068f3b7ef5923947e03b461de11d4bfe17446d5c6f9"
       },
       "target_artifacts": [
         {
@@ -47,7 +47,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.11",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "5bedbfc0ed790dbec8623c288a1fca1d77a055b90530f6db15244b39bfd8f3a5",
+          "lockfile_sha256": "9b95ba5a1c2a88dac4e7b2737c61471800071c4745bf162e91edf56f3b161333",
           "entrypoint": [
             "python",
             "-m",
@@ -59,6 +59,7 @@
           "system_dependencies": [
             "cuda-toolkit>=12.1",
             "ninja-build",
+            "patch",
             "gcc",
             "g++",
             "libgl1",
@@ -645,8 +646,8 @@
         "gitlinks": {
           "vendor/sam3": "4cbac146c1b5a1e3a7f5c6a894901090b4dfd65b"
         },
-        "base_sha256": "5f06f11146e48899cfda6501c540a320acdb76823612a9f5c8ed6992b98d0a3b",
-        "source_tree_sha256": "c5181e94d285537f51a5296b63980aac910f626310dc4032a65d54489622e08b"
+        "base_sha256": "499a55a7c4105d43b782e15c5bf993e100d00d98974efcc05b47f5692dfb02aa",
+        "source_tree_sha256": "b3a5b143c1527123a7369abed5f4968103838885d47f65e512a896a57b1e3f8b"
       },
       "target_artifacts": [
         {
