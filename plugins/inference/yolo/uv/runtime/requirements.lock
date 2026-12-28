@@ -1,10 +1,10 @@
-./wheels/yoao_yolo_plugin-0.1.0-py3-none-any.whl --hash=sha256:6c6ba7a770bfccb8ba8c9e2e639a0a13b75a78b8f021029409b21e24abee5a2b
+./wheels/yoao_yolo_plugin-0.1.0-py3-none-any.whl --hash=sha256:8716085c62129d13d6566951582adbd3681b1c14850c2558c0ecde0b47832652
 --find-links https://download.pytorch.org/whl/cu132/torch/
 --find-links https://download.pytorch.org/whl/cu132/torchvision/
 ./wheels/yoao_plugin_sdk-0.1.0-py3-none-any.whl \
-    --hash=sha256:c9dc5fc71b05b92852fbdde0d128cef0a3a1685c86421254c4764f33222b6e75
+    --hash=sha256:f068158a22d951d6b90649cab01359db35d737af23fa648cf6c97cd7656d7ce1
 ./wheels/yoao_sdk-0.20.0-py3-none-any.whl \
-    --hash=sha256:edecf58d69144a995813ec79823fffb7792e2a859588996d5ae485adc7171c40
+    --hash=sha256:3df9e5368d6816d40628e665ac13552281b5f77d577d918d0a55335d711ed7ac
 annotated-doc==0.0.4 \
     --hash=sha256:571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320 \
     --hash=sha256:fbcda96e87e9c92ad167c2e53839e57503ecfda18804ea28102353485033faa4

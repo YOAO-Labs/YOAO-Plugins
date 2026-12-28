@@ -80,7 +80,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv/runtime/requirements.lock",
-      "lockfile_sha256": "3fb6378ad0fd2cec3a9f816476e2191bb629e926c398b156e9109b5a191f8fc4",
+      "lockfile_sha256": "3f023f88707e7335f7d9d91752863fa3a6b967c15a17220b66c98d5399b3a5fd",
       "entrypoint": [
         "python",
         "-m",
@@ -89,8 +89,8 @@
         "--host",
         "0.0.0.0"
       ],
-      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.24/yolo-0.1.0-linux-amd64-cuda.zip",
-      "package_sha256": "961a1504afaf6a3b594c6ae6ec686e2e9ad4922cf70e1352894779cc0986b357"
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/catalog-2026.12.28/yolo-0.1.0-linux-amd64-cuda.zip",
+      "package_sha256": "5b7f02bc6c7ff8dce884b9736e44d23ad1476f95bec4e4f19a4260b875c97b22"
     },
     {
       "os": "linux",
@@ -99,7 +99,7 @@
       "execution_mode": "uv_venv",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv/runtime/requirements.lock",
-      "lockfile_sha256": "3fb6378ad0fd2cec3a9f816476e2191bb629e926c398b156e9109b5a191f8fc4",
+      "lockfile_sha256": "3f023f88707e7335f7d9d91752863fa3a6b967c15a17220b66c98d5399b3a5fd",
       "entrypoint": [
         "python",
         "-m",
@@ -108,8 +108,8 @@
         "--host",
         "0.0.0.0"
       ],
-      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/uv-2026.12.24/yolo-0.1.0-linux-amd64-cpu.zip",
-      "package_sha256": "8f7a24beffb5abef42226175dd4197fea3b987792bc6ea74dec2f9a105885318"
+      "package_url": "https://github.com/YOAO-Labs/YOAO-Plugins/releases/download/catalog-2026.12.28/yolo-0.1.0-linux-amd64-cpu.zip",
+      "package_sha256": "639960f1349989cbfedb9c82e090255bae90083ceefe34e3ac2f1d6d3c139d2e"
     }
   ]
 }
