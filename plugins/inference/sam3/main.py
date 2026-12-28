@@ -79,6 +79,7 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     plugin_setup_fields,
     plugin_verified_lifecycle,
 )
+from yoao_plugin_sdk.inference.runtime.uv_qualification import UvGpuQualification, qualify_uv_gpu
 from yoao_protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
     CorrectionFramePrompt,
@@ -142,7 +143,8 @@ from pvs_video_predictor import (
 )
 from pool_domain import Sam3Pools
 from schemas import BatchPredictResponse, Context, PredictionResult, WarmupResponse
-from sam3_plugin.runtime_config import checkpoint_dir, configured_device
+from sam3_plugin.catalog import catalog_sha256, uv_weight_plan_sha256
+from sam3_plugin.runtime_config import checkpoint_dir, configured_device, uv_runtime
 
 logger = logging.getLogger("sam3-backend")
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
@@ -209,6 +211,7 @@ class AppRuntime:
     plugin_lifecycle_verified: bool = False
     plugin_gpu_facts: dict[str, Any] | None = None
     plugin_cuda_runtime: str | None = None
+    uv_gpu: UvGpuQualification | None = None
 
 
 def _default_runtime() -> AppRuntime:
@@ -246,11 +249,17 @@ async def lifespan(app: FastAPI):
     plugin_options = plugin_lifecycle_options()
     plugin_mode = bool(plugin_options)
     device_policy = DevicePolicy.resolve()
+    uv = uv_runtime()
+    manifest_sha = os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
+    if uv and manifest_sha and not plugin_mode:
+        raise RuntimeError("SAM3 uv weight plans require a registered plugin instance")
     if plugin_options:
-        from sam3_plugin.catalog import catalog_sha256
-
-        manifest_sha = os.environ.get("YOAO_PLUGIN_ASSET_MANIFEST_SHA256")
-        if manifest_sha and manifest_sha != catalog_sha256():
+        if uv:
+            if manifest_sha != uv_weight_plan_sha256():
+                raise RuntimeError("Plugin asset manifest does not match the installed uv weight plan")
+            if not Path(os.environ.get("YOAO_PLUGIN_DATA_DIR", "")).is_absolute():
+                raise RuntimeError("SAM3 uv weight plans require an absolute data directory")
+        elif manifest_sha != catalog_sha256():
             raise RuntimeError("Plugin asset manifest does not match the installed catalog")
         keyring_file = os.environ.get("YOAO_PLUGIN_GPU_KEYRING_FILE")
         if not keyring_file:
@@ -268,29 +277,27 @@ async def lifespan(app: FastAPI):
     verify_keyring = load_verify_keyring(raw_keyring) if raw_keyring else {}
     if plugin_options and not verify_keyring:
         raise RuntimeError("CUDA plugin lifecycle keyring has no verification keys")
-    runtime.plugin_gpu_facts = (
-        observed_single_nvidia_gpu(os.environ["YOAO_PLUGIN_GPU_UUID"])
-        if plugin_options
-        else None
-    )
-    runtime.plugin_cuda_runtime = (
-        observed_cuda_runtime_version(library_name="libcudart.so.12")
-        if plugin_options
-        else None
-    )
-    if plugin_options and (not torch.cuda.is_available() or torch.cuda.device_count() != 1):
-        raise RuntimeError("CUDA plugin requires exactly one visible CUDA device")
-    runtime.plugin_lifecycle_verified = (
-        plugin_verified_lifecycle(
-            pool_topology=_PLUGIN_POOLS,
-            runtime_versions=_plugin_runtime_versions(runtime.plugin_cuda_runtime),
-            gpu_facts=runtime.plugin_gpu_facts or {},
-            expected_weights=_qualification_weights(),
-            session_counts={},
+    if plugin_options:
+        runtime.plugin_gpu_facts = observed_single_nvidia_gpu(
+            os.environ["YOAO_PLUGIN_GPU_UUID"], query_by_uuid=uv
         )
-        if plugin_options
-        else False
-    )
+        runtime.plugin_cuda_runtime = observed_cuda_runtime_version(library_name="libcudart.so.12")
+        if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
+            raise RuntimeError("CUDA plugin requires exactly one visible CUDA device")
+        if uv:
+            runtime.uv_gpu = await qualify_uv_gpu(
+                library_name="libcudart.so.12", gpu_facts=runtime.plugin_gpu_facts
+            )
+            plugin_options["boot_id"] = runtime.uv_gpu.report["boot_id"]
+            runtime.plugin_lifecycle_verified = True
+        else:
+            runtime.plugin_lifecycle_verified = plugin_verified_lifecycle(
+                pool_topology=_PLUGIN_POOLS,
+                runtime_versions=_plugin_runtime_versions(runtime.plugin_cuda_runtime),
+                gpu_facts=runtime.plugin_gpu_facts,
+                expected_weights=_qualification_weights(),
+                session_counts={},
+            )
     build_serial_lock = asyncio.Lock()
     runtime.image_pool = ManagedLruPool(
         cap=1,
@@ -341,6 +348,7 @@ async def lifespan(app: FastAPI):
             "video_loaded": video_loaded,
         }
 
+    managed_verified = runtime.plugin_lifecycle_verified if plugin_mode else MANAGED_LIFECYCLE_VERIFIED
     runtime.gpu_lifecycle = ManagedGpuLifecycle(
         pools={
             "image": runtime.image_pool,
@@ -348,9 +356,7 @@ async def lifespan(app: FastAPI):
             "pvs_video": runtime.pvs_pool,
         },
         verify_keyring=verify_keyring,
-        evictable_verified=(
-            runtime.plugin_lifecycle_verified if plugin_options else MANAGED_LIFECYCLE_VERIFIED
-        ),
+        evictable_verified=managed_verified,
         legacy_unload_fn=_legacy_unload_all,
         **(plugin_options or {
             "expected_registry_id": _GPU_LIFECYCLE_REGISTRY_ID,
@@ -363,7 +369,7 @@ async def lifespan(app: FastAPI):
         MODEL_VERSION,
         EMBEDDING_CACHE_SIZE,
         IDLE_UNLOAD_SECONDS,
-        MANAGED_LIFECYCLE_VERIFIED,
+        managed_verified,
     )
     init_perfhud_collectors()
     runtime.state = AppState.READY
@@ -396,6 +402,7 @@ async def lifespan(app: FastAPI):
                 runtime.plugin_lifecycle_verified = False
                 runtime.plugin_gpu_facts = None
                 runtime.plugin_cuda_runtime = None
+                runtime.uv_gpu = None
                 runtime.state = AppState.STOPPED
 
 
@@ -483,7 +490,8 @@ def _plugin_runtime_versions(cuda_runtime: str | None = None) -> dict[str, str]:
     }
     if cuda_runtime:
         result["cuda"] = cuda_runtime
-        result["cuda_image"] = os.environ["CUDA_VERSION"]
+        if not uv_runtime():
+            result["cuda_image"] = os.environ["CUDA_VERSION"]
     return result
 
 
@@ -1223,6 +1231,8 @@ def setup() -> dict:
                 device="cuda",
             )
         )
+    if runtime.uv_gpu is not None:
+        base["uv_gpu_qualification"] = runtime.uv_gpu.report
     if runtime.plugin_lifecycle_verified or (
         MANAGED_LIFECYCLE_VERIFIED and not (runtime.plugin_mode or plugin_lifecycle_options())
     ):
