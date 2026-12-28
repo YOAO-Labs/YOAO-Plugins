@@ -27,11 +27,15 @@ The container entrypoint is `python3 -m uvicorn main:app --host 0.0.0.0 --port 8
 | `ONNXTOOLS_IDLE_CHECK_INTERVAL` | `60` | Idle check interval in seconds |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 
-Managed plugin mode also consumes `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DIR`, `YOAO_PLUGIN_DEVICE`, `YOAO_PLUGIN_REGISTRY_ID`, `ROUTE_REGISTRY_ID`, `YOAO_PLUGIN_GPU_RESOURCE_ID`, `YOAO_PLUGIN_GPU_UUID`, `YOAO_PLUGIN_GPU_KEYRING_FILE`, and approved qualification evidence (`YOAO_PLUGIN_QUALIFICATION_FILE` / `YOAO_PLUGIN_QUALIFICATION_SHA256`) for CUDA lifecycle enforcement.
+Managed plugin mode also consumes `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DIR`, `YOAO_PLUGIN_DEVICE`, `YOAO_PLUGIN_REGISTRY_ID`, `ROUTE_REGISTRY_ID`, `YOAO_PLUGIN_GPU_RESOURCE_ID`, `YOAO_PLUGIN_GPU_UUID`, and `YOAO_PLUGIN_GPU_KEYRING_FILE`.
+
+- **Container**: CUDA lifecycle enforcement requires the image's `CUDA_VERSION` and approved evidence in `YOAO_PLUGIN_QUALIFICATION_FILE` and `YOAO_PLUGIN_QUALIFICATION_SHA256`.
+- **Managed uv**: The launcher selects the `cuda` extra and supplies the lockfile and asset manifest digest. The serving process measures CUDA allocation and release before it advertises managed lifecycle support. It rejects container qualification files. The first admitted load of each handle checks that its CUDA sessions release memory.
 
 ## Runtime requirements
 
-- **Python**: `>=3.10`
-- **ML stack**: pinned `onnxtools[inference]`, `onnxruntime-gpu==1.22.0` (runs on both CUDA and CPU), `numpy==2.2.6`, `opencv-contrib-python-headless==5.0.0.93`, CUDA `12.8` runtime base image
+- **Python**: `>=3.10,<3.14`
+- **ML stack**: pinned `onnxtools[inference]`, `onnxruntime-gpu==1.22.0` (runs on both CUDA and CPU), `numpy==2.2.6`, `opencv-contrib-python-headless==5.0.0.93`
+- **CUDA**: Containers use the CUDA 12.8 runtime image. The Linux AMD64 uv target requires an NVIDIA driver that supports CUDA 12.8, `libgl1`, and `libglib2.0-0`. The `cuda` extra installs CUDA 12.8 libraries and cuDNN 9.
 - **Device policy**: standalone mode may fall back to CPU when CUDA is unavailable. Managed CUDA plugin mode rejects whole-session CPU fallback.
 - **Environment isolation**: flat top-level modules (`main`, `schemas`, `predictor`) must be installed in an isolated Python environment.
