@@ -54,15 +54,15 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     plugin_setup_fields,
     plugin_verified_lifecycle,
 )
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
     PROTOCOL_VERSION,
     BatchPredictResponse,
     PredictionResult,
     WarmupResponse,
 )
-from yoao_protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     GPU_ADMISSION_TOKEN_HEADER,
     GPU_GENERATION_HEADER,
@@ -77,8 +77,8 @@ from yoao_protocol_v2.lifecycle import (
     parse_gpu_admission_header_values,
     parse_gpu_control_token_header_values,
 )
-from yoao_protocol_v2.predict import normalize_context_task
-from yoao_task_contract import normalize_task
+from yoao.contracts.protocol_v2.predict import normalize_context_task
+from yoao.contracts.task import normalize_task
 
 import catalog
 from engine_pool import (

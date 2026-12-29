@@ -9,14 +9,14 @@ See docs-site/dev/reference/ml-backend-protocol.md §2 in the platform repositor
 
 from __future__ import annotations
 
-from yoao_task_contract import Task as VisualTaskName, normalize_task
-from yoao_protocol_v2.predict import normalize_context_task
+from yoao.contracts.task import Task as VisualTaskName, normalize_task
+from yoao.contracts.protocol_v2.predict import normalize_context_task
 from pydantic import field_validator
 
 import math
 from typing import Any, Literal
 
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     BatchPredictResponse,
     MAX_LOW_RES_MASK_INPUT_CHARS,
     MAX_SCRIBBLE_STROKES,

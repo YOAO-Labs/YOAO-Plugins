@@ -8,8 +8,8 @@ import sys
 import tempfile
 
 from fastapi.testclient import TestClient
-from yoao_inference_contract.plugin import PluginModelCapability
-from yoao_protocol_v2.lifecycle import GPU_HEALTH_CHALLENGE_HEADER, GPU_HEALTH_CHALLENGE_QUERY_PARAM
+from yoao.contracts.inference.plugin import PluginModelCapability
+from yoao.contracts.protocol_v2.lifecycle import GPU_HEALTH_CHALLENGE_HEADER, GPU_HEALTH_CHALLENGE_QUERY_PARAM
 
 
 def check(manifest: dict, root: Path) -> None:

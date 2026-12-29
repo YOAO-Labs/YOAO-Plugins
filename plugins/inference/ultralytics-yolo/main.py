@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-from yoao_task_contract import normalize_task
+from yoao.contracts.task import normalize_task
 from yolo_plugin.catalog import resolve_prepared_asset
 
 import asyncio
@@ -61,7 +61,7 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     plugin_setup_fields,
     plugin_verified_lifecycle,
 )
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
     PROTOCOL_VERSION,
     BatchPredictResponse,
@@ -70,8 +70,8 @@ from yoao_protocol_v2 import (
     PredictionResult,
     VariantNotSupportedError,
 )
-from yoao_protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     GPU_ADMISSION_TOKEN_HEADER,
     GPU_GENERATION_HEADER,
@@ -1513,7 +1513,7 @@ async def _run_predict(
                     **(segmentation_meta or {}),
                 }
                 if plan.task == "segment":
-                    from yoao_protocol_v2.mask_interaction import MAX_MASK_RESPONSE_BYTES
+                    from yoao.contracts.protocol_v2.mask_interaction import MAX_MASK_RESPONSE_BYTES
 
                     if segmentation_meta is None:
                         raise ValueError(

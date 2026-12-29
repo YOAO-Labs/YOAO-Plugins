@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yoao-sample-attribute-qc"
+version = "1.0.0"
+description = "Rule-based read-only required-attribute QC inspector sample plugin for YOAO."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "yoao-plugin-sdk[inference-runtime]>=0.2.1",
+    "yoao-sdk[protocol]>=0.21.0",
+]
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.data-files]
+"share/yoao-sample-attribute-qc" = ["manifest.json", "icon.svg"]

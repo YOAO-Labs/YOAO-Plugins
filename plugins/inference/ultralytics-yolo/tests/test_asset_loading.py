@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from training_contract.assets import AssetReference, AssetUnavailable, prepare_asset
+from yoao.contracts.training.assets import AssetReference, AssetUnavailable, prepare_asset
 
 
 @pytest.fixture

@@ -192,7 +192,7 @@ def test_generated_fixture_must_match_approved_digest(tmp_path):
 
 def test_produced_runtime_evidence_binds_observed_driver_to_native_plugin(qualification_identity, monkeypatch, tmp_path):
     from yoao_plugin_sdk.inference.runtime.plugin_service import plugin_verified_lifecycle
-    from yoao_lifecycle_contract import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
+    from yoao.contracts.lifecycle import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
 
     registry = qualification_identity["VALIDATION_BACKEND_REGISTRY_ID"]
     resource = qualification_identity["VALIDATION_GPU_RESOURCE_ID"]

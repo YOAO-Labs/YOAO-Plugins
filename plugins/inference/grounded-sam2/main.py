@@ -27,8 +27,8 @@ import os
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
-from yoao_protocol_v2.predict import normalize_context_task
-from yoao_task_contract import normalize_modality_fields
+from yoao.contracts.protocol_v2.predict import normalize_context_task
+from yoao.contracts.task import normalize_modality_fields
 
 import asyncio
 import functools
@@ -76,7 +76,7 @@ from grounded_sam2_plugin.catalog import (
     uv_runtime,
     uv_weight_plan_sha256,
 )
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
     CorrectionFramePrompt,
     PROTOCOL_VERSION,
@@ -89,8 +89,8 @@ from yoao_protocol_v2 import (
     normalize_context_model_variants,
     TrackerContextControl,
 )
-from yoao_protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     GPU_ADMISSION_TOKEN_HEADER,
     GPU_GENERATION_HEADER,

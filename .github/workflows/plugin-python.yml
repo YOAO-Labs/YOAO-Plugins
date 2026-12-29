@@ -206,7 +206,7 @@ jobs:
           from importlib.metadata import distribution
           from pathlib import Path
           import main
-          from yoao_inference_contract.plugin import InferenceExtensionManifestV1
+          from yoao.contracts.inference.plugin import InferenceExtensionManifestV1
 
           assert any(Path(main.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages()))
           root = Path(sys.prefix) / "share/yoao-onnxtools-plugin"

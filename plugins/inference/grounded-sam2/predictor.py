@@ -38,7 +38,7 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     latch_cpu,
 )
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     CocoRlePayload,
     MAX_SCRIBBLE_RASTERIZED_PIXELS,
     NativeMaskCandidate,

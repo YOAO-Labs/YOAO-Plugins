@@ -49,7 +49,7 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     require_gpu_device,
 )
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     CocoRlePayload,
     MAX_SCRIBBLE_RASTERIZED_PIXELS,
     NativeMaskCandidate,

@@ -30,8 +30,8 @@ from yoao_plugin_sdk.inference.runtime import (
     build_managed_lifecycle_evidence,
     exercise_lifecycle_fault_matrix,
 )
-from yoao_lifecycle_contract import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.lifecycle import REQUIRED_CONTRACT_CHECKS, memory_cycle_evidence
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     AdmissionTokenClaims,
     GPU_ADMISSION_TOKEN_HEADER,

@@ -35,7 +35,7 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     require_gpu_device,
 )
-from yoao_protocol_v2 import MaskPromptPayload
+from yoao.contracts.protocol_v2 import MaskPromptPayload
 from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 from sam3_plugin.runtime_config import checkpoint_dir, configured_device
 

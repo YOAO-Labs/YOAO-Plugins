@@ -17,9 +17,9 @@ from types import SimpleNamespace
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
-from yoao_inference_contract.plugin import InferenceExtensionManifestV1
+from yoao.contracts.inference.plugin import InferenceExtensionManifestV1
 from yoao_plugin_sdk.inference.runtime import uv_qualification
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     AdmissionTokenClaims,
     GPU_ADMISSION_TOKEN_HEADER,

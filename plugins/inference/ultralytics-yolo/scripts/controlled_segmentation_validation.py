@@ -18,7 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 from yoao_plugin_sdk.inference.runtime import artifact_evidence
-from yoao_protocol_v2.mask_interaction import (
+from yoao.contracts.protocol_v2.mask_interaction import (
     CocoRlePayload,
     MAX_MASK_RESPONSE_BYTES,
     canonical_rle_bytes,

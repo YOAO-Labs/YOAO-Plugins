@@ -1,0 +1,133 @@
+{
+  "manifest_schema": "yoao-extension-manifest/v1",
+  "extension_point": "inference",
+  "plugin_id": "yoao.sample.attribute-qc",
+  "version": "1.0.0",
+  "display_name": "必填属性质检示例",
+  "description": "规则型只读质检样例插件，检查当前任务标注是否缺少必填属性并返回可定位列表。",
+  "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/examples/attribute-qc-inspector",
+  "publisher": "YOAO Official",
+  "license": "MIT",
+  "protocol_version": "yoao-inference/v2",
+  "icon": "icon.svg",
+  "entrypoint": [
+    "python3",
+    "-m",
+    "uvicorn",
+    "main:app",
+    "--host",
+    "0.0.0.0",
+    "--port",
+    "8091",
+    "--workers",
+    "1"
+  ],
+  "capabilities": [
+    "inference"
+  ],
+  "resource": {
+    "memory_mb": 256
+  },
+  "extension": {
+    "execution_mode": "container",
+    "models": [
+      {
+        "id": "attribute-qc-rules",
+        "task": "classify",
+        "is_interactive": false,
+        "supported_prompts": [
+          "none"
+        ],
+        "supported_inputs": [
+          "full_image"
+        ],
+        "supported_geometric_outputs": []
+      }
+    ],
+    "pools": {
+      "rules": {
+        "cap": 4
+      }
+    },
+    "compute": {
+      "device": "cpu",
+      "gpu_memory_mb": 0
+    },
+    "asset_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "allowed_asset_sources": [],
+    "managed_model_compatibility": []
+  },
+  "ui": {
+    "panels": [
+      {
+        "id": "inspect",
+        "title": "必填属性质检",
+        "description": "按项目标签配置检查已授权选中标注的必填属性完整度。",
+        "slot": "workbench.inspector",
+        "renderer": "declarative",
+        "view_protocol": "yoao-ui-view/v1",
+        "contexts": [
+          "annotate:image",
+          "annotate:video",
+          "review:image",
+          "review:video"
+        ],
+        "methods": [
+          "inspect_required_attributes",
+          "filter_issues"
+        ],
+        "initial_method": "inspect_required_attributes"
+      }
+    ],
+    "rpc_methods": [
+      {
+        "name": "inspect_required_attributes",
+        "description": "检查选中或当前任务标注的必填属性缺项并生成统计与定位表。",
+        "read_only": true,
+        "output_kind": "ui_view",
+        "view_protocol": "yoao-ui-view/v1",
+        "timeout_ms": 5000,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "label_filter": {
+              "type": "string",
+              "title": "按类别筛选",
+              "maxLength": 64
+            },
+            "only_missing": {
+              "type": "boolean",
+              "title": "仅显示缺项",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "filter_issues",
+        "description": "按表单条件重新筛选必填属性缺项列表。",
+        "read_only": true,
+        "output_kind": "ui_view",
+        "view_protocol": "yoao-ui-view/v1",
+        "timeout_ms": 5000,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "label_filter": {
+              "type": "string",
+              "title": "按类别筛选",
+              "maxLength": 64
+            },
+            "only_missing": {
+              "type": "boolean",
+              "title": "仅显示缺项",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

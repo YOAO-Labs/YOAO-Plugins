@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from yolo_plugin.catalog import resolve_prepared_asset
 
-from yoao_protocol_v2.model_metadata import (
+from yoao.contracts.protocol_v2.model_metadata import (
     ModelClassMetadata,
     ModelMetadataResponse,
     classes_digest,

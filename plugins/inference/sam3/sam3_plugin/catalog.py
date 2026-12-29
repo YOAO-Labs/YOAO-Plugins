@@ -17,7 +17,7 @@ def catalog_sha256() -> str:
 
 
 def uv_weight_plan_sha256() -> str:
-    from yoao_inference_contract.plugin import InferenceExtensionManifestV1
+    from yoao.contracts.inference.plugin import InferenceExtensionManifestV1
 
     root = Path(__file__).resolve().parents[1]
     if not (root / "pyproject.toml").is_file():

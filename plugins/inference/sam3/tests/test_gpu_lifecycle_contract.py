@@ -10,8 +10,8 @@ from contextlib import asynccontextmanager
 from unittest.mock import MagicMock
 
 import pytest
-from yoao_protocol_v2.errors import LifecycleHTTPError
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.errors import LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     AdmissionTokenClaims,
     LifecycleModeRequest,
