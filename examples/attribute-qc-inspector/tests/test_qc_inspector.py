@@ -103,3 +103,70 @@ def test_sample_rpc_auth_and_required_attribute_qc(monkeypatch, tmp_path: Path) 
     assert table_node["rows"][0]["action"]["frame_index"] == 5
     action_kinds = {a["kind"] for a in validated["nodes"][1]["actions"]}
     assert {"invoke_rpc", "seek_frame"} <= action_kinds
+
+
+def test_sample_proposal_methods_attribute_patch_and_candidates(monkeypatch, tmp_path: Path) -> None:
+    module, token = _load_sample_main(monkeypatch, tmp_path)
+    client = TestClient(module.create_app())
+    headers = {"Authorization": f"Bearer {token}"}
+
+    patch_env = {
+        "protocol": "yoao-ui-proposal/v1",
+        "trial": False,
+        "panel_id": "inspect",
+        "method": "propose_missing_attributes",
+        "context": "annotate:image",
+        "mode": "annotate",
+        "request_id": "req-patch-1",
+        "source_revision": "rev-patch-1",
+        "task": {
+            "id": "00000000-0000-0000-0000-000000000010",
+            "file_type": "image",
+            "status": "in_progress",
+            "frame_index": None,
+            "video_segment_id": None,
+            "label_schema": [
+                {
+                    "name": "person",
+                    "attributes": [
+                        {"name": "occluded", "type": "select", "required": True, "options": ["none", "partial"]},
+                    ],
+                }
+            ],
+        },
+        "selection": {
+            "selected_annotation": {
+                "id": "ann-miss",
+                "version": 3,
+                "label": "person",
+                "type": "bbox",
+                "attributes": {},
+            },
+            "annotations": [],
+            "total_task_annotations": 1,
+        },
+        "input": {},
+    }
+    r_patch = client.post("/plugin-rpc/propose_missing_attributes", json=patch_env, headers=headers)
+    assert r_patch.status_code == 200
+    patch_body = r_patch.json()
+    assert patch_body["kind"] == "patch_selected_attributes"
+    assert patch_body["request_id"] == "req-patch-1"
+    assert patch_body["source_revision"] == "rev-patch-1"
+    assert patch_body["patch"]["annotation_id"] == "ann-miss"
+    assert patch_body["patch"]["expected_version"] == 3
+    assert patch_body["patch"]["attributes"] == {"occluded": "none"}
+
+    cand_env = {
+        **patch_env,
+        "method": "propose_sample_candidates",
+        "request_id": "req-cand-1",
+        "source_revision": "rev-cand-1",
+        "input": {"count": 2},
+    }
+    r_cand = client.post("/plugin-rpc/propose_sample_candidates", json=cand_env, headers=headers)
+    assert r_cand.status_code == 200
+    cand_body = r_cand.json()
+    assert cand_body["kind"] == "propose_candidates"
+    assert len(cand_body["candidates"]) == 2
+    assert {c["geometry"]["type"] for c in cand_body["candidates"]} == {"bbox", "polygon"}

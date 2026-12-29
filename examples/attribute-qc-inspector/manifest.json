@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "yoao.sample.attribute-qc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "必填属性质检示例",
   "description": "规则型只读质检样例插件，检查当前任务标注是否缺少必填属性并返回可定位列表。",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/examples/attribute-qc-inspector",
@@ -76,6 +76,10 @@
           "inspect_required_attributes",
           "filter_issues"
         ],
+        "proposal_methods": [
+          "propose_missing_attributes",
+          "propose_sample_candidates"
+        ],
         "initial_method": "inspect_required_attributes"
       }
     ],
@@ -123,6 +127,42 @@
               "type": "boolean",
               "title": "仅显示缺项",
               "default": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "propose_missing_attributes",
+        "description": "建议补齐选中标注的必填属性",
+        "read_only": false,
+        "output_kind": "proposal_bundle",
+        "view_protocol": "yoao-ui-view/v1",
+        "proposal_protocol": "yoao-ui-proposal/v1",
+        "timeout_ms": 5000,
+        "input_schema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "propose_sample_candidates",
+        "description": "生成规则候选框提案",
+        "read_only": false,
+        "output_kind": "proposal_bundle",
+        "view_protocol": "yoao-ui-view/v1",
+        "proposal_protocol": "yoao-ui-proposal/v1",
+        "timeout_ms": 5000,
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "title": "候选数量",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 2
             }
           },
           "additionalProperties": false

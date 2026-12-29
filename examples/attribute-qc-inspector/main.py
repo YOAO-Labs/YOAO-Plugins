@@ -10,6 +10,12 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     plugin_setup_fields,
     register_plugin_rpc_handlers,
 )
+from yoao_plugin_sdk.proposals import (
+    bbox_candidate,
+    patch_selected_attributes_bundle,
+    polygon_candidate,
+    propose_candidates_bundle,
+)
 from yoao_plugin_sdk.ui_view import (
     action_bar,
     alert,
@@ -27,7 +33,7 @@ from yoao_plugin_sdk.ui_view import (
 )
 
 PLUGIN_ID = "yoao.sample.attribute-qc"
-PLUGIN_VERSION = "1.0.0"
+PLUGIN_VERSION = "1.1.0"
 
 FILTER_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -198,6 +204,133 @@ def inspect_required_attributes(envelope: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def propose_missing_attributes(envelope: dict[str, Any]) -> dict[str, Any]:
+    """Propose editable attribute patches for missing required attributes on selected annotation."""
+    task = envelope.get("task") or {}
+    selection = envelope.get("selection") or {}
+    selected = selection.get("selected_annotation")
+    if not isinstance(selected, dict) or not selected.get("id"):
+        raise ValueError("请先在画布或列表中选中一条需要补齐属性的标注")
+    label_name = str(selected.get("label") or "")
+    current_attrs = (
+        selected.get("attributes") if isinstance(selected.get("attributes"), dict) else {}
+    )
+    suggested: dict[str, Any] = {}
+    for item in task.get("label_schema") or []:
+        if not isinstance(item, dict) or str(item.get("name") or "") != label_name:
+            continue
+        for attr in item.get("attributes") or []:
+            if not isinstance(attr, dict) or attr.get("required") is not True:
+                continue
+            aname = str(attr.get("name") or "").strip()
+            if not aname:
+                continue
+            cur = current_attrs.get(aname)
+            if cur is None or (isinstance(cur, str) and not cur.strip()):
+                options = attr.get("options") if isinstance(attr.get("options"), list) else []
+                if options:
+                    suggested[aname] = options[0]
+                elif attr.get("type") == "boolean":
+                    suggested[aname] = False
+                elif attr.get("type") == "number":
+                    suggested[aname] = 0
+                else:
+                    suggested[aname] = "verified"
+    if not suggested:
+        for item in task.get("label_schema") or []:
+            if not isinstance(item, dict) or str(item.get("name") or "") != label_name:
+                continue
+            for attr in item.get("attributes") or []:
+                if not isinstance(attr, dict):
+                    continue
+                aname = str(attr.get("name") or "").strip()
+                options = attr.get("options") if isinstance(attr.get("options"), list) else []
+                if aname and options:
+                    cur = current_attrs.get(aname)
+                    suggested[aname] = options[1] if len(options) > 1 and cur == options[0] else options[0]
+                    break
+    if not suggested:
+        raise ValueError("当前选中标注暂无可建议的必填属性")
+    return patch_selected_attributes_bundle(
+        str(selected["id"]),
+        int(selected["version"]),
+        suggested,
+        request_id=str(envelope.get("request_id") or ""),
+        source_revision=str(envelope.get("source_revision") or ""),
+        reason="按项目标签必填配置建议补齐缺失属性（需人工确认）",
+        title="必填属性补齐建议",
+    )
+
+
+def propose_sample_candidates(envelope: dict[str, Any]) -> dict[str, Any]:
+    """Propose rule-based normalized geometry candidates for current image or video frame."""
+    task = envelope.get("task") or {}
+    rpc_input = envelope.get("input") or {}
+    raw_count = rpc_input.get("count", 2)
+    count = raw_count if type(raw_count) is int and 1 <= raw_count <= 500 else 2
+    labels = [
+        str(item["name"])
+        for item in (task.get("label_schema") or [])
+        if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip()
+    ]
+    target_label = labels[0] if labels else "person"
+    is_video = task.get("file_type") == "video"
+    frame_index = task.get("frame_index") if is_video and type(task.get("frame_index")) is int else (0 if is_video else None)
+
+    candidates: list[dict[str, Any]] = []
+    if count == 2:
+        candidates.append(
+            bbox_candidate(
+                "rule-bbox-1",
+                target_label,
+                x=0.12,
+                y=0.16,
+                w=0.22,
+                h=0.26,
+                score=0.94,
+                frame_index=frame_index,
+                summary="规则建议框 #1",
+            )
+        )
+        candidates.append(
+            polygon_candidate(
+                "rule-poly-2",
+                target_label,
+                points=[[0.56, 0.2], [0.76, 0.2], [0.78, 0.44], [0.54, 0.44]],
+                score=0.89,
+                frame_index=frame_index,
+                summary="规则建议多边形 #2",
+            )
+        )
+    else:
+        cols = 25
+        rows = max(1, (count + cols - 1) // cols)
+        cell_w = 0.9 / cols
+        cell_h = 0.9 / rows
+        for idx in range(count):
+            r = idx // cols
+            c = idx % cols
+            candidates.append(
+                bbox_candidate(
+                    f"rule-cand-{idx + 1}",
+                    target_label,
+                    x=round(0.04 + c * cell_w, 5),
+                    y=round(0.04 + r * cell_h, 5),
+                    w=round(cell_w * 0.72, 5),
+                    h=round(cell_h * 0.72, 5),
+                    score=0.9,
+                    frame_index=frame_index,
+                )
+            )
+    return propose_candidates_bundle(
+        candidates,
+        request_id=str(envelope.get("request_id") or ""),
+        source_revision=str(envelope.get("source_revision") or ""),
+        title="规则候选几何提案",
+        summary=f"共生成 {len(candidates)} 条候选（需人工确认采纳）",
+    )
+
+
 class _RuleOnlyLifecycle:
     boot_id = "rule-only-attribute-qc"
 
@@ -217,7 +350,14 @@ def create_app() -> FastAPI:
             "inspect_required_attributes": inspect_required_attributes,
             "filter_issues": inspect_required_attributes,
         },
-        allowed_methods=("inspect_required_attributes", "filter_issues"),
+        proposal_handlers={
+            "propose_missing_attributes": propose_missing_attributes,
+            "propose_sample_candidates": propose_sample_candidates,
+        },
+        allowed_methods=(
+            "inspect_required_attributes",
+            "filter_issues",
+        ),
     )
 
     @app.get("/health")
