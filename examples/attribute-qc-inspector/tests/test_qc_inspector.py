@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -19,8 +20,47 @@ def _load_sample_main(monkeypatch, tmp_path: Path, token: str = "test-plugin-tok
     spec = importlib.util.spec_from_file_location("attribute_qc_sample_main", SAMPLE_DIR / "main.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
     return module, token
+
+
+def test_health_and_image_trial_match_cpu_manifest(monkeypatch, tmp_path: Path) -> None:
+    import base64
+    import io
+
+    from PIL import Image
+    from yoao.contracts.protocol_v2.lifecycle import (
+        GPU_HEALTH_CHALLENGE_HEADER,
+        GPU_HEALTH_CHALLENGE_QUERY_PARAM,
+    )
+    from yoao.contracts.protocol_v2.version import PROTOCOL_VERSION
+
+    module, token = _load_sample_main(monkeypatch, tmp_path)
+    headers = {"Authorization": f"Bearer {token}"}
+    image = io.BytesIO()
+    Image.new("RGB", (8, 5), "red").save(image, "PNG")
+    source = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+    with TestClient(module.create_app(), headers=headers) as client:
+        challenge = "ef" * 32
+        proof = {GPU_HEALTH_CHALLENGE_HEADER: challenge}
+        assert GPU_HEALTH_CHALLENGE_HEADER not in client.get("/health", headers=proof).headers
+        response = client.get(
+            "/health", headers=proof, params={GPU_HEALTH_CHALLENGE_QUERY_PARAM: challenge}
+        )
+        assert response.headers[GPU_HEALTH_CHALLENGE_HEADER] == challenge
+        assert response.json()["residency"]["gpu_loaded"] is False
+        setup = client.get("/setup").json()
+        assert setup["protocol_version"] == PROTOCOL_VERSION
+        assert setup["models"][0]["resource_profile"]["device"] == "cpu"
+        task = {"id": "fixed-sample", "file_path": source}
+        trial = client.post("/predict", json={"tasks": [task], "context": {"task": "classify"}})
+        assert trial.status_code == 200, trial.text
+        result = trial.json()["results"][0]
+        assert result["task"] == "fixed-sample"
+        assert result["meta"] == {"width": 8, "height": 5, "uniform_color": True}
+        task["file_path"] = "http://unapproved.invalid/sample.png"
+        assert client.post("/predict", json={"tasks": [task]}).status_code == 422
 
 
 def test_sample_manifest_validates() -> None:

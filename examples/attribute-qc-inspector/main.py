@@ -2,11 +2,41 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from os import environ
+from platform import python_version
 from typing import Any
 
-from fastapi import FastAPI
+import httpx
+from fastapi import FastAPI, HTTPException, Request, Response
+from PIL import Image
+from pydantic import BaseModel, Field
+from yoao.contracts.protocol_v2 import BatchPredictResponse, PredictionResult, TaskItem
+from yoao.contracts.protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import (
+    AdmissionScope,
+    GPU_ADMISSION_TOKEN_HEADER,
+    GPU_GENERATION_HEADER,
+    GPU_HEALTH_CHALLENGE_HEADER,
+    GPU_HEALTH_CHALLENGE_QUERY_PARAM,
+    match_gpu_health_challenge,
+)
+from yoao.contracts.protocol_v2.predict import normalize_context_task
+from yoao.contracts.protocol_v2.version import PROTOCOL_VERSION
+from yoao_plugin_sdk.inference.authoring.image import fetch_image
+from yoao_plugin_sdk.inference.runtime.gpu_lifecycle import ManagedGpuLifecycle
+from yoao_plugin_sdk.inference.runtime.managed_pool import (
+    BuildArtifact,
+    ManagedBuildTimeout,
+    ManagedLruPool,
+    ManagedPoolBusyError,
+    run_blocking_until_complete,
+)
 from yoao_plugin_sdk.inference.runtime.plugin_service import (
+    direct_plugin_setup_fields,
     install_plugin_service,
+    plugin_lifecycle_options,
     plugin_setup_fields,
     register_plugin_rpc_handlers,
 )
@@ -331,28 +361,79 @@ def propose_sample_candidates(envelope: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-class _RuleOnlyLifecycle:
-    boot_id = "rule-only-attribute-qc"
-
-    async def terminal_drain(self, **_kwargs: Any) -> dict[str, Any]:
-        return {"ok": True, "drained": True}
+MODEL_ID = "attribute-qc-rules"
+POOL_ID = "rules"
+POOL_CAP = 4
 
 
-_lifecycle = _RuleOnlyLifecycle()
+class _BatchRequest(BaseModel):
+    tasks: list[TaskItem] = Field(min_length=1)
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+def _inspect_image(source: str, allowed_hosts: tuple[str, ...]) -> dict[str, Any]:
+    with fetch_image(source, allowed_hosts) as image:
+        return {
+            "width": image.width,
+            "height": image.height,
+            "uniform_color": all(low == high for low, high in image.getextrema()),
+        }
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="YOAO Attribute QC Sample Plugin", version=PLUGIN_VERSION)
-    install_plugin_service(app, lambda: _lifecycle)
+    options = plugin_lifecycle_options()
+    if options and not options["terminal_cpu_enabled"]:
+        raise RuntimeError("Attribute QC requires a CPU deployment")
+    topology = {POOL_ID: {"cap": POOL_CAP}}
+    versions = {"python": python_version()}
+    identity = {"plugin_id": PLUGIN_ID, "version": PLUGIN_VERSION}
+    setup_fields = plugin_setup_fields(topology, versions) or direct_plugin_setup_fields(
+        **identity, pool_topology=topology, runtime_versions=versions, device="cpu"
+    )
+    if setup_fields["plugin_identity"] != identity:
+        raise RuntimeError("Attribute QC identity differs from deployment")
+    image_hosts = tuple(
+        host.strip() for host in environ.get("YOAO_PLUGIN_IMAGE_HOSTS", "").split(",") if host.strip()
+    )
+    pool = ManagedLruPool(
+        POOL_CAP,
+        lambda _: BuildArtifact(_inspect_image),
+        str,
+        lambda: None,
+        device_of=lambda _: "cpu",
+        pool_name=POOL_ID,
+    )
+    lifecycle = ManagedGpuLifecycle(pool, verify_keyring={}, pool_id=POOL_ID, **options)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        try:
+            yield
+        finally:
+            await lifecycle.shutdown()
+
+    app = FastAPI(title="YOAO Attribute QC Sample Plugin", version=PLUGIN_VERSION, lifespan=lifespan)
+    install_plugin_service(app, lambda: lifecycle)
+
+    def lifecycle_rpc(handler: Callable[[dict[str, Any]], dict[str, Any]]):
+        async def invoke(envelope: dict[str, Any]) -> dict[str, Any]:
+            operation = await lifecycle.begin_maintenance()
+            try:
+                return handler(envelope)
+            finally:
+                await operation.close()
+
+        return invoke
+
     register_plugin_rpc_handlers(
         app,
         {
-            "inspect_required_attributes": inspect_required_attributes,
-            "filter_issues": inspect_required_attributes,
+            "inspect_required_attributes": lifecycle_rpc(inspect_required_attributes),
+            "filter_issues": lifecycle_rpc(inspect_required_attributes),
         },
         proposal_handlers={
-            "propose_missing_attributes": propose_missing_attributes,
-            "propose_sample_candidates": propose_sample_candidates,
+            "propose_missing_attributes": lifecycle_rpc(propose_missing_attributes),
+            "propose_sample_candidates": lifecycle_rpc(propose_sample_candidates),
         },
         allowed_methods=(
             "inspect_required_attributes",
@@ -361,47 +442,90 @@ def create_app() -> FastAPI:
     )
 
     @app.get("/health")
-    async def health() -> dict[str, Any]:
-        return {"ok": True, "status": "ok", "loaded": True, "compute": {"device": "cpu"}}
+    async def health(request: Request, response: Response) -> dict[str, Any]:
+        challenge = match_gpu_health_challenge(
+            request.headers.getlist(GPU_HEALTH_CHALLENGE_HEADER),
+            request.query_params.getlist(GPU_HEALTH_CHALLENGE_QUERY_PARAM),
+        )
+        response.headers["Cache-Control"] = "no-store"
+        if challenge is not None:
+            response.headers[GPU_HEALTH_CHALLENGE_HEADER] = challenge
+        snapshot, residency = await lifecycle.snapshot_and_residency()
+        return {
+            "ok": True,
+            "status": "ok",
+            "ready": True,
+            "model_version": PLUGIN_VERSION,
+            "loaded": snapshot["current_size"] > 0,
+            "pool": {key: snapshot[key] for key in ("cap", "current_size", "loaded_keys", "last_evict")},
+            "pool_topology": topology,
+            "compute": {
+                "device": "cpu",
+                "configured_device": "cpu",
+                "effective_device": "cpu",
+                "cpu_fallback_supported": False,
+            },
+            "residency": residency.model_dump(mode="json"),
+        }
 
     @app.get("/setup")
     async def setup() -> dict[str, Any]:
-        base: dict[str, Any] = {
-            "protocol_version": "2.0",
+        return {
+            **setup_fields,
+            "protocol_version": PROTOCOL_VERSION,
+            "task_contract_revision": 1,
             "model_version": PLUGIN_VERSION,
-            "plugin_identity": {"plugin_id": PLUGIN_ID, "version": PLUGIN_VERSION},
-            "pool_topology": {"rules": {"cap": 4}},
-            "runtime_info": {"device": "cpu", "runtime_versions": {"python": "3.12"}},
             "models": [
                 {
-                    "id": "attribute-qc-rules",
+                    "id": MODEL_ID,
                     "task": "classify",
                     "is_interactive": False,
                     "supported_prompts": ["none"],
                     "supported_inputs": ["full_image"],
                     "supported_geometric_outputs": [],
+                    "resource_profile": {"device": "cpu"},
                 }
             ],
         }
-        base.update(
-            plugin_setup_fields(
-                {"rules": {"cap": 4}},
-                {"python": "3.12"},
-            )
-        )
-        return base
 
-    @app.post("/predict")
-    async def predict(body: dict[str, Any]) -> dict[str, Any]:
-        tasks = body.get("tasks") or []
-        return {
-            "results": [
-                {"task_id": str(t.get("id") or ""), "result": [], "score": 1.0}
-                for t in tasks
-                if isinstance(t, dict)
-            ],
-            "model_version": PLUGIN_VERSION,
-        }
+    @app.post("/predict", response_model_exclude_none=True)
+    async def predict(body: _BatchRequest, request: Request) -> BatchPredictResponse:
+        if GPU_GENERATION_HEADER in request.headers or GPU_ADMISSION_TOKEN_HEADER in request.headers:
+            raise LifecycleHTTPError(LifecycleErrorCode.ADMISSION_DENIED)
+        operation = await lifecycle.begin_workload(
+            AdmissionScope.PREDICT, generation_header=None, token=None
+        )
+        try:
+            try:
+                context = normalize_context_task(body.context, model_task="classify")
+                if context.get("model_id", MODEL_ID) != MODEL_ID:
+                    raise ValueError("Unknown Attribute QC model")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            results = []
+            async with pool.borrow(MODEL_ID) as rule:
+                for task in body.tasks:
+                    try:
+                        facts = await run_blocking_until_complete(
+                            rule.resource, task.file_path, image_hosts
+                        )
+                    except (ValueError, OSError, Image.DecompressionBombError, httpx.HTTPError) as exc:
+                        raise HTTPException(status_code=422, detail="Unable to read task image") from exc
+                    results.append(
+                        PredictionResult(
+                            task=task.id,
+                            score=float(not facts["uniform_color"]),
+                            model_version=PLUGIN_VERSION,
+                            meta=facts,
+                        )
+                    )
+            return BatchPredictResponse(results=results)
+        except ManagedBuildTimeout as exc:
+            raise HTTPException(status_code=503, detail="Attribute QC rules are loading") from exc
+        except ManagedPoolBusyError as exc:
+            raise HTTPException(status_code=503, detail="Attribute QC rules are unavailable") from exc
+        finally:
+            await operation.close()
 
     return app
 
