@@ -20,8 +20,8 @@
         "gitlinks": {
           "vendor/grounded-sam-2": "b7a9c29f196edff0eb54dbe14588d7ae5e3dde28"
         },
-        "base_sha256": "f4f22c8f4818ff064130e4ce3694d5007a9698ca87a5148f25173e96ba6a5236",
-        "source_tree_sha256": "6acbf220c392c78c6d7a5624e05157464dcfa15cf035dea00cdfe527913ed6e9"
+        "base_sha256": "b3a373be76afaa35b89a54e04cdd86d8a63c6f5441b14c16e5d02be3346962db",
+        "source_tree_sha256": "04154574b5662c5746674061023e515022022454f135d993ae271f425de0f69a"
       },
       "target_artifacts": [
         {
@@ -649,8 +649,8 @@
         "gitlinks": {
           "vendor/sam3": "4cbac146c1b5a1e3a7f5c6a894901090b4dfd65b"
         },
-        "base_sha256": "a0bf6c92fb270f689e166f2f7e2c795753f3c9bec14ebb873d14b363a8de4a9b",
-        "source_tree_sha256": "87860a192393f4a89dca74ebf9c14e8f69b4657b5c6b3f0ff82815a8d721e9a9"
+        "base_sha256": "2d65e7176fdb3394f05bd3666d16e9e1aa657438ac8cf333ef8fdb1f40cc98bf",
+        "source_tree_sha256": "c8f144fcbfef7b5dcb3b4ac20ace069164b1c5e2c2ff7f257ce0016c0d86c60c"
       },
       "target_artifacts": [
         {

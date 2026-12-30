@@ -1,0 +1,43 @@
+name: Build Python SDK candidates
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: YOAO-Labs/YOAO
+          ref: a2bfbcd086d4af0d6ffc80c34b98797c55c45aaa
+          path: sdk-sources/yoao
+          sparse-checkout: packages/python-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: YOAO-Labs/Plugin-SDK
+          ref: 94f83c8f0c2294b38ec0badcfc849b3d598e769b
+          path: sdk-sources/plugin-sdk
+          sparse-checkout: packages/python
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.29'
+      - name: Build the source pair for acceptance only
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/python-sdk-candidates" sdk-sources/yoao/packages/python-sdk
+          uv build --wheel --out-dir "$RUNNER_TEMP/python-sdk-candidates" sdk-sources/plugin-sdk/packages/python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-sdk-candidates
+          path: ${{ runner.temp }}/python-sdk-candidates/*.whl
+          if-no-files-found: error
+          retention-days: 7
