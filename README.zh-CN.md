@@ -18,6 +18,8 @@ CUDA 服务启动时核对分配的 GPU 并实测显存释放。每个模型首�
 
 ## 本地 SDK 联测
 
+[跨仓升级](https://yoao-labs.github.io/YOAO-Docs/dev/release#sdk-rollout)生成的依赖 PR 归属原 YOAO 联测组。审阅项目锁、哈希清单、目录和训练器清单，包括 CPU 与 CUDA 镜像标签。先合并依赖 PR，再用已发布的 SDK 回归消费者 PR。仅候选通过或关闭未合并的依赖 PR 都不能结束联测。
+
 原生 CI 使用已提交的正式 SDK 锁，不再覆盖安装候选 wheel。只有跨仓联测会显式传入候选目录。联测的正式轨道把属性质检示例与目录检查分开执行。
 
 Linux 下 `scripts/test-sdk-candidates.sh` 用 `flock` 串行执行重型安装，各套件只共享经过哈希校验的第三方 wheel。缓存默认位于 `${XDG_CACHE_HOME:-$HOME/.cache}/yoao/sdk-wheels`，可用 `YOAO_SDK_WHEEL_CACHE` 指定。PyPI 和各 CUDA 版本的 PyTorch wheel 优先从国内镜像下载，缺包或连接失败时回退到官方源。校验不符时停止。托管 CI 保留原来的源配置。
