@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from yoao_inference_contract.plugin import InferenceExtensionManifestV1
+from yoao.contracts.inference.plugin import InferenceExtensionManifestV1
 from yoao_plugin_sdk.inference.runtime import uv_qualification
 
 import main

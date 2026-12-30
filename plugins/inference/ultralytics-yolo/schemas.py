@@ -1,19 +1,19 @@
 """YOLO-specific request schemas.
 
-Shared protocol v2 types come from ``yoao_protocol_v2``.
+Shared protocol v2 types come from ``yoao.contracts.protocol_v2``.
 YOLO supports batches and variants as well as interactive exemplar requests.
 """
 
 from __future__ import annotations
 
-from yoao_protocol_v2.model_metadata import BuiltinModelRef
+from yoao.contracts.protocol_v2.model_metadata import BuiltinModelRef
 
 import logging
 import math
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     BatchPredictResponse,
     PredictionResult,
     TaskItem,
@@ -22,8 +22,8 @@ from yoao_protocol_v2 import (
     normalize_context_model_variants,
 )
 from pydantic import BaseModel, Field, model_validator, field_validator
-from yoao_protocol_v2.predict import normalize_context_task
-from yoao_task_contract import normalize_task
+from yoao.contracts.protocol_v2.predict import normalize_context_task
+from yoao.contracts.task import normalize_task
 from managed_models import ManagedModelRef
 from sample_evaluations import EvaluationRequest
 

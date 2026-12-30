@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uvicorn
 from yoao_plugin_sdk.inference import DetectionConfig, create_detection_app
-from yoao_protocol_v2.lifecycle import load_verify_keyring
+from yoao.contracts.protocol_v2.lifecycle import load_verify_keyring
 
 from .assets import assets, verify
 from .device import verify_device

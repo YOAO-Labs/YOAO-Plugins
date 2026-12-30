@@ -13,7 +13,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from yoao_lifecycle_contract import validate_managed_lifecycle_evidence
+from yoao.contracts.lifecycle import validate_managed_lifecycle_evidence
 
 
 def current_gpu(uuid):

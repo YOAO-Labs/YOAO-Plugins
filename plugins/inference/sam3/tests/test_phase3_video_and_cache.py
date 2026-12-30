@@ -22,7 +22,7 @@ from yoao_plugin_sdk.inference.runtime import (
     ManagedBuildTimeout,
     ManagedLruPool,
 )
-from yoao_protocol_v2 import ModelUnavailableError
+from yoao.contracts.protocol_v2 import ModelUnavailableError
 
 
 def test_pvs_session_first_round_failure_marks_failed_and_close_is_idempotent(tmp_path):

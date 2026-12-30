@@ -2,7 +2,7 @@
 import json
 from importlib.resources import as_file
 
-from training_contract.assets import read_manifest
+from yoao.contracts.training.assets import read_manifest
 from yolo_plugin.qualification import models
 from yolo_plugin.catalog import catalog_bytes, catalog_resource
 

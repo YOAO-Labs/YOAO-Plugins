@@ -11,7 +11,7 @@ import httpx
 import numpy as np
 import pytest
 from yoao_plugin_sdk.inference.runtime import exercise_lifecycle_fault_matrix
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     AdmissionTokenClaims,
     GPU_ADMISSION_TOKEN_HEADER,

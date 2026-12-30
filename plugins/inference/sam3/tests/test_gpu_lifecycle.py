@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
-from yoao_protocol_v2.lifecycle import AdmissionScope, LifecycleState
+from yoao.contracts.protocol_v2.lifecycle import AdmissionScope, LifecycleState
 
 from yoao_plugin_sdk.inference.runtime import ManagedGpuLifecycle
 from pool_domain import Sam3Pools

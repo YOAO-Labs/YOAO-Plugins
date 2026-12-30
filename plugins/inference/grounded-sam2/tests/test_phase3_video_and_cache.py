@@ -16,7 +16,7 @@ from embedding_cache import CacheEntry, EmbeddingCache
 from predictor import GroundedSAM2Predictor
 from video_pool import VideoBuildTimeout
 from video_predictor import SAM2VideoSession, SAM2VideoTracker, SessionState
-from yoao_protocol_v2 import ModelUnavailableError
+from yoao.contracts.protocol_v2 import ModelUnavailableError
 
 
 def _fake_sam2_tracker(propagate_fn):

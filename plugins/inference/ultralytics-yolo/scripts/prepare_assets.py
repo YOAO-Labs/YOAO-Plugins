@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 import sys
 
-from training_contract.assets import prepare_asset, read_manifest
+from yoao.contracts.training.assets import prepare_asset, read_manifest
 from yolo_plugin.catalog import catalog_resource
 
 

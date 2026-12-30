@@ -3,7 +3,7 @@ import hashlib
 import json
 
 import pytest
-from training_contract.assets import AssetReference, AssetUnavailable, resolve_asset
+from yoao.contracts.training.assets import AssetReference, AssetUnavailable, resolve_asset
 from scripts import prepare_assets
 
 

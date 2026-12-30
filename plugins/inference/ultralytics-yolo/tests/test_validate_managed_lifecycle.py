@@ -6,7 +6,7 @@ import json
 import pytest
 
 from scripts import validate_managed_lifecycle as validator
-from training_contract.assets import AssetUnavailable
+from yoao.contracts.training.assets import AssetUnavailable
 
 
 def test_approved_weights_require_exact_hash_manifest(tmp_path, monkeypatch) -> None:

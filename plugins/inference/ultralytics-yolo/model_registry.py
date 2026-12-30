@@ -19,9 +19,9 @@
 from __future__ import annotations
 
 from typing import Final
-from yoao_task_contract import normalize_task
+from yoao.contracts.task import normalize_task
 
-# Protocol v2 task IDs align with yoao_protocol_v2.vocab.TASK_VALUES.
+# Protocol v2 task IDs align with yoao.contracts.protocol_v2.vocab.TASK_VALUES.
 TASK_DETECTION: Final[str] = "detect"
 TASK_SEGMENTATION: Final[str] = "segment"
 TASK_KEYPOINT: Final[str] = "pose"

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from yoao_protocol_v2 import TaskItem
+from yoao.contracts.protocol_v2 import TaskItem
 from pydantic import BaseModel
 
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 
 import httpx
-from yoao_protocol_v2.lifecycle import DrainTransitionResponse, ManagedUnloadResponse
+from yoao.contracts.protocol_v2.lifecycle import DrainTransitionResponse, ManagedUnloadResponse
 from yoao_plugin_sdk.inference.runtime.plugin_service import load_plugin_token
 
 ALLOWED_PATHS = {

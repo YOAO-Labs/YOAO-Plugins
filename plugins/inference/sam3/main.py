@@ -30,7 +30,7 @@ Idle Unload (双 backend 并存场景的显存让渡机制):
 
 from __future__ import annotations
 
-from yoao_protocol_v2.predict import normalize_context_task
+from yoao.contracts.protocol_v2.predict import normalize_context_task
 
 import asyncio
 import functools
@@ -80,7 +80,7 @@ from yoao_plugin_sdk.inference.runtime.plugin_service import (
     plugin_verified_lifecycle,
 )
 from yoao_plugin_sdk.inference.runtime.uv_qualification import UvGpuQualification, qualify_uv_gpu
-from yoao_protocol_v2 import (
+from yoao.contracts.protocol_v2 import (
     COMPAT_PROTOCOL_VERSIONS,
     CorrectionFramePrompt,
     PROTOCOL_VERSION,
@@ -93,8 +93,8 @@ from yoao_protocol_v2 import (
     log_deprecated_model_variant_fields,
     normalize_context_model_variants,
 )
-from yoao_protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2.errors import LifecycleErrorCode, LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import (
     AdmissionScope,
     GPU_ADMISSION_TOKEN_HEADER,
     GPU_GENERATION_HEADER,

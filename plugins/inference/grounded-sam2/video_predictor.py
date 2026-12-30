@@ -50,7 +50,7 @@ from yoao_plugin_sdk.inference.runtime import (
     is_device_error,
     latch_cpu,
 )
-from yoao_protocol_v2 import MaskPromptPayload
+from yoao.contracts.protocol_v2 import MaskPromptPayload
 from yoao_plugin_sdk.inference.mask_utils import decode_coco_rle
 from yoao_plugin_sdk.inference.mask_utils.polygon import (
     mask_to_polygon,  # 与图片栈共用的 mask→polygon 矢量化

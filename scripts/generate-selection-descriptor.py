@@ -66,7 +66,7 @@ def selections_onnx(root):
 def selections_yolo(root):
     sys.path.insert(0, str(ROOT / "plugins/inference/ultralytics-yolo"))
     import model_registry as registry
-    from training_contract.assets import load_manifest
+    from yoao.contracts.training.assets import load_manifest
     published = json.loads((ROOT / "plugins/inference/ultralytics-yolo/yolo_plugin/pretrained-assets.json").read_bytes())
     by_name = {}
     for item in published["assets"] + published["inference_assets"]:

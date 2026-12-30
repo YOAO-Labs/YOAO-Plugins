@@ -2,7 +2,7 @@
 from hashlib import sha256
 from importlib.resources import files
 
-from training_contract.assets import load_manifest, resolve_asset
+from yoao.contracts.training.assets import load_manifest, resolve_asset
 
 
 def resolve_prepared_asset(directory, filename):

@@ -7,7 +7,7 @@ import pytest
 
 from class_names import COCO80
 from model_metadata import ModelMetadataStore, file_signature
-from yoao_protocol_v2.model_metadata import ModelMetadataResponse
+from yoao.contracts.protocol_v2.model_metadata import ModelMetadataResponse
 
 
 def observe(store, path, names=None, **kwargs):
@@ -43,7 +43,7 @@ def test_shared_asset_metadata_resolves_the_prepared_digest_instead_of_legacy_fi
     tmp_path,
 ):
     import hashlib
-    from training_contract.assets import AssetReference, prepare_asset
+    from yoao.contracts.training.assets import AssetReference, prepare_asset
 
     content = b"verified shared weight"
     reference = AssetReference(

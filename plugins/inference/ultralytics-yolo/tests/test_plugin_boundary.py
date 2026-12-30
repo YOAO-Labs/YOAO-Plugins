@@ -46,7 +46,7 @@ def test_plugin_auth_managed_access_and_terminal_drain(tmp_path):
     script = textwrap.dedent('''
         from pathlib import Path
         from fastapi.testclient import TestClient
-        from yoao_inference_contract.plugin import InferenceExtensionManifestV1, PluginModelCapability
+        from yoao.contracts.inference.plugin import InferenceExtensionManifestV1, PluginModelCapability
         import os
         from yolo_plugin.catalog import catalog_sha256
         os.environ["YOAO_PLUGIN_ASSET_MANIFEST_SHA256"] = catalog_sha256()

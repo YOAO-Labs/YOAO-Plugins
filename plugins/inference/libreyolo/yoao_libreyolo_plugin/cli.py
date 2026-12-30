@@ -99,7 +99,7 @@ def serve(args, provider_factory=Provider):
     from yoao_plugin_sdk.inference.runtime import plugin_manifest_identity
     from yoao_plugin_sdk.inference.runtime.managed_models import ManagedModelStore
     from yoao_plugin_sdk.inference import DetectionConfig, create_detection_app
-    from yoao_protocol_v2.lifecycle import load_verify_keyring
+    from yoao.contracts.protocol_v2.lifecycle import load_verify_keyring
     from .install import inspect, install_request_model, validate_installed_receipt
     from libreyolo_native import LIBRE_FORMAT, LIBRE_RUNTIME
     from .qualification import current_gpu, verify_qualification

@@ -12,7 +12,7 @@ from importlib.resources import as_file
 from pathlib import Path
 from typing import BinaryIO
 
-from training_contract.assets import AssetReference, read_manifest
+from yoao.contracts.training.assets import AssetReference, read_manifest
 
 from model_registry import UnsupportedVariantError, resolve_weight_filename
 from .catalog import catalog_resource

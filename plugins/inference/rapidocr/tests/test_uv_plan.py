@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from yoao_protocol_v2 import PROTOCOL_VERSION
-from yoao_protocol_v2.lifecycle import (
+from yoao.contracts.protocol_v2 import PROTOCOL_VERSION
+from yoao.contracts.protocol_v2.lifecycle import (
     GPU_HEALTH_CHALLENGE_HEADER,
     GPU_HEALTH_CHALLENGE_QUERY_PARAM,
 )

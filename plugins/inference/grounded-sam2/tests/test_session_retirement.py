@@ -8,8 +8,8 @@ from yoao_plugin_sdk.inference.runtime import (
     TrackerSessionLost,
     TrackerSessionManager,
 )
-from yoao_protocol_v2.errors import LifecycleHTTPError
-from yoao_protocol_v2.lifecycle import AdmissionScope, AdmissionTokenClaims, LifecycleModeRequest, sign_admission_token
+from yoao.contracts.protocol_v2.errors import LifecycleHTTPError
+from yoao.contracts.protocol_v2.lifecycle import AdmissionScope, AdmissionTokenClaims, LifecycleModeRequest, sign_admission_token
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from model_pool import ModelPool
