@@ -8,11 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  CUDA_VISIBLE_DEVICES: ''
-  NVIDIA_VISIBLE_DEVICES: void
-  PYTHONDONTWRITEBYTECODE: '1'
-
 jobs:
   trainer-ultralytics-yolo-python312:
     name: Plugin trainer Ultralytics YOLO Python 3.12 CPU
@@ -23,17 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build and verify Ultralytics YOLO trainer wheel on CPU
-        run: |
-          python -m venv "$RUNNER_TEMP/venv-ultralytics-yolo"
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pillow pyyaml numpy
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/ultralytics-yolo
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_ultralytics_yolo-*.whl
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-plugin" validate plugins/trainer/ultralytics-yolo/manifest.json
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-plugin" trainer check --manifest plugins/trainer/ultralytics-yolo/manifest.json --entrypoint "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-trainer-ultralytics-yolo" --skip-train > "$RUNNER_TEMP/ultralytics-yolo-check.json"
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/yoao-trainer-ultralytics-yolo" describe > "$RUNNER_TEMP/ultralytics-yolo-capabilities.json"
-          "$RUNNER_TEMP/venv-ultralytics-yolo/bin/pytest" -q plugins/trainer/ultralytics-yolo/tests
+      - name: Verify installed trainer and run CPU tests
+        run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   trainer-libreyolo-python312:
     name: Plugin trainer LibreYOLO Python 3.12 CPU
@@ -44,14 +30,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build and verify LibreYOLO trainer wheel on CPU
-        run: |
-          python -m venv "$RUNNER_TEMP/venv-libreyolo"
-          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pyyaml
-          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
-          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" plugins/trainer/libreyolo
-          "$RUNNER_TEMP/venv-libreyolo/bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_libreyolo-*.whl
-          "$RUNNER_TEMP/venv-libreyolo/bin/yoao-plugin" validate plugins/trainer/libreyolo/manifest.json
-          "$RUNNER_TEMP/venv-libreyolo/bin/yoao-plugin" trainer check --manifest plugins/trainer/libreyolo/manifest.json --entrypoint "$RUNNER_TEMP/venv-libreyolo/bin/yoao-trainer-libreyolo" --skip-train > "$RUNNER_TEMP/libreyolo-check.json"
-          "$RUNNER_TEMP/venv-libreyolo/bin/yoao-trainer-libreyolo" describe > "$RUNNER_TEMP/libreyolo-capabilities.json"
-          "$RUNNER_TEMP/venv-libreyolo/bin/pytest" -q plugins/trainer/libreyolo/tests
+      - name: Verify installed trainer and run CPU tests
+        run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"

@@ -14,8 +14,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-0 libsm6 libxext6 libxrender1 gcc g++ \
     && rm -rf /var/lib/apt/lists/*
 
-# Hash-locked upstream artifacts; the runtime export intentionally substitutes
-# headless OpenCV for the GUI distribution required by RapidOCR metadata.
 ARG PIP_FIND_LINKS
 ARG PIP_TRUSTED_HOST
 COPY requirements-build.txt requirements-runtime.txt /build/
@@ -26,7 +24,8 @@ COPY wheels/ /build/wheels/
 COPY first-party-requirements.lock /build/
 RUN python3 -m pip install --no-deps --require-hashes -r /build/first-party-requirements.lock \
     && python3 -m pip install --no-deps \
-        /build/wheels/yoao_rapidocr_plugin-*.whl \
+        /build/wheels/rapidocr-*.whl /build/wheels/yoao_rapidocr_plugin-*.whl \
+    && python3 -m pip check \
     && rm -rf /build
 COPY validate_managed_lifecycle.py /app/scripts/
 

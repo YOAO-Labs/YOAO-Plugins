@@ -35,6 +35,7 @@ Managed plugin mode reads `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DIR`, `YOA
 
 - **Python**: `>=3.10`
 - **Core dependencies**: `rapidocr==3.9.0`, `numpy==2.2.6`, `opencv-python-headless==5.0.0.93`
+- Build image inputs with `build-inputs.py`. Use both wheels from `wheels/`: the plugin and the same weight-free RapidOCR runtime used by the locked source installation.
 - **CPU vs. CUDA profiles** (mutually exclusive extras in `pyproject.toml`):
   - `cpu` (`Dockerfile.cpu`): `onnxruntime==1.23.2` with no NVIDIA wheels.
   - `cuda` (`Dockerfile`): `onnxruntime-gpu==1.23.2` and `nvidia-cudnn-cu12==9.10.2.21` on a CUDA `12.8` runtime base image (required for PP-OCRv6).

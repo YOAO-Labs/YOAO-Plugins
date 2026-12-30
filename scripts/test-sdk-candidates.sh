@@ -176,6 +176,7 @@ rapidocr-python310)
 	python scripts/build-plugin-artifacts.py --revision "$revision" --output "$RUNNER_TEMP/rapidocr-publisher" --plugin rapidocr
 	python plugins/inference/rapidocr/build-inputs.py "$RUNNER_TEMP/rapidocr-inputs"
 	install_pins plugins/inference/rapidocr/requirements-cpu.txt
+	uv pip install --python "$(command -v python)" --no-index --no-deps "$RUNNER_TEMP"/rapidocr-inputs/wheels/rapidocr-*.whl
 	uv pip install --python "$(command -v python)" --no-deps --require-hashes -r scripts/first-party-requirements.lock
 	uv pip install --python "$(command -v python)" 'pytest>=8' 'pytest-asyncio>=0.23'
 	finish_install
@@ -197,6 +198,7 @@ onnxtools-python310)
 	python scripts/build-plugin-artifacts.py --revision "$revision" --output "$RUNNER_TEMP/onnxtools-publisher" --plugin onnxtools
 	install_pins plugins/inference/onnxtools/requirements-build.txt
 	install_pins plugins/inference/onnxtools/requirements-runtime.txt
+	python plugins/inference/onnxtools/install-headless-supervision.py
 	uv pip install --python "$(command -v python)" --no-deps --no-build-isolation -r plugins/inference/onnxtools/requirements-vcs.txt
 	uv pip install --python "$(command -v python)" --no-deps --require-hashes -r scripts/first-party-requirements.lock
 	uv pip install --python "$(command -v python)" 'pytest>=8' 'pytest-asyncio>=0.23'
@@ -275,6 +277,34 @@ sam3-python312)
 	)
 	phase contract
 	uv run --no-sync python -m pytest -q -p no:cacheprovider
+	;;
+trainer-ultralytics-yolo-python312|trainer-libreyolo-python312)
+	export CUDA_VISIBLE_DEVICES='' NVIDIA_VISIBLE_DEVICES=void PYTHONDONTWRITEBYTECODE=1
+	name=${1#trainer-}
+	name=${name%-python312}
+	project=plugins/trainer/$name
+	bin=$RUNNER_TEMP/venv-$name/bin
+	python -m venv "$RUNNER_TEMP/venv-$name"
+	extra=()
+	if [[ $name == ultralytics-yolo ]]; then extra=(pillow numpy); fi
+	"$bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pyyaml "${extra[@]}"
+	if [[ $# == 2 ]] && ! $released; then
+	  "$bin/python" -m pip install --no-index --no-deps "$bundle"/yoao_plugin_sdk-*.whl
+	else
+	  "$bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
+	fi
+	"$bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" "$project"
+	"$bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_${name//-/_}-*.whl
+	if $released; then
+	  phase dependencies
+	  "$bin/python" -m pip check
+	  phase startup
+	fi
+	"$bin/yoao-plugin" validate "$project/manifest.json"
+	"$bin/yoao-plugin" trainer check --manifest "$project/manifest.json" --entrypoint "$bin/yoao-trainer-$name" --skip-train > "$RUNNER_TEMP/$name-check.json"
+	"$bin/yoao-trainer-$name" describe > "$RUNNER_TEMP/$name-capabilities.json"
+	phase contract
+	"$bin/pytest" -q "$project/tests"
 	;;
 *) echo "Unknown candidate suite: $1" >&2; exit 2 ;;
 esac

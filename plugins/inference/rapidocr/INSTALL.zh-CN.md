@@ -35,6 +35,7 @@
 
 - **Python**：`>=3.10`
 - **核心依赖**：`rapidocr==3.9.0`、`numpy==2.2.6`、`opencv-python-headless==5.0.0.93`
+- 使用 `build-inputs.py` 准备镜像输入。`wheels/` 中的两个包都要安装：插件本身，以及与源码锁一致、不含模型权重的 RapidOCR 运行时。
 - **CPU 与 CUDA 配置**（`pyproject.toml` 中互斥 extra）：
   - `cpu`（`Dockerfile.cpu`）：使用 `onnxruntime==1.23.2`，不包含 NVIDIA wheel。
   - `cuda`（`Dockerfile`）：基于 CUDA `12.8` 运行时镜像，使用 `onnxruntime-gpu==1.23.2` 与 `nvidia-cudnn-cu12==9.10.2.21`（支持 PP-OCRv6）。

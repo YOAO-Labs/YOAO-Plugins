@@ -1,0 +1,1 @@
+supervision==0.26.1 --hash=sha256:af0db9c5459bb640cf0d31e9a4df3296020b4cd0dd484d8659eafe7b475b68f2
