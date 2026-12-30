@@ -18,6 +18,8 @@ CUDA services verify the allocated GPU and measure memory release at startup. Th
 
 ## Local SDK integration
 
+For [coordinated upgrades](https://yoao-labs.github.io/YOAO-Docs/dev/release#sdk-rollout), keep the generated lock PR attached to the original YOAO group. Review the project locks, hashed requirements, catalog and trainer manifests, including CPU and CUDA image labels. After that PR merges, verify the consumer PR against the published SDKs before merging it. A candidate pass or a closed, unmerged lock PR cannot complete the group.
+
 Native CI installs the committed SDK pins without overlaying test wheels. Only coordinated integration checks pass an explicit candidate directory. The standalone released track runs the attribute QC example separately from the catalog check.
 
 On Linux, `scripts/test-sdk-candidates.sh` serializes heavy installations with `flock` and shares only hash-verified third-party wheels across suites. The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/yoao/sdk-wheels` unless `YOAO_SDK_WHEEL_CACHE` is set. PyPI and CUDA-specific PyTorch wheels use domestic mirrors first, then the official source if unavailable. A checksum mismatch stops the run. Hosted CI keeps its registry configuration.
