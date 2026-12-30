@@ -17,7 +17,8 @@ out.mkdir(parents=True, exist_ok=False)
 wheels = out / "wheels"
 wheels.mkdir()
 shutil.copyfile(ROOT / "scripts/first-party-requirements.lock", out / "first-party-requirements.lock")
-subprocess.run(["uv", "build", "--wheel", "--out-dir", str(wheels), str(PLUGIN)], check=True)
+for project in (PLUGIN, PLUGIN / "vendor/rapidocr"):
+    subprocess.run(["uv", "build", "--wheel", "--out-dir", str(wheels), str(project)], check=True)
 descriptor = subprocess.check_output([sys.executable, str(PLUGIN / "pretrained_manifest.py")])
 (out / "pretrained-models.json").write_bytes(descriptor)
 for name in ("Dockerfile", "Dockerfile.cpu", "requirements-build.txt", "requirements-cpu.txt", "requirements-runtime.txt"):

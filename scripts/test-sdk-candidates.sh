@@ -3,11 +3,10 @@ set -euo pipefail
 
 root=$PWD
 revision=$(git rev-parse HEAD)
-bundle=${2:-"$RUNNER_TEMP/python-sdk-candidates"}
-released=false
-if [[ $bundle == --released ]]; then
-	released=true
-	unset bundle
+released=true
+if [[ -n ${2:-} && $2 != --released ]]; then
+	bundle=$2
+	released=false
 fi
 
 # A single local installer owns the disk-heavy stage, not the plugin tests.
@@ -35,7 +34,7 @@ finish_install() {
 }
 
 phase() {
-	if $released; then echo "$1" >> "${SDK_PHASE_LOG:?}"; fi
+	if $released && [[ -n ${SDK_PHASE_LOG:-} ]]; then echo "$1" >> "$SDK_PHASE_LOG"; fi
 }
 
 sync_project() {
@@ -75,13 +74,12 @@ case "$1" in
 uv-source-contract)
 	python -m pip install 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
 	if $released; then
-	  python -m pip download --no-deps --only-binary=:all: --require-hashes -r scripts/first-party-requirements.lock --dest "$RUNNER_TEMP/catalog-sdk"
-	  python -m pip install "$RUNNER_TEMP"/catalog-sdk/*.whl
-	elif [[ $# == 2 ]]; then
-	  python -m pip install "$bundle"/*.whl
+	  catalog_sdk="$RUNNER_TEMP/catalog-sdk"
+	  python -m pip download --no-deps --only-binary=:all: --require-hashes -r scripts/first-party-requirements.lock --dest "$catalog_sdk"
 	else
-	  python -m pip install --no-deps --require-hashes -r scripts/first-party-requirements.lock
+	  catalog_sdk=$bundle
 	fi
+	python -m pip install "$catalog_sdk"/*.whl
 	for plugin_dir in plugins/inference/* plugins/trainer/*; do
 	  if [ -f "$plugin_dir/pyproject.toml" ] && [ -f "$plugin_dir/uv.lock" ]; then
 	    echo "Checking uv.lock freshness for $plugin_dir"
@@ -116,10 +114,11 @@ uv-source-contract)
 	phase contract
 	python scripts/validate-catalog.py --check
 	python -m pytest scripts/test_catalog_artifacts.py -q
-	if ! $released; then
+	if [[ ${2:-} != --released ]]; then
 	  uv venv --python "$(command -v python)" "$RUNNER_TEMP/attribute-qc-venv"
 	  uv pip install --python "$RUNNER_TEMP/attribute-qc-venv/bin/python" \
-	    "$bundle"/*.whl ./examples/attribute-qc-inspector 'pytest>=8'
+	    "$catalog_sdk"/*.whl ./examples/attribute-qc-inspector 'pytest>=8'
+	  uv pip check --python "$RUNNER_TEMP/attribute-qc-venv/bin/python"
 	  "$RUNNER_TEMP/attribute-qc-venv/bin/python" -m pytest -q examples/attribute-qc-inspector/tests
 	fi
 	;;
@@ -176,6 +175,7 @@ rapidocr-python310)
 	python scripts/build-plugin-artifacts.py --revision "$revision" --output "$RUNNER_TEMP/rapidocr-publisher" --plugin rapidocr
 	python plugins/inference/rapidocr/build-inputs.py "$RUNNER_TEMP/rapidocr-inputs"
 	install_pins plugins/inference/rapidocr/requirements-cpu.txt
+	uv pip install --python "$(command -v python)" --no-index --no-deps "$RUNNER_TEMP"/rapidocr-inputs/wheels/rapidocr-*.whl
 	uv pip install --python "$(command -v python)" --no-deps --require-hashes -r scripts/first-party-requirements.lock
 	uv pip install --python "$(command -v python)" 'pytest>=8' 'pytest-asyncio>=0.23'
 	finish_install
@@ -197,6 +197,7 @@ onnxtools-python310)
 	python scripts/build-plugin-artifacts.py --revision "$revision" --output "$RUNNER_TEMP/onnxtools-publisher" --plugin onnxtools
 	install_pins plugins/inference/onnxtools/requirements-build.txt
 	install_pins plugins/inference/onnxtools/requirements-runtime.txt
+	python plugins/inference/onnxtools/install-headless-supervision.py
 	uv pip install --python "$(command -v python)" --no-deps --no-build-isolation -r plugins/inference/onnxtools/requirements-vcs.txt
 	uv pip install --python "$(command -v python)" --no-deps --require-hashes -r scripts/first-party-requirements.lock
 	uv pip install --python "$(command -v python)" 'pytest>=8' 'pytest-asyncio>=0.23'
@@ -276,5 +277,33 @@ sam3-python312)
 	phase contract
 	uv run --no-sync python -m pytest -q -p no:cacheprovider
 	;;
-*) echo "Unknown candidate suite: $1" >&2; exit 2 ;;
+trainer-ultralytics-yolo-python312|trainer-libreyolo-python312)
+	export CUDA_VISIBLE_DEVICES='' NVIDIA_VISIBLE_DEVICES=void PYTHONDONTWRITEBYTECODE=1
+	name=${1#trainer-}
+	name=${name%-python312}
+	project=plugins/trainer/$name
+	bin=$RUNNER_TEMP/venv-$name/bin
+	python -m venv "$RUNNER_TEMP/venv-$name"
+	extra=()
+	if [[ $name == ultralytics-yolo ]]; then extra=(pillow numpy); fi
+	"$bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pyyaml "${extra[@]}"
+	if ! $released; then
+	  "$bin/python" -m pip install --no-index --no-deps "$bundle"/yoao_plugin_sdk-*.whl
+	else
+	  "$bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
+	fi
+	"$bin/python" -m pip wheel --no-deps --no-build-isolation -w "$RUNNER_TEMP/wheels" "$project"
+	"$bin/python" -m pip install --no-deps "$RUNNER_TEMP/wheels"/yoao_trainer_${name//-/_}-*.whl
+	if $released; then
+	  phase dependencies
+	  "$bin/python" -m pip check
+	  phase startup
+	fi
+	"$bin/yoao-plugin" validate "$project/manifest.json"
+	"$bin/yoao-plugin" trainer check --manifest "$project/manifest.json" --entrypoint "$bin/yoao-trainer-$name" --skip-train > "$RUNNER_TEMP/$name-check.json"
+	"$bin/yoao-trainer-$name" describe > "$RUNNER_TEMP/$name-capabilities.json"
+	phase contract
+	"$bin/pytest" -q "$project/tests"
+	;;
+*) echo "Unknown SDK suite: $1" >&2; exit 2 ;;
 esac

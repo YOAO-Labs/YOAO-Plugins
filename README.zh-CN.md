@@ -18,6 +18,8 @@ CUDA 服务启动时核对分配的 GPU 并实测显存释放。每个模型首�
 
 ## 本地 SDK 联测
 
+原生 CI 使用已提交的正式 SDK 锁，不再覆盖安装候选 wheel。只有跨仓联测会显式传入候选目录。联测的正式轨道把属性质检示例与目录检查分开执行。
+
 Linux 下 `scripts/test-sdk-candidates.sh` 用 `flock` 串行执行重型安装，各套件只共享经过哈希校验的第三方 wheel。缓存默认位于 `${XDG_CACHE_HOME:-$HOME/.cache}/yoao/sdk-wheels`，可用 `YOAO_SDK_WHEEL_CACHE` 指定。PyPI 和各 CUDA 版本的 PyTorch wheel 优先从国内镜像下载，缺包或连接失败时回退到官方源。校验不符时停止。托管 CI 保留原来的源配置。
 
 设置 `YOAO_SDK_WHEEL_OFFLINE=1` 后，第三方 wheel 缓存未命中会直接报错。该开关不阻断 SDK、构建依赖、源码包或 Git 的网络请求。JSON 日志记录各 wheel 的来源、缓存命中和下载字节数，不代表整机网络流量。

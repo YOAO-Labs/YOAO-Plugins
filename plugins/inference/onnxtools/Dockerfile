@@ -13,15 +13,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-pip git curl ca-certificates libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# The Git source is fixed to an audited commit; all registry artifacts are
-# hash-locked. GUI OpenCV requirements are intentionally replaced by contrib
-# headless in the runtime export (see README).
 ARG PIP_FIND_LINKS
 ARG PIP_TRUSTED_HOST
 COPY plugins/inference/onnxtools/requirements-build.txt plugins/inference/onnxtools/requirements-runtime.txt \
-     plugins/inference/onnxtools/requirements-vcs.txt /build/
+     plugins/inference/onnxtools/requirements-vcs.txt plugins/inference/onnxtools/requirements-supervision.txt \
+     plugins/inference/onnxtools/install-headless-supervision.py /build/
 RUN python3 -m pip install --require-hashes --no-deps -r /build/requirements-build.txt \
     && python3 -m pip install --require-hashes --no-deps --no-build-isolation -r /build/requirements-runtime.txt \
+    && python3 /build/install-headless-supervision.py \
     && python3 -m pip install --no-deps --no-build-isolation -r /build/requirements-vcs.txt
 
 COPY scripts/first-party-requirements.lock /tmp/
@@ -33,6 +32,7 @@ COPY plugins/inference/onnxtools/manifest.json plugins/inference/onnxtools/icon.
 COPY plugins/inference/onnxtools/scripts/create_plugin_manifest.py /build/yoao-onnxtools-plugin/scripts/
 COPY plugins/inference/onnxtools/scripts/validate_managed_lifecycle.py /build/yoao-onnxtools-plugin/scripts/
 RUN python3 -m pip install --no-build-isolation --no-deps /build/yoao-onnxtools-plugin \
+    && python3 -m pip check \
     && rm -rf /build
 COPY plugins/inference/onnxtools/scripts/validate_managed_lifecycle.py /app/scripts/
 RUN mkdir -p /app/models

@@ -36,6 +36,7 @@
 
 - **Python**：`>=3.10,<3.14`
 - **推理栈**：固定提交的 `onnxtools[inference]`、`onnxruntime-gpu==1.22.0`（支持 CUDA 与 CPU）、`numpy==2.2.6`、`opencv-contrib-python-headless==5.0.0.93`
+- **无界面镜像**：镜像和 CPU 验证从固定摘要的源码构建 Supervision，使用无界面的 OpenCV contrib 依赖。请勿再安装 GUI 版，两者会写入同一个 `cv2` 模块。
 - **CUDA**：容器使用 CUDA 12.8 运行时镜像。Linux AMD64 的 uv 部署需要支持 CUDA 12.8 的 NVIDIA 驱动、`libgl1` 和 `libglib2.0-0`。`cuda` 扩展依赖会安装 CUDA 12.8 运行库和 cuDNN 9。
 - **设备策略**：独立部署在 CUDA 不可用时可回退 CPU；受管 CUDA 插件模式拒绝整条业务 session 回退 CPU。
 - **环境隔离**：顶层平铺模块（`main`、`schemas`、`predictor`）须安装在独立 Python 环境中。

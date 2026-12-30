@@ -36,6 +36,7 @@ Managed plugin mode also consumes `YOAO_PLUGIN_TOKEN_FILE`, `YOAO_PLUGIN_DATA_DI
 
 - **Python**: `>=3.10,<3.14`
 - **ML stack**: pinned `onnxtools[inference]`, `onnxruntime-gpu==1.22.0` (runs on both CUDA and CPU), `numpy==2.2.6`, `opencv-contrib-python-headless==5.0.0.93`
+- **Headless image**: the image and CPU checks build Supervision from its hash-pinned source with the contrib headless OpenCV dependency. Do not install the GUI wheel alongside it; both providers write `cv2`.
 - **CUDA**: Containers use the CUDA 12.8 runtime image. The Linux AMD64 uv target requires an NVIDIA driver that supports CUDA 12.8, `libgl1`, and `libglib2.0-0`. The `cuda` extra installs CUDA 12.8 libraries and cuDNN 9.
 - **Device policy**: standalone mode may fall back to CPU when CUDA is unavailable. Managed CUDA plugin mode rejects whole-session CPU fallback.
 - **Environment isolation**: flat top-level modules (`main`, `schemas`, `predictor`) must be installed in an isolated Python environment.
