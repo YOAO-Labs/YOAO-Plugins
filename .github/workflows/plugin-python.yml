@@ -109,7 +109,7 @@ jobs:
           yoao-libreyolo-evidence --help
           python -I -c 'import json, site; from pathlib import Path; from importlib.metadata import distribution; from importlib.resources import files; import yoao_libreyolo_plugin, libreyolo_native; assert any(Path(yoao_libreyolo_plugin.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert any(Path(libreyolo_native.__file__).is_relative_to(p) for p in map(Path, site.getsitepackages())); assert json.loads(files("yoao_libreyolo_plugin").joinpath("controlled-model-assets.json").read_text())["assets"]; assert any(str(f).endswith("LICENSE") and distribution("yoao-libreyolo-plugin").locate_file(f).is_file() for f in distribution("yoao-libreyolo-plugin").files)'
           cd "$GITHUB_WORKSPACE"
-          python -m pytest -q plugins/inference/libreyolo/tests scripts/test_build_libreyolo_candidate.py
+          python -m pytest -q plugins/inference/libreyolo/tests scripts/test_build_libreyolo_candidate.py scripts/test_sdk_wheels.py
 
   ultralytics-yolo-python312:
     name: Plugin Ultralytics YOLO Python 3.12 CPU

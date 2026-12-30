@@ -16,6 +16,12 @@ The marketplace pins a Git commit and verifies the plugin directory before it ru
 
 CUDA services verify the allocated GPU and measure memory release at startup. The first signed load of each model also measures two cold load and unload cycles. A failed check blocks inference instead of switching to CPU.
 
+## Local SDK integration
+
+On Linux, `scripts/test-sdk-candidates.sh` serializes heavy installations with `flock` and shares only hash-verified third-party wheels across suites. The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/yoao/sdk-wheels` unless `YOAO_SDK_WHEEL_CACHE` is set. PyPI and CUDA-specific PyTorch wheels use domestic mirrors first, then the official source if unavailable. A checksum mismatch stops the run. Hosted CI keeps its registry configuration.
+
+Use `YOAO_SDK_WHEEL_OFFLINE=1` to reject third-party wheel cache misses. This does not block network access for the SDKs, build dependencies, source packages or Git. JSON log lines report the wheel source, cache hits and payload bytes, not total network traffic.
+
 ## Repository contents
 
 ### Inference plugins (`plugins/inference/`)
