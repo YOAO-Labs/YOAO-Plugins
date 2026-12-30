@@ -3,8 +3,8 @@
 
 Run with CPython 3.11 on glibc Linux x86_64, with git, uv, tar, pip,
 setuptools 80.9.0, wheel 0.45.1, hatchling 1.27.0 and build 1.3.0
-installed. The build requires network access to the public package indexes;
-consumption does not.
+installed. SDK wheels come from the public index. Third-party wheels may
+be reused by SHA-256; consumption of the resulting archive is offline.
 """
 
 from __future__ import annotations
@@ -28,7 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("plugins/inference/libreyolo/native",)
 PLUGIN = "plugins/inference/libreyolo"
 LOCK = "plugins/inference/libreyolo/third-party-requirements.lock"
-ASSETS = "plugins/inference/libreyolo/yoao_libreyolo_plugin/controlled-model-assets.json"
+ASSETS = (
+    "plugins/inference/libreyolo/yoao_libreyolo_plugin/controlled-model-assets.json"
+)
 
 
 def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
@@ -124,12 +126,6 @@ def main() -> None:
         wheelhouse = candidate / "wheelhouse"
         wheelhouse.mkdir(parents=True)
         exported = source / LOCK
-        downloads = (
-            args.dependency_cache.resolve()
-            if args.dependency_cache
-            else temporary / "downloads"
-        )
-        downloads.mkdir(parents=True, exist_ok=True)
         run(
             sys.executable,
             "-m",
@@ -141,53 +137,44 @@ def main() -> None:
             "--no-deps",
             "--no-build-isolation",
             "--require-hashes",
+            "--index-url",
+            "https://pypi.org/simple",
             "--wheel-dir",
             str(wheelhouse),
             "-r",
             str(source / "scripts/first-party-requirements.lock"),
             env=env,
         )
-        run(
-            sys.executable,
-            "-m",
-            "pip",
-            "--isolated",
-            "download",
-            "--disable-pip-version-check",
-            "--no-cache-dir",
-            "--no-deps",
-            "--only-binary=:all:",
-            "--require-hashes",
-            "--index-url",
-            "https://pypi.org/simple",
-            "--extra-index-url",
-            "https://download.pytorch.org/whl/cu132",
-            "--find-links",
-            str(downloads),
-            "--dest",
-            str(downloads),
-            "-r",
-            str(exported),
-        )
-        run(
-            sys.executable,
-            "-m",
-            "pip",
-            "--isolated",
-            "download",
-            "--disable-pip-version-check",
-            "--no-cache-dir",
-            "--no-deps",
-            "--only-binary=:all:",
-            "--require-hashes",
-            "--no-index",
-            "--find-links",
-            str(downloads),
-            "--dest",
-            str(wheelhouse),
-            "-r",
-            str(exported),
-        )
+        if args.dependency_cache:
+            from sdk_wheels import stage
+
+            stage(
+                exported.parent,
+                exported.read_text(),
+                args.dependency_cache.resolve(),
+                wheelhouse,
+            )
+        else:
+            run(
+                sys.executable,
+                "-m",
+                "pip",
+                "--isolated",
+                "download",
+                "--disable-pip-version-check",
+                "--no-cache-dir",
+                "--no-deps",
+                "--only-binary=:all:",
+                "--require-hashes",
+                "--index-url",
+                "https://pypi.org/simple",
+                "--extra-index-url",
+                "https://download.pytorch.org/whl/cu132",
+                "--dest",
+                str(wheelhouse),
+                "-r",
+                str(exported),
+            )
         for package in PACKAGES:
             run(
                 sys.executable,
