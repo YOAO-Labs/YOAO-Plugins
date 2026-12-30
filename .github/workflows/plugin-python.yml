@@ -70,7 +70,7 @@ jobs:
           )
       - name: Verify the attribute QC inspector example against the candidate SDKs
         run: |
-          uv venv "$RUNNER_TEMP/attribute-qc-venv"
+          uv venv --python "$(command -v python)" "$RUNNER_TEMP/attribute-qc-venv"
           uv pip install --python "$RUNNER_TEMP/attribute-qc-venv/bin/python" \
             "$RUNNER_TEMP"/python-sdk-candidates/*.whl ./examples/attribute-qc-inspector 'pytest>=8'
           "$RUNNER_TEMP/attribute-qc-venv/bin/python" -m pytest -q examples/attribute-qc-inspector/tests
