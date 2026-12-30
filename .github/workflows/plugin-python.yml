@@ -9,12 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  sdk-candidates:
-    uses: ./.github/workflows/python-sdk-candidates.yml
-
   uv-source-contract:
     name: Verify uv source contract
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,16 +24,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.29'
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   libreyolo-python311:
     name: Plugin LibreYOLO Python 3.11 CPU
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -48,16 +39,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.29'
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   ultralytics-yolo-python312:
     name: Plugin Ultralytics YOLO Python 3.12 CPU
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -70,16 +56,11 @@ jobs:
           version: '0.11.29'
           enable-cache: true
           cache-dependency-glob: plugins/inference/ultralytics-yolo/uv.lock
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   rapidocr-python310:
     name: Plugin RapidOCR Python 3.10 CPU
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -90,16 +71,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.29'
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   onnxtools-python310:
     name: Plugin ONNXTools Python 3.10 CPU
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -110,16 +86,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.29'
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   grounded-sam2-python310:
     name: Plugin Grounded-SAM2 Python 3.10 CPU
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -135,16 +106,11 @@ jobs:
           version: '0.11.29'
           enable-cache: true
           cache-dependency-glob: plugins/inference/grounded-sam2/uv.lock
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"
 
   sam3-python312:
     name: Plugin SAM3 Python 3.12 CPU
-    needs: sdk-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -157,9 +123,5 @@ jobs:
           version: '0.11.29'
           enable-cache: true
           cache-dependency-glob: plugins/inference/sam3/uv.lock
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-sdk-candidates
-          path: ${{ runner.temp }}/python-sdk-candidates
       - name: Run installed plugin acceptance
         run: bash scripts/test-sdk-candidates.sh "$GITHUB_JOB"

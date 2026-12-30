@@ -3,11 +3,10 @@ set -euo pipefail
 
 root=$PWD
 revision=$(git rev-parse HEAD)
-bundle=${2:-"$RUNNER_TEMP/python-sdk-candidates"}
-released=false
-if [[ $bundle == --released ]]; then
-	released=true
-	unset bundle
+released=true
+if [[ -n ${2:-} && $2 != --released ]]; then
+	bundle=$2
+	released=false
 fi
 
 # A single local installer owns the disk-heavy stage, not the plugin tests.
@@ -35,7 +34,7 @@ finish_install() {
 }
 
 phase() {
-	if $released; then echo "$1" >> "${SDK_PHASE_LOG:?}"; fi
+	if $released && [[ -n ${SDK_PHASE_LOG:-} ]]; then echo "$1" >> "$SDK_PHASE_LOG"; fi
 }
 
 sync_project() {
@@ -75,13 +74,12 @@ case "$1" in
 uv-source-contract)
 	python -m pip install 'pydantic>=2.5,<3' 'pytest>=8' 'PyYAML>=6,<7'
 	if $released; then
-	  python -m pip download --no-deps --only-binary=:all: --require-hashes -r scripts/first-party-requirements.lock --dest "$RUNNER_TEMP/catalog-sdk"
-	  python -m pip install "$RUNNER_TEMP"/catalog-sdk/*.whl
-	elif [[ $# == 2 ]]; then
-	  python -m pip install "$bundle"/*.whl
+	  catalog_sdk="$RUNNER_TEMP/catalog-sdk"
+	  python -m pip download --no-deps --only-binary=:all: --require-hashes -r scripts/first-party-requirements.lock --dest "$catalog_sdk"
 	else
-	  python -m pip install --no-deps --require-hashes -r scripts/first-party-requirements.lock
+	  catalog_sdk=$bundle
 	fi
+	python -m pip install "$catalog_sdk"/*.whl
 	for plugin_dir in plugins/inference/* plugins/trainer/*; do
 	  if [ -f "$plugin_dir/pyproject.toml" ] && [ -f "$plugin_dir/uv.lock" ]; then
 	    echo "Checking uv.lock freshness for $plugin_dir"
@@ -116,10 +114,11 @@ uv-source-contract)
 	phase contract
 	python scripts/validate-catalog.py --check
 	python -m pytest scripts/test_catalog_artifacts.py -q
-	if ! $released; then
+	if [[ ${2:-} != --released ]]; then
 	  uv venv --python "$(command -v python)" "$RUNNER_TEMP/attribute-qc-venv"
 	  uv pip install --python "$RUNNER_TEMP/attribute-qc-venv/bin/python" \
-	    "$bundle"/*.whl ./examples/attribute-qc-inspector 'pytest>=8'
+	    "$catalog_sdk"/*.whl ./examples/attribute-qc-inspector 'pytest>=8'
+	  uv pip check --python "$RUNNER_TEMP/attribute-qc-venv/bin/python"
 	  "$RUNNER_TEMP/attribute-qc-venv/bin/python" -m pytest -q examples/attribute-qc-inspector/tests
 	fi
 	;;
@@ -288,7 +287,7 @@ trainer-ultralytics-yolo-python312|trainer-libreyolo-python312)
 	extra=()
 	if [[ $name == ultralytics-yolo ]]; then extra=(pillow numpy); fi
 	"$bin/python" -m pip install --upgrade pip 'setuptools>=68' wheel 'pytest>=8' 'pydantic>=2.5' pyyaml "${extra[@]}"
-	if [[ $# == 2 ]] && ! $released; then
+	if ! $released; then
 	  "$bin/python" -m pip install --no-index --no-deps "$bundle"/yoao_plugin_sdk-*.whl
 	else
 	  "$bin/python" -m pip install --no-deps --require-hashes -r scripts/plugin-sdk-requirements.lock
@@ -306,5 +305,5 @@ trainer-ultralytics-yolo-python312|trainer-libreyolo-python312)
 	phase contract
 	"$bin/pytest" -q "$project/tests"
 	;;
-*) echo "Unknown candidate suite: $1" >&2; exit 2 ;;
+*) echo "Unknown SDK suite: $1" >&2; exit 2 ;;
 esac
