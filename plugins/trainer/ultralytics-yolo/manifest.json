@@ -27,7 +27,7 @@
     "requires_gpu": true,
     "python_version": ">=3.11,<3.14",
     "lockfile": "uv.lock",
-    "lockfile_sha256": "cc342d8017c042a5b8596d78e8f89883fa5ef44a83ab3ae70cc76617da0cb13b",
+    "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
     "target_artifacts": [
       {
         "os": "linux",
@@ -36,7 +36,7 @@
         "execution_mode": "uv_venv",
         "python_version": ">=3.11,<3.14",
         "lockfile": "uv.lock",
-        "lockfile_sha256": "cc342d8017c042a5b8596d78e8f89883fa5ef44a83ab3ae70cc76617da0cb13b",
+        "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
         "entrypoint": [
           "yoao-trainer-ultralytics-yolo"
         ]
@@ -48,7 +48,7 @@
         "execution_mode": "uv_venv",
         "python_version": ">=3.11,<3.14",
         "lockfile": "uv.lock",
-        "lockfile_sha256": "cc342d8017c042a5b8596d78e8f89883fa5ef44a83ab3ae70cc76617da0cb13b",
+        "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
         "entrypoint": [
           "yoao-trainer-ultralytics-yolo"
         ]
