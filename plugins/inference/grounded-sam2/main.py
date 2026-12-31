@@ -1035,6 +1035,14 @@ def setup() -> dict:
         "supported_text_outputs": ["box", "mask", "both"],
         # 平台 video_tracker 协议桥据此判断 backend 是否支持视频跟踪.
         "supported_trackers": ["sam2_video"],
+        "tracker_ui": {
+            "sam2_video": {
+                "label": "SAM2 · 点框追踪",
+                "description": "在画布上点选或框选目标，或从已有轨迹开始追踪。",
+                "correction_label": "Grounded-SAM2",
+                "correction_priority": 10,
+            },
+        },
         "tracker_context_mode": (
             "session"
             if VIDEO_TRACKER_MAX_CONTEXT_FRAMES > VIDEO_TRACKER_MAX_WINDOW_FRAMES
@@ -1053,6 +1061,7 @@ def setup() -> dict:
                     "default": BOX_THRESHOLD,
                     "title": "Box 置信度阈值",
                     "x-platform-role": PlatformRole.CONFIDENCE.value,
+                    "x-ui-scope": ["text", "batch"],
                     "description": "GroundingDINO 框检测的最低置信度（文本 prompt 路径）。调低=召回更多小物/弱目标但噪声增多；调高=更干净但易漏检。",
                 },
                 "text_threshold": {
@@ -1062,6 +1071,7 @@ def setup() -> dict:
                     "default": TEXT_THRESHOLD,
                     "title": "Text 置信度阈值",
                     "x-platform-role": PlatformRole.TEXT_THRESHOLD.value,
+                    "x-ui-scope": ["text", "batch"],
                     "description": "短语与图像区域语义匹配的最低分。调高=匹配更严格、更贴合 prompt 词；调低=更宽松、易误配。",
                 },
                 "simplify_tolerance": {
@@ -1071,11 +1081,14 @@ def setup() -> dict:
                     "default": DEFAULT_SIMPLIFY_TOLERANCE,
                     "title": "轮廓简化容差(像素)",
                     "x-platform-role": PlatformRole.SIMPLIFY_TOLERANCE.value,
+                    "x-ui-scope": ["point", "interactive_box", "scribble"],
+                    "x-ui-placement": "primary",
+                    "x-ui-widget": "slider",
                     "description": "多边形轮廓抽稀强度（像素）。调大=顶点更少、更轻量；调小=更贴合细节但顶点更多。仅影响 mask 输出。",
                 },
                 "sam_variant": {
                     "type": "string",
-                    "enum": ["tiny", "small", "base_plus", "large"],
+                    "enum": list(SAM2_CONFIGS),
                     "default": SAM_VARIANT,
                     "title": "SAM 2 变体",
                     "x-platform-role": PlatformRole.MODEL_VARIANT.value,
@@ -1083,7 +1096,7 @@ def setup() -> dict:
                 },
                 "dino_variant": {
                     "type": "string",
-                    "enum": ["T", "B"],
+                    "enum": list(DINO_CONFIGS),
                     "default": DINO_VARIANT,
                     "title": "GroundingDINO 变体",
                     "x-platform-role": PlatformRole.MODEL_VARIANT.value,

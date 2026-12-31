@@ -321,6 +321,8 @@ RUNTIME_PARAM_DEFAULTS = {"text_score": 0.5, "box_thresh": 0.5, "unclip_ratio": 
 _PARAM_TEXT_SCORE = {
     "type": "number",
     "title": "文本置信度阈值",
+    "x-platform-role": "textThreshold",
+    "x-ui-widget": "slider",
     "minimum": 0.0,
     "maximum": 1.0,
     "default": RUNTIME_PARAM_DEFAULTS["text_score"],
@@ -329,6 +331,8 @@ _PARAM_TEXT_SCORE = {
 _PARAM_BOX_THRESH = {
     "type": "number",
     "title": "检测框阈值",
+    "x-platform-role": "confidence",
+    "x-ui-widget": "slider",
     "minimum": 0.0,
     "maximum": 1.0,
     "default": RUNTIME_PARAM_DEFAULTS["box_thresh"],
