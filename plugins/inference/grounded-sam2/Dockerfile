@@ -16,12 +16,18 @@ RUN rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources \
     && apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates ninja-build gcc-10 g++-10 libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
+ARG YOAO_AUTO_PIP_MIRROR=1
+ARG PIP_INDEX_URL
+ARG PIP_EXTRA_INDEX_URL
+ARG PIP_NO_INDEX
+ARG PIP_FIND_LINKS
+COPY scripts/sdk_wheels.py /tmp/
 COPY plugins/inference/grounded-sam2/build-requirements.lock plugins/inference/grounded-sam2/requirements.lock /tmp/
 # The pinned base contains two overlapping typing-extensions distributions.
 RUN python -m pip uninstall -y typing-extensions \
     && python -m pip uninstall -y typing-extensions \
-    && python -m pip install --no-deps --require-hashes -r /tmp/build-requirements.lock \
-    && python -m pip install --no-deps --require-hashes --no-build-isolation -r /tmp/requirements.lock
+    && python /tmp/sdk_wheels.py pip install --no-deps --require-hashes -r /tmp/build-requirements.lock \
+    && python /tmp/sdk_wheels.py pip install --no-deps --require-hashes --no-build-isolation -r /tmp/requirements.lock
 COPY plugins/inference/grounded-sam2/groundingdino-canonical-imports.patch /tmp/
 RUN --mount=type=bind,source=plugins/inference/grounded-sam2/vendor/grounded-sam-2,target=/mnt/grounded-vendor,readonly \
     cp -a /mnt/grounded-vendor /tmp/grounded-vendor \
@@ -35,7 +41,7 @@ RUN --mount=type=bind,source=plugins/inference/grounded-sam2/vendor/grounded-sam
     && rm -rf /tmp/grounded-vendor \
     && python -c "import torch, sam2._C, groundingdino._C; from importlib.resources import files; from hydra import compose; names=('t','s','b+','l'); assert all(files('sam2').joinpath('configs','sam2.1',f'sam2.1_hiera_{n}.yaml').is_file() and compose(config_name=f'configs/sam2.1/sam2.1_hiera_{n}.yaml') for n in names); assert all(files('groundingdino.config').joinpath(n).is_file() for n in ('GroundingDINO_SwinT_OGC.py','GroundingDINO_SwinB_cfg.py'))"
 COPY scripts/first-party-requirements.lock /tmp/
-RUN python -m pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
+RUN python /tmp/sdk_wheels.py pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
 COPY plugins/inference/grounded-sam2/*.py plugins/inference/grounded-sam2/pyproject.toml plugins/inference/grounded-sam2/manifest.json \
      plugins/inference/grounded-sam2/icon.svg plugins/inference/grounded-sam2/README.md plugins/inference/grounded-sam2/LICENSE /tmp/grounded-sam2/
 COPY plugins/inference/grounded-sam2/grounded_sam2_plugin/ /tmp/grounded-sam2/grounded_sam2_plugin/

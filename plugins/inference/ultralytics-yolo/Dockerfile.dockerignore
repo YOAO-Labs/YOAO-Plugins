@@ -7,6 +7,7 @@ plugins/inference/*
 !scripts/
 scripts/*
 !scripts/first-party-requirements.lock
+!scripts/sdk_wheels.py
 plugins/inference/ultralytics-yolo/.venv/
 plugins/inference/ultralytics-yolo/build/
 plugins/inference/ultralytics-yolo/dist/

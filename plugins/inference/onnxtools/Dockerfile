@@ -13,18 +13,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-pip git curl ca-certificates libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
+ARG YOAO_AUTO_PIP_MIRROR=1
+ARG PIP_INDEX_URL
+ARG PIP_EXTRA_INDEX_URL
+ARG PIP_NO_INDEX
 ARG PIP_FIND_LINKS
 ARG PIP_TRUSTED_HOST
+COPY scripts/sdk_wheels.py /build/
 COPY plugins/inference/onnxtools/requirements-build.txt plugins/inference/onnxtools/requirements-runtime.txt \
      plugins/inference/onnxtools/requirements-vcs.txt plugins/inference/onnxtools/requirements-supervision.txt \
      plugins/inference/onnxtools/install-headless-supervision.py /build/
-RUN python3 -m pip install --require-hashes --no-deps -r /build/requirements-build.txt \
-    && python3 -m pip install --require-hashes --no-deps --no-build-isolation -r /build/requirements-runtime.txt \
+RUN python3 /build/sdk_wheels.py pip install --require-hashes --no-deps -r /build/requirements-build.txt \
+    && python3 /build/sdk_wheels.py pip install --require-hashes --no-deps --no-build-isolation -r /build/requirements-runtime.txt \
     && python3 /build/install-headless-supervision.py \
     && python3 -m pip install --no-deps --no-build-isolation -r /build/requirements-vcs.txt
 
 COPY scripts/first-party-requirements.lock /tmp/
-RUN python3 -m pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
+RUN python3 /build/sdk_wheels.py pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
 COPY plugins/inference/onnxtools/pyproject.toml plugins/inference/onnxtools/LICENSE plugins/inference/onnxtools/main.py \
      plugins/inference/onnxtools/predictor.py plugins/inference/onnxtools/schemas.py plugins/inference/onnxtools/attribute_schema.py \
      plugins/inference/onnxtools/handle_pool.py /build/yoao-onnxtools-plugin/

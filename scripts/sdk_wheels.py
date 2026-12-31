@@ -1,4 +1,4 @@
-"""Stage only hash-pinned third-party wheels for local SDK integration runs."""
+"""Stage verified plugin dependencies. Only third-party SDK test wheels may be shared."""
 
 from __future__ import annotations
 
@@ -19,18 +19,27 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import urlopen
 
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
-
-from packaging.requirements import Requirement
-from packaging.tags import sys_tags
-from packaging.utils import (
-    InvalidWheelFilename,
-    canonicalize_name,
-    parse_wheel_filename,
-)
+try:
+    from packaging.requirements import Requirement
+    from packaging.tags import sys_tags
+    from packaging.utils import (
+        InvalidSdistFilename,
+        InvalidWheelFilename,
+        canonicalize_name,
+        parse_sdist_filename,
+        parse_wheel_filename,
+    )
+except ModuleNotFoundError:
+    # A freshly created image venv has pip but not yet its pinned build tools.
+    from pip._vendor.packaging.requirements import Requirement
+    from pip._vendor.packaging.tags import sys_tags
+    from pip._vendor.packaging.utils import (
+        InvalidSdistFilename,
+        InvalidWheelFilename,
+        canonicalize_name,
+        parse_sdist_filename,
+        parse_wheel_filename,
+    )
 
 
 SDK = {"yoao-sdk", "yoao-plugin-sdk"}
@@ -53,22 +62,52 @@ class Links(HTMLParser):
             self.links.append(href)
 
 
-def _choice(requirement, files):
+def _enabled(name):
+    return os.getenv(name, "").lower() in {"1", "yes", "true", "on"}
+
+
+def _mirrors():
+    return os.getenv("YOAO_AUTO_PIP_MIRROR", "1").lower() not in {"0", "false", "off", "no"}
+
+
+def _custom_indexes():
+    return tuple(
+        base.rstrip("/")
+        for key in (
+            "UV_INDEX",
+            "UV_DEFAULT_INDEX",
+            "UV_INDEX_URL",
+            "UV_EXTRA_INDEX_URL",
+            "PIP_INDEX_URL",
+            "PIP_EXTRA_INDEX_URL",
+        )
+        for base in os.getenv(key, "").split()
+        if base.rstrip("/") != "https://pypi.org/simple"
+    )
+
+
+def _choice(requirement, files, *, allow_sdist=False):
     choices = []
     for url, digest in files:
         filename = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
-        if not filename.endswith(".whl") or "/" in filename or "\\" in filename:
+        if "/" in filename or "\\" in filename:
             continue
         try:
-            name, version, _, tags = parse_wheel_filename(filename)
-        except InvalidWheelFilename:
+            if filename.endswith(".whl"):
+                name, version, _, tags = parse_wheel_filename(filename)
+                rank = min((TAGS[tag] for tag in tags if tag in TAGS), default=None)
+            elif allow_sdist:
+                name, version = parse_sdist_filename(filename)
+                rank = len(TAGS)
+            else:
+                continue
+        except (InvalidWheelFilename, InvalidSdistFilename):
             continue
         if (
             name != canonicalize_name(requirement.name)
             or version not in requirement.specifier
         ):
             continue
-        rank = min((TAGS[tag] for tag in tags if tag in TAGS), default=None)
         if rank is not None:
             choices.append((rank, filename, digest, url))
     return min(choices, default=None)
@@ -79,12 +118,14 @@ def _sources(url):
     if parts.scheme != "https" or parts.query or parts.fragment:
         raise ValueError("Expected a public HTTPS wheel URL")
     if parts.netloc == "files.pythonhosted.org" and parts.path.startswith("/packages/"):
-        yield from (base + parts.path for base in PYPI)
+        if _mirrors():
+            yield from (base + parts.path for base in PYPI)
     elif parts.netloc in {
         "download.pytorch.org",
         "download-r2.pytorch.org",
     } and re.fullmatch(r"/whl/cu[0-9]+/[^/]+\.whl", parts.path):
-        yield TORCH + parts.path
+        if _mirrors():
+            yield TORCH + parts.path
     else:
         raise ValueError(f"Unexpected wheel origin: {parts.hostname}")
     yield url
@@ -92,7 +133,8 @@ def _sources(url):
 
 def _indexes(packages):
     # Standalone pins can differ from uv.lock, including Triton from the CUDA index.
-    yield from (f"{base}/simple" for base in PYPI)
+    if _mirrors():
+        yield from (f"{base}/simple" for base in PYPI)
     cuda = []
     for package in packages:
         registry = package.get("source", {}).get("registry", "")
@@ -100,12 +142,13 @@ def _indexes(packages):
             r"https://download\.pytorch\.org/whl/cu[0-9]+", registry
         ):
             cuda.append(registry)
-            yield TORCH + urlsplit(registry).path
+            if _mirrors():
+                yield TORCH + urlsplit(registry).path
     yield "https://pypi.org/simple"
     yield from cuda
 
 
-def _index_choice(base, requirement, hashes):
+def _index_choice(base, requirement, hashes, *, allow_sdist=False):
     index = f"{base}/{canonicalize_name(requirement.name)}/"
     origin = urlsplit(base).netloc
     hosts = {origin}
@@ -123,7 +166,7 @@ def _index_choice(base, requirement, hashes):
         parsed = urlsplit(url)
         if digest in hashes and parsed.scheme == "https" and parsed.netloc in hosts:
             files.append((url, digest))
-    return _choice(requirement, files)
+    return _choice(requirement, files, allow_sdist=allow_sdist)
 
 
 def _report(filename, source, count, status):
@@ -174,11 +217,14 @@ def _fetch(url, path, expected):
             _report(path.name, source, count, status)
 
 
-def _obtain(cache, requirement, hashes, choice, indexes, unavailable):
+def _obtain(cache, requirement, hashes, choice, indexes, unavailable, *, ephemeral=False):
     if choice:
         _, filename, digest, official = choice
         sources = tuple(_sources(official))
         cached = choice
+    elif ephemeral:
+        cached = None
+        sources = indexes
     else:
         candidates = (
             (p.as_uri(), digest)
@@ -187,16 +233,16 @@ def _obtain(cache, requirement, hashes, choice, indexes, unavailable):
         )
         cached = _choice(requirement, candidates)
         sources = indexes
-    if cached:
+    if cached and not ephemeral:
         _, filename, digest, _ = cached
         path = cache / digest / filename
         if path.is_file() and not path.is_symlink():
             _verify(path, digest)
             _report(path.name, "cache", 0, "hit")
             return path
-    if os.getenv("YOAO_SDK_WHEEL_OFFLINE") == "1" or os.getenv(
-        "UV_OFFLINE", ""
-    ).lower() in {"1", "true"}:
+    if _enabled("UV_OFFLINE") or _enabled("PIP_NO_INDEX") or _enabled("UV_NO_INDEX") or (
+        not ephemeral and _enabled("YOAO_SDK_WHEEL_OFFLINE")
+    ):
         raise FileNotFoundError(f"No verified offline wheel for {requirement}")
     error = None
     for source in sources:
@@ -207,11 +253,11 @@ def _obtain(cache, requirement, hashes, choice, indexes, unavailable):
             if choice:
                 url = source
             else:
-                found = _index_choice(source, requirement, hashes)
+                found = _index_choice(source, requirement, hashes, allow_sdist=ephemeral)
                 if not found:
                     continue
                 _, filename, digest, url = found
-            path = cache / digest / filename
+            path = (cache if ephemeral else cache / digest) / filename
             _fetch(url, path, digest)
             return path
         except (URLError, TimeoutError, ConnectionError, HTTPException) as exc:
@@ -223,8 +269,14 @@ def _obtain(cache, requirement, hashes, choice, indexes, unavailable):
 
 
 def stage(project, pins, cache, dest, *, exported=False):
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        import tomli as tomllib
+
     lock = tomllib.loads((project / "uv.lock").read_text())
-    indexes = tuple(_indexes(lock["package"]))
+    private = _custom_indexes()
+    indexes = private or tuple(_indexes(lock["package"]))
     unavailable = set()
     urls = {
         w["hash"].removeprefix("sha256:"): w["url"]
@@ -254,7 +306,7 @@ def stage(project, pins, cache, dest, *, exported=False):
         if not choice and exported:
             # Source distributions and local builds remain uv's responsibility.
             continue
-        path = _obtain(cache, req, hashes, choice, indexes, unavailable)
+        path = _obtain(cache, req, hashes, None if private else choice, indexes, unavailable)
         target = dest / path.name
         try:
             os.link(path, target)
@@ -264,6 +316,81 @@ def stage(project, pins, cache, dest, *, exported=False):
             shutil.copyfile(path, target)
         selected.append(f"{name}{req.specifier} --hash=sha256:{path.parent.name}\n")
     return selected
+
+
+def _pip_sources():
+    """Leave private indexes and wheelhouses to pip, including pip.conf settings."""
+    custom = False
+    offline = _enabled("UV_OFFLINE") or _enabled("UV_NO_INDEX")
+    config = subprocess.check_output([sys.executable, "-m", "pip", "config", "list"], text=True)
+    for line in config.splitlines():
+        key, _, value = line.partition("=")
+        key = key.split(".")[-1]
+        value = value.strip("'\"")
+        if key == "no-index" and value.lower() in {"true", "yes", "1", "on"}:
+            offline = True
+        if key in {"index-url", "extra-index-url", "find-links"} and value:
+            custom |= value.rstrip("/") != "https://pypi.org/simple"
+    return custom, offline
+
+
+def _pip_pins(pins, directory, *, fetch):
+    # pip's --no-index does not block direct URLs. Resolve these exact filenames
+    # to CUDA-qualified pins, retaining the hashes for pip's independent check.
+    indexes = tuple(_indexes([]))
+    unavailable = set()
+    resolved = []
+    for line in pins.read_text().replace("\\\n", " ").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        spec, *options = line.split("--hash=sha256:")
+        hashes = {value.strip() for value in options}
+        if not hashes or any(not re.fullmatch("[a-f0-9]{64}", h) for h in hashes):
+            raise ValueError(f"Expected a SHA-256 pin in {pins}")
+        choice = None
+        if spec.startswith("https://"):
+            url = spec.strip()
+            filename = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+            if "/" in filename or "\\" in filename:
+                raise ValueError(f"Invalid wheel filename in {pins}")
+            name, version, _, _ = parse_wheel_filename(filename)
+            (digest,) = hashes
+            choice = (0, filename, digest, url)
+            spec = f"{name}=={version} "
+            line = f"{spec}--hash=sha256:{digest}"
+        req = Requirement(spec.strip())
+        if req.url or not re.fullmatch(r"==[\w.+-]+", str(req.specifier)):
+            raise ValueError(f"Expected a pinned package in {pins}")
+        if req.marker and not req.marker.evaluate():
+            continue
+        if fetch:
+            _obtain(directory, req, hashes, choice, indexes, unavailable, ephemeral=True)
+        resolved.append(line)
+    locked = directory / "requirements.txt"
+    locked.write_text("\n".join(resolved) + "\n")
+    return locked
+
+
+def _pip(args):
+    """Retry only downloads. Run the requested pip operation exactly once."""
+    if args[-2] != "-r" or "--require-hashes" not in args or "--no-deps" not in args:
+        raise ValueError("Expected a --require-hashes --no-deps operation with one lock")
+    custom, offline = _pip_sources()
+    pip = [sys.executable, "-m", "pip", *args[:-2]]
+    pins = Path(args[-1])
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        if custom or offline:
+            # The isolated candidate builder otherwise discards explicit pip settings.
+            if "--isolated" in pip:
+                pip.remove("--isolated")
+            pins = _pip_pins(pins, directory, fetch=False)
+            if offline:
+                pip.append("--no-index")
+        elif _mirrors():
+            pins = _pip_pins(pins, directory, fetch=True)
+            pip.extend(["--no-index", "--find-links", str(directory)])
+        subprocess.run([*pip, "-r", pins], check=True)
 
 
 def prepare(project, python, args, cache, pins=None):
@@ -315,6 +442,9 @@ def prepare(project, python, args, cache, pins=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["pip"]:
+        _pip(sys.argv[2:])
+        sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--python", required=True)

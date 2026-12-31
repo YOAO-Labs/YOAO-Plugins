@@ -14,15 +14,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-0 libsm6 libxext6 libxrender1 gcc g++ \
     && rm -rf /var/lib/apt/lists/*
 
+ARG YOAO_AUTO_PIP_MIRROR=1
+ARG PIP_INDEX_URL
+ARG PIP_EXTRA_INDEX_URL
+ARG PIP_NO_INDEX
 ARG PIP_FIND_LINKS
 ARG PIP_TRUSTED_HOST
-COPY requirements-build.txt requirements-runtime.txt /build/
-RUN python3 -m pip install --require-hashes --no-deps -r /build/requirements-build.txt \
-    && python3 -m pip install --require-hashes --no-deps --no-build-isolation -r /build/requirements-runtime.txt
+COPY sdk_wheels.py requirements-build.txt requirements-runtime.txt /build/
+RUN python3 /build/sdk_wheels.py pip install --require-hashes --no-deps -r /build/requirements-build.txt \
+    && python3 /build/sdk_wheels.py pip install --require-hashes --no-deps --no-build-isolation -r /build/requirements-runtime.txt
 
 COPY wheels/ /build/wheels/
 COPY first-party-requirements.lock /build/
-RUN python3 -m pip install --no-deps --require-hashes -r /build/first-party-requirements.lock \
+RUN python3 /build/sdk_wheels.py pip install --no-deps --require-hashes -r /build/first-party-requirements.lock \
     && python3 -m pip install --no-deps \
         /build/wheels/rapidocr-*.whl /build/wheels/yoao_rapidocr_plugin-*.whl \
     && python3 -m pip check \

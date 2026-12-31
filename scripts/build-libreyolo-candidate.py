@@ -126,10 +126,11 @@ def main() -> None:
         wheelhouse = candidate / "wheelhouse"
         wheelhouse.mkdir(parents=True)
         exported = source / LOCK
+        hosted = os.getenv("CI") == "true"
+        pip = ["-m", "pip"] if hosted else [str(ROOT / "scripts/sdk_wheels.py"), "pip"]
         run(
             sys.executable,
-            "-m",
-            "pip",
+            *pip,
             "--isolated",
             "wheel",
             "--disable-pip-version-check",
@@ -137,23 +138,18 @@ def main() -> None:
             "--no-deps",
             "--no-build-isolation",
             "--require-hashes",
-            "--index-url",
-            "https://pypi.org/simple",
+            *(["--index-url", "https://pypi.org/simple"] if hosted else []),
             "--wheel-dir",
             str(wheelhouse),
             "-r",
             str(source / "scripts/first-party-requirements.lock"),
             env=env,
         )
-        if args.dependency_cache:
+        if args.dependency_cache or not hosted:
             from sdk_wheels import stage
 
-            stage(
-                exported.parent,
-                exported.read_text(),
-                args.dependency_cache.resolve(),
-                wheelhouse,
-            )
+            cache = args.dependency_cache.resolve() if args.dependency_cache else temporary / "dependencies"
+            stage(exported.parent, exported.read_text(), cache, wheelhouse)
         else:
             run(
                 sys.executable,
