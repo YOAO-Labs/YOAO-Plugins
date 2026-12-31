@@ -12,10 +12,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python -m venv --system-site-packages /opt/yolo-venv
 ENV VIRTUAL_ENV=/opt/yolo-venv PATH=/opt/yolo-venv/bin:$PATH
 WORKDIR /app
-COPY plugins/inference/ultralytics-yolo/requirements.lock /tmp/
-RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock
+ARG YOAO_AUTO_PIP_MIRROR=1
+ARG PIP_INDEX_URL
+ARG PIP_EXTRA_INDEX_URL
+ARG PIP_NO_INDEX
+ARG PIP_FIND_LINKS
+COPY scripts/sdk_wheels.py plugins/inference/ultralytics-yolo/requirements.lock /tmp/
+RUN python /tmp/sdk_wheels.py pip install --require-hashes --no-deps -r /tmp/requirements.lock
 COPY scripts/first-party-requirements.lock /tmp/
-RUN python -m pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
+RUN python /tmp/sdk_wheels.py pip install --no-deps --require-hashes -r /tmp/first-party-requirements.lock
 RUN python -m pip install --no-deps --no-build-isolation \
     "git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40"
 COPY plugins/inference/ultralytics-yolo/ /tmp/ultralytics-yolo/

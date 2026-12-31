@@ -2,6 +2,7 @@
 !scripts/
 scripts/*
 !scripts/plugin-sdk-requirements.lock
+!scripts/sdk_wheels.py
 !plugins/
 plugins/*
 !plugins/trainer/

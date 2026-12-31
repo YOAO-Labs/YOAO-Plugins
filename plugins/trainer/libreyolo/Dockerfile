@@ -27,12 +27,17 @@ ENV VIRTUAL_ENV=/opt/libreyolo-trainer-venv \
 
 WORKDIR /app
 
-COPY plugins/trainer/libreyolo/requirements.lock /tmp/requirements.lock
-RUN python -m pip install --require-hashes --no-deps -r /tmp/requirements.lock \
+ARG YOAO_AUTO_PIP_MIRROR=1
+ARG PIP_INDEX_URL
+ARG PIP_EXTRA_INDEX_URL
+ARG PIP_NO_INDEX
+ARG PIP_FIND_LINKS
+COPY scripts/sdk_wheels.py plugins/trainer/libreyolo/requirements.lock /tmp/
+RUN python /tmp/sdk_wheels.py pip install --require-hashes --no-deps -r /tmp/requirements.lock \
     && rm -f /tmp/requirements.lock
 
 COPY scripts/plugin-sdk-requirements.lock /tmp/
-RUN python -m pip install --no-deps --require-hashes -r /tmp/plugin-sdk-requirements.lock
+RUN python /tmp/sdk_wheels.py pip install --no-deps --require-hashes -r /tmp/plugin-sdk-requirements.lock
 
 COPY plugins/trainer/libreyolo/ /tmp/libreyolo-trainer/
 RUN python -m pip wheel --no-deps --no-build-isolation -w /tmp/wheels /tmp/libreyolo-trainer \

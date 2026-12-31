@@ -1,5 +1,6 @@
 """Build the pinned Supervision source for the single cv2 provider in this image."""
 
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,8 +11,12 @@ import tempfile
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     pip = [sys.executable, "-m", "pip"]
+    helper = Path(__file__).resolve().with_name("sdk_wheels.py")
+    if not helper.is_file() and os.getenv("CI") != "true":
+        helper = Path(__file__).resolve().parents[3] / "scripts/sdk_wheels.py"
+    download = [sys.executable, helper, "pip"] if helper.is_file() else pip
     subprocess.run(
-        [*pip, "download", "--no-deps", "--no-build-isolation", "--no-binary=:all:",
+        [*download, "download", "--no-deps", "--no-build-isolation", "--no-binary=:all:",
          "--require-hashes", "-r", Path(__file__).with_name("requirements-supervision.txt")],
         cwd=work, check=True,
     )
