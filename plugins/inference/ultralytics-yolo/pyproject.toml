@@ -9,7 +9,7 @@ requires-python = ">=3.11,<3.14"
 # Binary packages are supplied by the matching immutable Docker base.
 dependencies = [
     "yoao-plugin-sdk[inference-runtime]==0.3.1",
-    "yoao-sdk[protocol]==0.23.0",
+    "yoao-sdk[protocol]==0.23.1",
     "torch==2.14.1",
     "torchvision==0.29.1",
     "fastapi>=0.110",
