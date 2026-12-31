@@ -6,7 +6,7 @@ license = { file = "LICENSE" }
 dependencies = [
   "yoao-libreyolo-native==0.1.0",
   "yoao-plugin-sdk[inference-runtime]==0.3.1",
-  "yoao-sdk[protocol]==0.23.0",
+  "yoao-sdk[protocol]==0.23.1",
   "httpx>=0.27,<1",
   "uvicorn>=0.30,<1",
 ]

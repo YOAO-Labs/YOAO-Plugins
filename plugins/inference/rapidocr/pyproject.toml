@@ -7,7 +7,7 @@ license = { file = "LICENSE" }
 
 dependencies = [
     "yoao-plugin-sdk[inference-runtime]==0.3.1",
-    "yoao-sdk[protocol]==0.23.0",
+    "yoao-sdk[protocol]==0.23.1",
     "cryptography>=43.0.0",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",

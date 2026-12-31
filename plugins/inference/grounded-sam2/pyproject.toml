@@ -6,7 +6,7 @@ license = { file = "LICENSE" }
 requires-python = ">=3.10,<3.11"
 dependencies = [
     "yoao-plugin-sdk[inference-runtime]==0.3.1",
-    "yoao-sdk[protocol]==0.23.0",
+    "yoao-sdk[protocol]==0.23.1",
     "torch==2.3.1",
     "torchvision==0.18.1",
     "sam-2==1.0",
