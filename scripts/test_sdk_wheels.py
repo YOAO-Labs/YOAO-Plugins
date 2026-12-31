@@ -220,6 +220,33 @@ def test_source_installation_is_not_retried_on_build_failure(tmp_path, sources, 
     assert requests == [index, url]
 
 
+@pytest.mark.parametrize("setting", ["PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_FIND_LINKS"])
+def test_custom_online_source_preserves_direct_cuda_pins(tmp_path, sources, monkeypatch, setting):
+    _, requests = sources
+    index = tmp_path / "simple"
+    index.mkdir()
+    monkeypatch.setenv(setting, index.as_uri())
+    origin = tmp_path / "cu128"
+    origin.mkdir()
+    pins = tmp_path / "cuda-requirements.lock"
+    expected = {}
+    lines = []
+    for name, version in (("torch", "2.7.1+cu128"), ("torchvision", "0.22.1+cu128")):
+        payload = wheel_bytes(name, version)
+        wheel = origin / f"{name}-{version}-py3-none-any.whl"
+        wheel.write_bytes(payload)
+        expected[wheel.name] = payload
+        lines.append(f"{wheel.as_uri()} --hash=sha256:{hashlib.sha256(payload).hexdigest()}\n")
+    pins.write_text("".join(lines))
+    out = tmp_path / "out"
+    wheels._pip([
+        "download", "--no-deps", "--require-hashes", "--index-url", index.as_uri(),
+        "--dest", out, "-r", pins,
+    ])
+    assert {p.name: p.read_bytes() for p in out.glob("*.whl")} == expected
+    assert requests == []
+
+
 @pytest.mark.parametrize("setting", ["PIP_NO_INDEX", "UV_OFFLINE"])
 def test_image_offline_direct_pins_use_only_supplied_wheelhouse(tmp_path, sources, monkeypatch, setting):
     _, requests = sources

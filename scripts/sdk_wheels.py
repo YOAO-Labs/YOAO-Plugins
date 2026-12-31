@@ -384,8 +384,8 @@ def _pip(args):
             # The isolated candidate builder otherwise discards explicit pip settings.
             if "--isolated" in pip:
                 pip.remove("--isolated")
-            pins = _pip_pins(pins, directory, fetch=False)
             if offline:
+                pins = _pip_pins(pins, directory, fetch=False)
                 pip.append("--no-index")
         elif _mirrors():
             pins = _pip_pins(pins, directory, fetch=True)
