@@ -11,6 +11,8 @@ from pathlib import Path
 import catalog
 from download_models import MANIFEST
 
+PLUGIN_VERSION = "1.1.0"
+
 # Sizes measured against the exact pinned SHA256, not against mutable filenames.
 _SIZES = {
     "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae": 4819576,
@@ -66,7 +68,7 @@ def descriptor() -> dict:
     return {
         "version": 1,
         "plugin_id": "rapidocr",
-        "plugin_version": "1.0.0",
+        "plugin_version": PLUGIN_VERSION,
         "runtime_compatibility": {
             "rapidocr": "3.9.0",
             "onnxruntime": "1.23.2",

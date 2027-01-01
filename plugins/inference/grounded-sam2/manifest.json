@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "grounded-sam2",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "Grounded-SAM 2",
   "description": "Open-vocabulary detection, interactive image segmentation, and stateful video tracking plugin built on GroundingDINO and SAM 2.1.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/grounded-sam2",

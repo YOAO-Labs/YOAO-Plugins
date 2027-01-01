@@ -155,11 +155,11 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-BACKEND_VERSION = "1.0.0"  # backend 仓自身版本, 与 ultralytics 版本独立
 MODEL_VERSION = "ultralytics-8.4.x"
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-ultralytics-yolo-plugin", source_root=Path(__file__).resolve().parent
 )
+BACKEND_VERSION = _PLUGIN_IDENTITY["version"]
 _GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 
 _PLUGIN_DATA_DIR = os.environ.get("YOAO_PLUGIN_DATA_DIR")

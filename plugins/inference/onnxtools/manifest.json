@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "onnxtools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "ONNX Tools",
   "description": "Two-stage vehicle detection and attribute classification inference plugin built on onnxtools and ONNX Runtime.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/onnxtools",

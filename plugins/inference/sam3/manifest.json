@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "sam3",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "SAM 3",
   "description": "GPU-only SAM 3 and SAM 3.1 inference plugin for text detection, segmentation, interactive segmentation, and video tracking.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/sam3",
@@ -140,7 +140,7 @@
       "device": "cuda",
       "gpu_memory_mb": 8192
     },
-    "asset_manifest_sha256": "1d43af2b7397d2563ee43d964c2b844848ba7b0ca2d12673fc70da922ab312b6",
+    "asset_manifest_sha256": "7304db5f590549d15a21cbe8676c19111ed950e9682287c4ef0b8261ef4611c5",
     "allowed_asset_sources": [],
     "managed_model_compatibility": [],
     "weight_plan": {

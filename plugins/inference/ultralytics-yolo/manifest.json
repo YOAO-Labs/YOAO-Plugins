@@ -2,7 +2,7 @@
   "manifest_schema": "yoao-extension-manifest/v1",
   "extension_point": "inference",
   "plugin_id": "ultralytics-yolo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "Ultralytics YOLO",
   "description": "YOLO (Ultralytics) inference plugin for YOAO — det/seg/pose/obb multi-task, multi-series.",
   "homepage": "https://github.com/YOAO-Labs/YOAO-Plugins/tree/main/plugins/inference/ultralytics-yolo",

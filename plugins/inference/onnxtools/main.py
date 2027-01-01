@@ -101,10 +101,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-BACKEND_VERSION = "1.0.0"
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-onnxtools-plugin", source_root=Path(__file__).resolve().parent
 )
+BACKEND_VERSION = _PLUGIN_IDENTITY["version"]
 _GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 _POOL_TOPOLOGY = {name: {"cap": 1} for name in HANDLE_ORDER}
 MODEL_VERSION = "onnxtools-rtdetr+va"

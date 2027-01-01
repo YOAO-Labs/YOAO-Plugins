@@ -7,7 +7,7 @@
       "extension_point": "inference",
       "repo_path": "plugins/inference/grounded-sam2",
       "plugin_id": "grounded-sam2",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
@@ -15,13 +15,13 @@
       "icon_sha256": "92337f730e6ce685df3f214415c6129714894abe6e4fdf6783bc27758f39d4f0",
       "python_version": ">=3.10,<3.11",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "5c12cea603f60cf34fb2a6c6660405a66b7866f22bc27840381abeca78e8cbb8",
+      "lockfile_sha256": "e76d1173aa19ab537cd22c4ea28f3bf0c1daf35f454ff736a703c890391b999b",
       "submodule_snapshot": {
         "gitlinks": {
           "vendor/grounded-sam-2": "b7a9c29f196edff0eb54dbe14588d7ae5e3dde28"
         },
-        "base_sha256": "572d9bf5d98953313b6fba838fb2de8dfcf04911f71c381a521260e0e3fc6048",
-        "source_tree_sha256": "fc39f1e17d410c32a25c8114093648c1056f5c1131c88b67c35563fcd5a3a55e"
+        "base_sha256": "c0969a8917f366b4dd33ff2cc9c72d1a28720a6e5871b25d4e1a4252ec4e6b2b",
+        "source_tree_sha256": "9f84510a1fa2dd210d71bd17e9c74bd64d9652e3a2583681c2ef4a4933efb05b"
       },
       "target_artifacts": [
         {
@@ -47,7 +47,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.11",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "5c12cea603f60cf34fb2a6c6660405a66b7866f22bc27840381abeca78e8cbb8",
+          "lockfile_sha256": "e76d1173aa19ab537cd22c4ea28f3bf0c1daf35f454ff736a703c890391b999b",
           "entrypoint": [
             "python",
             "-m",
@@ -185,7 +185,7 @@
       "extension_point": "inference",
       "repo_path": "plugins/inference/libreyolo",
       "plugin_id": "libreyolo",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
@@ -193,7 +193,7 @@
       "icon_sha256": "10a973b892bf32954161640ebf0f7ef056134b45179f25dfec63163808fd9e1b",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "c9d1fcec2c4d6997e55ba3d6cf8487ef63a8c126b5e378fbe2f070eceea7a7fa",
+      "lockfile_sha256": "d672ae88b19a9f562f8a08c81970e7db7b89dc92ac5e161d7a3c4cfc5513e2f5",
       "target_artifacts": [
         {
           "os": "linux",
@@ -216,7 +216,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "c9d1fcec2c4d6997e55ba3d6cf8487ef63a8c126b5e378fbe2f070eceea7a7fa",
+          "lockfile_sha256": "d672ae88b19a9f562f8a08c81970e7db7b89dc92ac5e161d7a3c4cfc5513e2f5",
           "entrypoint": [
             "yoao-libreyolo",
             "serve",
@@ -236,7 +236,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "c9d1fcec2c4d6997e55ba3d6cf8487ef63a8c126b5e378fbe2f070eceea7a7fa",
+          "lockfile_sha256": "d672ae88b19a9f562f8a08c81970e7db7b89dc92ac5e161d7a3c4cfc5513e2f5",
           "entrypoint": [
             "yoao-libreyolo",
             "serve",
@@ -305,7 +305,7 @@
       "extension_point": "inference",
       "repo_path": "plugins/inference/onnxtools",
       "plugin_id": "onnxtools",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
@@ -313,7 +313,7 @@
       "icon_sha256": "e21d38d9de9bb764fd5a0c387f7e486eee220c5ded440c7fa13c414b04eacfa8",
       "python_version": ">=3.10,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "ed52e94cf5f243771d4ee6f3b2fab634d8e2729e35dc218ca695a3e751288fea",
+      "lockfile_sha256": "c5a76239fcd97c374530bb54c83efdf20cb3593f9ec2aa452ab4a9edb87ab1a9",
       "target_artifacts": [
         {
           "os": "linux",
@@ -340,7 +340,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "ed52e94cf5f243771d4ee6f3b2fab634d8e2729e35dc218ca695a3e751288fea",
+          "lockfile_sha256": "c5a76239fcd97c374530bb54c83efdf20cb3593f9ec2aa452ab4a9edb87ab1a9",
           "entrypoint": [
             "python",
             "-m",
@@ -365,7 +365,7 @@
       "extension_point": "inference",
       "repo_path": "plugins/inference/rapidocr",
       "plugin_id": "rapidocr",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "Apache-2.0",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
@@ -373,7 +373,7 @@
       "icon_sha256": "fc20aa4f258997977e4878c25570c43becfa3d866690bdde1bac7b62261d6713",
       "python_version": ">=3.10,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
+      "lockfile_sha256": "bdf3bc8f9e4e3d66ee8a64469f78ee1587dccfa4003a85e6654daabd8d319048",
       "target_artifacts": [
         {
           "os": "linux",
@@ -418,7 +418,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
+          "lockfile_sha256": "bdf3bc8f9e4e3d66ee8a64469f78ee1587dccfa4003a85e6654daabd8d319048",
           "entrypoint": [
             "python",
             "-m",
@@ -442,7 +442,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
+          "lockfile_sha256": "bdf3bc8f9e4e3d66ee8a64469f78ee1587dccfa4003a85e6654daabd8d319048",
           "entrypoint": [
             "python",
             "-m",
@@ -467,7 +467,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
+          "lockfile_sha256": "bdf3bc8f9e4e3d66ee8a64469f78ee1587dccfa4003a85e6654daabd8d319048",
           "entrypoint": [
             "python",
             "-m",
@@ -636,7 +636,7 @@
       "extension_point": "inference",
       "repo_path": "plugins/inference/sam3",
       "plugin_id": "sam3",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "MIT",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
@@ -644,13 +644,13 @@
       "icon_sha256": "0ef3dbf13bc10b0df6480f9b2804d3be9f2717e9d393a4e1d460b119b0c4345b",
       "python_version": ">=3.12,<3.13",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "57c1cd7034c6e40b1c225ac23549e30600e8a0540239d068c5318ee1195c3694",
+      "lockfile_sha256": "b2f775ccf9c9d67df8ee0dc9ec81a094a5597603b95db585f76ce12469900ae9",
       "submodule_snapshot": {
         "gitlinks": {
           "vendor/sam3": "4cbac146c1b5a1e3a7f5c6a894901090b4dfd65b"
         },
-        "base_sha256": "1944298280ec36094bf6b402397d3bd40ca2877f7e4f6de7ee44acd4d3106d5f",
-        "source_tree_sha256": "a81f02d5f36f41b656b9795a1ed9bc5e41bb60f9f0795a84057dbef6632fa667"
+        "base_sha256": "d6da7529fcf7d36dc5295e25766adb7c2fc43b1c59a5d20637640e78e63535aa",
+        "source_tree_sha256": "64a48b26358ca736e8a78e46b843b7c4b8fa19cc3e144f2ac34737921eaa545b"
       },
       "target_artifacts": [
         {
@@ -676,7 +676,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.12,<3.13",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "57c1cd7034c6e40b1c225ac23549e30600e8a0540239d068c5318ee1195c3694",
+          "lockfile_sha256": "b2f775ccf9c9d67df8ee0dc9ec81a094a5597603b95db585f76ce12469900ae9",
           "entrypoint": [
             "python",
             "-m",
@@ -726,7 +726,7 @@
       "extension_point": "inference",
       "repo_path": "plugins/inference/ultralytics-yolo",
       "plugin_id": "ultralytics-yolo",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "AGPL-3.0-only",
       "protocol_version": "yoao-inference/v2",
       "manifest_file": "manifest.json",
@@ -734,7 +734,7 @@
       "icon_sha256": "cccd8103221e2b533647c738a3ef5b472e91c72ad58284ac9c176115f53b2d9b",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "b1d818ddc4f7fb24c8fdf9e2adf7ebc540e4e86972bec2c368690dcefbbb92cc",
+      "lockfile_sha256": "09df15e24bd371e67e7f875a0fc7038600261db0f11a9ac2ac3156e75fab3edb",
       "target_artifacts": [
         {
           "os": "linux",
@@ -759,7 +759,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "b1d818ddc4f7fb24c8fdf9e2adf7ebc540e4e86972bec2c368690dcefbbb92cc",
+          "lockfile_sha256": "09df15e24bd371e67e7f875a0fc7038600261db0f11a9ac2ac3156e75fab3edb",
           "entrypoint": [
             "python",
             "-m",
@@ -781,7 +781,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "b1d818ddc4f7fb24c8fdf9e2adf7ebc540e4e86972bec2c368690dcefbbb92cc",
+          "lockfile_sha256": "09df15e24bd371e67e7f875a0fc7038600261db0f11a9ac2ac3156e75fab3edb",
           "entrypoint": [
             "python",
             "-m",

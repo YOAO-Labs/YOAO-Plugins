@@ -1,6 +1,6 @@
 [project]
 name = "yoao-rapidocr-plugin"
-version = "1.0.0"
+version = "1.1.0"
 description = "YOAO RapidOCR plugin — OCR detection, recognition and end-to-end composition"
 requires-python = ">=3.10,<3.14"
 license = { file = "LICENSE" }

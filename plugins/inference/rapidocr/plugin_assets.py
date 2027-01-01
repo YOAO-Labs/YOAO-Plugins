@@ -249,7 +249,7 @@ def main() -> int:
     )
     manifest = {
         "plugin_id": "rapidocr",
-        "version": "1.0.0",
+        "version": pretrained_manifest.PLUGIN_VERSION,
         "publisher": args.publisher,
         "license": args.license,
         "artifact": args.artifact,

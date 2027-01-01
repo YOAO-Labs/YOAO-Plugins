@@ -152,11 +152,10 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 MODEL_VERSION = MODEL_VARIANT  # "sam3" (图像模型即 facebook/sam3 单档)
 # 视频追踪权重 (sam3.1_multiplex) 的展示名, 供前端「视频权重」条目 (与图像「SAM 3」对称)。
 _VIDEO_MODEL_VERSION = "SAM 3.1"
-# /setup 协议标准化暴露 backend 镜像版本 (与 FastAPI app.version 同源).
-BACKEND_VERSION = os.getenv("BACKEND_VERSION", "1.0.0")
 _PLUGIN_IDENTITY = plugin_manifest_identity(
     "yoao-sam3-plugin", source_root=Path(__file__).resolve().parent
 )
+BACKEND_VERSION = os.getenv("BACKEND_VERSION", _PLUGIN_IDENTITY["version"])
 _GPU_LIFECYCLE_REGISTRY_ID = os.environ.get("GPU_LIFECYCLE_REGISTRY_ID") or None
 IMAGE_DOWNLOAD_TIMEOUT = float(os.getenv("IMAGE_DOWNLOAD_TIMEOUT", "30"))
 EMBEDDING_CACHE_SIZE = int(os.getenv("SAM3_EMBEDDING_CACHE_SIZE", "32"))
@@ -991,6 +990,23 @@ def setup() -> dict:
         # seed-bbox tracker(sam2) 与文本驱动 tracker(sam3, 需 text)。
         "supported_trackers": ["sam3_video", "sam3_video_interactive"],
         "text_driven_trackers": ["sam3_video"],
+        "tracker_ui": {
+            "sam3_video": {
+                "label": "SAM3 · 文本检测追踪",
+                "description": "按文本描述在每帧自动发现并追踪。",
+                "correction_label": "SAM3 Multiplex",
+            },
+            "sam3_video_interactive": {
+                "label": "SAM3 · 点框交互追踪",
+                "description": "可在多帧添加点或框，跨帧追踪目标。",
+                "correction_label": "SAM3 PVS",
+                "correction_priority": 20,
+            },
+            "sam3_video_combo": {
+                "label": "SAM3 · 文本发现并逐目标追踪",
+                "description": "先按文本发现目标，再为每个目标建立独立轨迹。",
+            },
+        },
         # 显式暴露单档 variant, 让模型市场能展示该具体权重 (此前 [] 导致
         # 卡片/列表无法显示「该 backend 加载的是 sam3」). 三个 task 共享同一份权重,
         # variants_shared_across_tasks 在每个 model 上设 True 让列表合并到 1 行。

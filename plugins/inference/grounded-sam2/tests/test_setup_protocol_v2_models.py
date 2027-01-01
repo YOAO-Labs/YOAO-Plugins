@@ -200,6 +200,10 @@ def test_tracker_model_sam2_video():
     data = setup()
     tracker = next(m for m in data["models"] if m["task"] == "tracker")
     assert tracker["supported_trackers"] == ["sam2_video"]
+    assert data["tracker_ui"]["sam2_video"]["correction_label"] == "Grounded-SAM2"
+    axis, = tracker["supported_variants"]
+    assert axis["key"] == "sam_variant"
+    assert tracker["default_variants"][axis["key"]] in {v["value"] for v in axis["variants"]}
     assert tracker["supported_geometric_outputs"] == ["bbox", "polygon", "mask"]
 
 

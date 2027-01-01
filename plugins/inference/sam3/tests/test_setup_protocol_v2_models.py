@@ -120,7 +120,11 @@ def test_segmentation_model_text_to_polygon(setup_fn):
 
 
 def test_tracker_models_declare_each_sam3_video_mode(setup_fn):
-    by_id = {m["id"]: m for m in setup_fn()["models"]}
+    data = setup_fn()
+    by_id = {m["id"]: m for m in data["models"]}
+    assert "sam3_video_combo" not in data["supported_trackers"]
+    assert data["tracker_ui"]["sam3_video_combo"]["description"]
+    assert data["tracker_ui"]["sam3_video_interactive"]["correction_label"] == "SAM3 PVS"
     tracker = by_id["sam3-video-tracker"]
     assert tracker["supported_trackers"] == ["sam3_video"]
     assert tracker["text_driven_trackers"] == ["sam3_video"]
