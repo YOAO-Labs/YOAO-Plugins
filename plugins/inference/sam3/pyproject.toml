@@ -6,8 +6,8 @@ requires-python = ">=3.12,<3.13"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
-    "yoao-plugin-sdk[inference-runtime]==0.3.1",
-    "yoao-sdk[protocol]==0.23.1",
+    "yoao-plugin-sdk[inference-runtime]==0.4.0",
+    "yoao-sdk[protocol]==0.23.2",
     "torch==2.7.1", "torchvision==0.22.1",
     "sam3[train]",
     "fastapi>=0.110", "uvicorn[standard]>=0.27", "pydantic>=2.5",

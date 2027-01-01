@@ -876,7 +876,7 @@
       "icon_sha256": "cccd8103221e2b533647c738a3ef5b472e91c72ad58284ac9c176115f53b2d9b",
       "entrypoint_digest": "c2d39c107e8889c8f64f8f465afc3db76f5c42f5bf5d6e2f6823ead945e32c05",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
+      "lockfile_sha256": "74954e61d492b92c3032ad77f7ab7f3816c4fe63fd282a03a1115c8a4b106324",
       "python_version": ">=3.11,<3.14",
       "target_artifacts": [
         {
@@ -886,7 +886,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
+          "lockfile_sha256": "74954e61d492b92c3032ad77f7ab7f3816c4fe63fd282a03a1115c8a4b106324",
           "entrypoint": [
             "yoao-trainer-ultralytics-yolo"
           ],
@@ -899,7 +899,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
+          "lockfile_sha256": "74954e61d492b92c3032ad77f7ab7f3816c4fe63fd282a03a1115c8a4b106324",
           "entrypoint": [
             "yoao-trainer-ultralytics-yolo"
           ],
