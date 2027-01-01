@@ -5,7 +5,7 @@ description = "Official MIT-licensed LibreYOLO9 object detection trainer plugin 
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 dependencies = [
-  "yoao-plugin-sdk==0.3.1",
+  "yoao-plugin-sdk==0.4.0",
   "PyYAML>=6.0,<7",
 ]
 
