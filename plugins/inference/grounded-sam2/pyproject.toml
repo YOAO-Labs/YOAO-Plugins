@@ -1,6 +1,6 @@
 [project]
 name = "yoao-grounded-sam2-plugin"
-version = "1.0.0"
+version = "1.1.0"
 description = "Grounded-SAM-2 inference plugin for YOAO"
 license = { file = "LICENSE" }
 requires-python = ">=3.10,<3.11"

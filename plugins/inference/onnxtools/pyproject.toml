@@ -1,6 +1,6 @@
 [project]
 name = "yoao-onnxtools-plugin"
-version = "1.0.0"
+version = "1.1.0"
 description = "ONNXTools two-stage vehicle attribute inference plugin for YOAO"
 requires-python = ">=3.10,<3.14"
 license = { file = "LICENSE" }

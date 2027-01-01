@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from yoao_plugin_sdk.manifest import ExtensionManifestV1
+from yoao_plugin_sdk.manifest import ExtensionManifestV1, load_manifest_file
 
 ENTRYPOINT = ["python3", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8004", "--workers", "1"]
 
@@ -41,7 +41,7 @@ def main():
         "manifest_schema": "yoao-extension-manifest/v1",
         "extension_point": "inference",
         "plugin_id": "onnxtools",
-        "version": "1.0.0",
+        "version": load_manifest_file(Path(__file__).resolve().parents[1] / "manifest.json").version,
         "publisher": args.publisher,
         "license": args.license,
         "protocol_version": "yoao-inference/v2",

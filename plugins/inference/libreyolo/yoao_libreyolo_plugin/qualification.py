@@ -7,6 +7,7 @@ its exact report read-only. This process verifies the report, not its own image.
 from __future__ import annotations
 
 import hashlib
+from importlib.metadata import version
 from importlib.resources import files
 import json
 import re
@@ -93,7 +94,7 @@ def verify_qualification(
     }
     expected_runtime.update(
         plugin_id="libreyolo",
-        plugin_version="1.0.0",
+        plugin_version=version("yoao-libreyolo-plugin"),
         artifact=artifact,
         asset_manifest_sha256=hashlib.sha256(manifest).hexdigest(),
         driver_version=driver,
