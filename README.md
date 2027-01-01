@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 Official plugin repository for YOAO (You Only Annotate Once), maintaining the platform's inference, trainer, format adapter, and theme plugins.
 
-The plugin development SDK and shared inference runtime live in [YOAO-Labs/Plugin-SDK](https://github.com/YOAO-Labs/Plugin-SDK). Each plugin directory provides `README.md` / `README.zh-CN.md` for the plugin overview and `INSTALL.md` / `INSTALL.zh-CN.md` for installation and configuration.
+The plugin development SDK and shared inference runtime (`yoao-plugin-sdk` and `@yoao/plugin-sdk`) live in [YOAO-Labs/YOAO](https://github.com/YOAO-Labs/YOAO) under [`packages/plugin-sdk-python`](https://github.com/YOAO-Labs/YOAO/tree/dev/packages/plugin-sdk-python) and [`packages/plugin-sdk-js`](https://github.com/YOAO-Labs/YOAO/tree/dev/packages/plugin-sdk-js). Each plugin directory provides `README.md` / `README.zh-CN.md` for the plugin overview and `INSTALL.md` / `INSTALL.zh-CN.md` for installation and configuration.
 
 ## Install inference plugins with uv
 

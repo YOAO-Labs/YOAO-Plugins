@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 | [安装指南](INSTALL.zh-CN.md)
 
-`yoao-libreyolo-plugin` 是基于原生 LibreYOLO `1.6.0` 加载器（`yoao-libreyolo-native`）实现的 YOAO 目标检测推理插件，不依赖 Ultralytics。插件使用 YOAO 检测推理 SDK（`yoao-inference-plugin-sdk`）与共享 GPU 生命周期运行时。
+`yoao-libreyolo-plugin` 是基于原生 LibreYOLO `1.6.0` 加载器（`yoao-libreyolo-native`）实现的 YOAO 目标检测推理插件，不依赖 Ultralytics。插件使用 YOAO 插件 SDK（[`yoao-plugin-sdk`](https://github.com/YOAO-Labs/YOAO/tree/dev/packages/plugin-sdk-python)）与共享 GPU 生命周期运行时。
 
 ## 能力与模型
 
