@@ -15,13 +15,13 @@
       "icon_sha256": "92337f730e6ce685df3f214415c6129714894abe6e4fdf6783bc27758f39d4f0",
       "python_version": ">=3.10,<3.11",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "52cf0b33aa377c288b6c319bc2ced555679f12ca1146edf6c4cc078715690d10",
+      "lockfile_sha256": "5c12cea603f60cf34fb2a6c6660405a66b7866f22bc27840381abeca78e8cbb8",
       "submodule_snapshot": {
         "gitlinks": {
           "vendor/grounded-sam-2": "b7a9c29f196edff0eb54dbe14588d7ae5e3dde28"
         },
-        "base_sha256": "08b562c03d54639d80aaa35efc48b61df2faafddcf31cb6980f9cb298c3da91b",
-        "source_tree_sha256": "c482dc86ff8cd5c41c2dfd08ecfcacb7651daeef6b6c5488597ecc2b3e537cb5"
+        "base_sha256": "572d9bf5d98953313b6fba838fb2de8dfcf04911f71c381a521260e0e3fc6048",
+        "source_tree_sha256": "fc39f1e17d410c32a25c8114093648c1056f5c1131c88b67c35563fcd5a3a55e"
       },
       "target_artifacts": [
         {
@@ -47,7 +47,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.11",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "52cf0b33aa377c288b6c319bc2ced555679f12ca1146edf6c4cc078715690d10",
+          "lockfile_sha256": "5c12cea603f60cf34fb2a6c6660405a66b7866f22bc27840381abeca78e8cbb8",
           "entrypoint": [
             "python",
             "-m",
@@ -193,7 +193,7 @@
       "icon_sha256": "10a973b892bf32954161640ebf0f7ef056134b45179f25dfec63163808fd9e1b",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "3c8d24f79c793c815f1f3f39eab829e8f0859f020a3c04b565d2137b76b04150",
+      "lockfile_sha256": "c9d1fcec2c4d6997e55ba3d6cf8487ef63a8c126b5e378fbe2f070eceea7a7fa",
       "target_artifacts": [
         {
           "os": "linux",
@@ -216,7 +216,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "3c8d24f79c793c815f1f3f39eab829e8f0859f020a3c04b565d2137b76b04150",
+          "lockfile_sha256": "c9d1fcec2c4d6997e55ba3d6cf8487ef63a8c126b5e378fbe2f070eceea7a7fa",
           "entrypoint": [
             "yoao-libreyolo",
             "serve",
@@ -236,7 +236,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "3c8d24f79c793c815f1f3f39eab829e8f0859f020a3c04b565d2137b76b04150",
+          "lockfile_sha256": "c9d1fcec2c4d6997e55ba3d6cf8487ef63a8c126b5e378fbe2f070eceea7a7fa",
           "entrypoint": [
             "yoao-libreyolo",
             "serve",
@@ -313,7 +313,7 @@
       "icon_sha256": "e21d38d9de9bb764fd5a0c387f7e486eee220c5ded440c7fa13c414b04eacfa8",
       "python_version": ">=3.10,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "36b5a45d71117c5cff681fea5e094e8a2a4988cd8bbde3b866689a13b3c8e452",
+      "lockfile_sha256": "ed52e94cf5f243771d4ee6f3b2fab634d8e2729e35dc218ca695a3e751288fea",
       "target_artifacts": [
         {
           "os": "linux",
@@ -340,7 +340,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "36b5a45d71117c5cff681fea5e094e8a2a4988cd8bbde3b866689a13b3c8e452",
+          "lockfile_sha256": "ed52e94cf5f243771d4ee6f3b2fab634d8e2729e35dc218ca695a3e751288fea",
           "entrypoint": [
             "python",
             "-m",
@@ -373,7 +373,7 @@
       "icon_sha256": "fc20aa4f258997977e4878c25570c43becfa3d866690bdde1bac7b62261d6713",
       "python_version": ">=3.10,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "d4dd9fd9d1eb2f2eb40bc58777e19750e81d4aec3c261d4b0451e1047f8d867f",
+      "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
       "target_artifacts": [
         {
           "os": "linux",
@@ -418,7 +418,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "d4dd9fd9d1eb2f2eb40bc58777e19750e81d4aec3c261d4b0451e1047f8d867f",
+          "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
           "entrypoint": [
             "python",
             "-m",
@@ -442,7 +442,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "d4dd9fd9d1eb2f2eb40bc58777e19750e81d4aec3c261d4b0451e1047f8d867f",
+          "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
           "entrypoint": [
             "python",
             "-m",
@@ -467,7 +467,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.10,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "d4dd9fd9d1eb2f2eb40bc58777e19750e81d4aec3c261d4b0451e1047f8d867f",
+          "lockfile_sha256": "558227d759760ef5063b7200e443c5cfcd5216b1e60f4915f708171b5e835ae6",
           "entrypoint": [
             "python",
             "-m",
@@ -644,13 +644,13 @@
       "icon_sha256": "0ef3dbf13bc10b0df6480f9b2804d3be9f2717e9d393a4e1d460b119b0c4345b",
       "python_version": ">=3.12,<3.13",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "86fa843066168062e194e369e25b0e318a3b4e56e701a36fecc047ecdd665096",
+      "lockfile_sha256": "57c1cd7034c6e40b1c225ac23549e30600e8a0540239d068c5318ee1195c3694",
       "submodule_snapshot": {
         "gitlinks": {
           "vendor/sam3": "4cbac146c1b5a1e3a7f5c6a894901090b4dfd65b"
         },
-        "base_sha256": "34ad937c9f5f55e4ba39efbba78ed5439f6659ce7d03381d90c82dd98ab262cc",
-        "source_tree_sha256": "07ffe8c35b060934d4ef8e3b872a3002b0060102bfeba161a5d7c811c6394399"
+        "base_sha256": "1944298280ec36094bf6b402397d3bd40ca2877f7e4f6de7ee44acd4d3106d5f",
+        "source_tree_sha256": "a81f02d5f36f41b656b9795a1ed9bc5e41bb60f9f0795a84057dbef6632fa667"
       },
       "target_artifacts": [
         {
@@ -676,7 +676,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.12,<3.13",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "86fa843066168062e194e369e25b0e318a3b4e56e701a36fecc047ecdd665096",
+          "lockfile_sha256": "57c1cd7034c6e40b1c225ac23549e30600e8a0540239d068c5318ee1195c3694",
           "entrypoint": [
             "python",
             "-m",
@@ -734,7 +734,7 @@
       "icon_sha256": "cccd8103221e2b533647c738a3ef5b472e91c72ad58284ac9c176115f53b2d9b",
       "python_version": ">=3.11,<3.14",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "78be83ef98a8391a75baed272ed10cef6d25abd25a02d689c071fe6e6fbb3fc1",
+      "lockfile_sha256": "b1d818ddc4f7fb24c8fdf9e2adf7ebc540e4e86972bec2c368690dcefbbb92cc",
       "target_artifacts": [
         {
           "os": "linux",
@@ -759,7 +759,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "78be83ef98a8391a75baed272ed10cef6d25abd25a02d689c071fe6e6fbb3fc1",
+          "lockfile_sha256": "b1d818ddc4f7fb24c8fdf9e2adf7ebc540e4e86972bec2c368690dcefbbb92cc",
           "entrypoint": [
             "python",
             "-m",
@@ -781,7 +781,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "78be83ef98a8391a75baed272ed10cef6d25abd25a02d689c071fe6e6fbb3fc1",
+          "lockfile_sha256": "b1d818ddc4f7fb24c8fdf9e2adf7ebc540e4e86972bec2c368690dcefbbb92cc",
           "entrypoint": [
             "python",
             "-m",
@@ -876,7 +876,7 @@
       "icon_sha256": "cccd8103221e2b533647c738a3ef5b472e91c72ad58284ac9c176115f53b2d9b",
       "entrypoint_digest": "c2d39c107e8889c8f64f8f465afc3db76f5c42f5bf5d6e2f6823ead945e32c05",
       "lockfile": "uv.lock",
-      "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
+      "lockfile_sha256": "74954e61d492b92c3032ad77f7ab7f3816c4fe63fd282a03a1115c8a4b106324",
       "python_version": ">=3.11,<3.14",
       "target_artifacts": [
         {
@@ -886,7 +886,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
+          "lockfile_sha256": "74954e61d492b92c3032ad77f7ab7f3816c4fe63fd282a03a1115c8a4b106324",
           "entrypoint": [
             "yoao-trainer-ultralytics-yolo"
           ],
@@ -899,7 +899,7 @@
           "execution_mode": "uv_venv",
           "python_version": ">=3.11,<3.14",
           "lockfile": "uv.lock",
-          "lockfile_sha256": "b5430a1b3ea91e9b8950452f2c9c92f57689d473d676fdd6e606cca77370ce5b",
+          "lockfile_sha256": "74954e61d492b92c3032ad77f7ab7f3816c4fe63fd282a03a1115c8a4b106324",
           "entrypoint": [
             "yoao-trainer-ultralytics-yolo"
           ],
