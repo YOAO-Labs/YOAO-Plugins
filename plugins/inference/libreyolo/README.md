@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) | [Installation Guide](INSTALL.md)
 
-`yoao-libreyolo-plugin` is an object detection inference plugin for YOAO built on the native LibreYOLO `1.6.0` loader (`yoao-libreyolo-native`), with no Ultralytics dependency. It uses the YOAO detection plugin SDK (`yoao-inference-plugin-sdk`) and shared GPU lifecycle runtime.
+`yoao-libreyolo-plugin` is an object detection inference plugin for YOAO built on the native LibreYOLO `1.6.0` loader (`yoao-libreyolo-native`), with no Ultralytics dependency. It uses the YOAO plugin SDK ([`yoao-plugin-sdk`](https://github.com/YOAO-Labs/YOAO/tree/dev/packages/plugin-sdk-python)) and shared GPU lifecycle runtime.
 
 ## Capabilities and models
 

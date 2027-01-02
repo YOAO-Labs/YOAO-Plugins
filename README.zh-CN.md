@@ -4,7 +4,7 @@
 
 YOAO（You Only Annotate Once）的官方插件仓库，集中维护平台使用的推理、训练、格式适配器与主题插件。
 
-插件开发 SDK 与共享推理运行时由 [YOAO-Labs/Plugin-SDK](https://github.com/YOAO-Labs/Plugin-SDK) 维护。各插件目录提供 `README.md` / `README.zh-CN.md` 用于插件介绍，以及 `INSTALL.md` / `INSTALL.zh-CN.md` 用于安装与配置。
+插件开发 SDK 与共享推理运行时（`yoao-plugin-sdk` 与 `@yoao/plugin-sdk`）维护在主仓 [YOAO-Labs/YOAO](https://github.com/YOAO-Labs/YOAO) 的 [`packages/plugin-sdk-python`](https://github.com/YOAO-Labs/YOAO/tree/dev/packages/plugin-sdk-python) 与 [`packages/plugin-sdk-js`](https://github.com/YOAO-Labs/YOAO/tree/dev/packages/plugin-sdk-js)。各插件目录提供 `README.md` / `README.zh-CN.md` 用于插件介绍，以及 `INSTALL.md` / `INSTALL.zh-CN.md` 用于安装与配置。
 
 ## 用 uv 安装推理插件
 
