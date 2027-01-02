@@ -5,8 +5,8 @@ description = "Grounded-SAM-2 inference plugin for YOAO"
 license = { file = "LICENSE" }
 requires-python = ">=3.10,<3.11"
 dependencies = [
-    "yoao-plugin-sdk[inference-runtime]==0.4.0",
-    "yoao-sdk[protocol]==0.23.2",
+    "yoao-plugin-sdk[inference-runtime]==0.5.0",
+    "yoao-sdk[protocol]==0.24.0",
     "torch==2.3.1",
     "torchvision==0.18.1",
     "sam-2==1.0",

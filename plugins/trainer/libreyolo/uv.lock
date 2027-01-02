@@ -1669,14 +1669,14 @@ wheels = [
 
 [[package]]
 name = "yoao-plugin-sdk"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/17/df/858cffc9c6125d3c10404b932e0106346224ec1f20c5a0251c18e872707f/yoao_plugin_sdk-0.4.0.tar.gz", hash = "sha256:d05be222456eb73751a62c3b3af0c93cd781ba880e3f089effd14b94a52835d4", size = 198849, upload-time = "2027-01-01T09:48:13.835Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/20/de8858fd35e7d036b1fb9ac4730040143ab3ab45d582a806cced72c6477a/yoao_plugin_sdk-0.5.0.tar.gz", hash = "sha256:06613ab357dc96121b1e45ffdbdde954b9eb3ca82a24c2468092a9857236dcdd", size = 206671, upload-time = "2027-01-02T00:35:15.333Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/bf/4e922f335156dc871e1c18bb872bfe06a81dddcb9556ad3af9a7e68a0d0e/yoao_plugin_sdk-0.4.0-py3-none-any.whl", hash = "sha256:cf53a2ca222d05525c9f03f80ea2b851d196765ed5b16a0c19167d819234df5b", size = 209938, upload-time = "2027-01-01T09:48:12.441Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/57/26a77a0e35f175367af07287039b7de89e28565c2f916adda9b14555e79f/yoao_plugin_sdk-0.5.0-py3-none-any.whl", hash = "sha256:c0cb75fc18eeea6f6438851b39bc8d0cbbebb6970dc81217a92f605ab46058a5", size = 216700, upload-time = "2027-01-02T00:35:13.754Z" },
 ]
 
 [[package]]
@@ -1711,6 +1711,6 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "torch", marker = "extra == 'ml'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu132" },
     { name = "torchvision", marker = "extra == 'ml'", specifier = "==0.29.1", index = "https://download.pytorch.org/whl/cu132" },
-    { name = "yoao-plugin-sdk", specifier = "==0.4.0" },
+    { name = "yoao-plugin-sdk", specifier = "==0.5.0" },
 ]
 provides-extras = ["ml", "dev"]

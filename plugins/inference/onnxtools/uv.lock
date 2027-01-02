@@ -2423,21 +2423,21 @@ requires-dist = [
     { name = "setuptools", marker = "extra == 'build'", specifier = "==80.9.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27" },
     { name = "wheel", marker = "extra == 'build'", specifier = "==0.45.1" },
-    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], specifier = "==0.4.0" },
-    { name = "yoao-sdk", extras = ["protocol"], specifier = "==0.23.2" },
+    { name = "yoao-plugin-sdk", extras = ["inference-runtime"], specifier = "==0.5.0" },
+    { name = "yoao-sdk", extras = ["protocol"], specifier = "==0.24.0" },
 ]
 provides-extras = ["dev", "cuda", "build"]
 
 [[package]]
 name = "yoao-plugin-sdk"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/17/df/858cffc9c6125d3c10404b932e0106346224ec1f20c5a0251c18e872707f/yoao_plugin_sdk-0.4.0.tar.gz", hash = "sha256:d05be222456eb73751a62c3b3af0c93cd781ba880e3f089effd14b94a52835d4", size = 198849, upload-time = "2027-01-01T09:48:13.835Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/20/de8858fd35e7d036b1fb9ac4730040143ab3ab45d582a806cced72c6477a/yoao_plugin_sdk-0.5.0.tar.gz", hash = "sha256:06613ab357dc96121b1e45ffdbdde954b9eb3ca82a24c2468092a9857236dcdd", size = 206671, upload-time = "2027-01-02T00:35:15.333Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/bf/4e922f335156dc871e1c18bb872bfe06a81dddcb9556ad3af9a7e68a0d0e/yoao_plugin_sdk-0.4.0-py3-none-any.whl", hash = "sha256:cf53a2ca222d05525c9f03f80ea2b851d196765ed5b16a0c19167d819234df5b", size = 209938, upload-time = "2027-01-01T09:48:12.441Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/57/26a77a0e35f175367af07287039b7de89e28565c2f916adda9b14555e79f/yoao_plugin_sdk-0.5.0-py3-none-any.whl", hash = "sha256:c0cb75fc18eeea6f6438851b39bc8d0cbbebb6970dc81217a92f605ab46058a5", size = 216700, upload-time = "2027-01-02T00:35:13.754Z" },
 ]
 
 [package.optional-dependencies]
@@ -2452,16 +2452,16 @@ inference-runtime = [
 
 [[package]]
 name = "yoao-sdk"
-version = "0.23.2"
+version = "0.24.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "tomli", marker = "python_full_version < '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dd/21/47337060a09dbf00fd87b226a7e0b4a92eb8b088b7fc5bf8428ab156ac9e/yoao_sdk-0.23.2.tar.gz", hash = "sha256:d92355e3eaf76d0169ba8a6dc2c56db7ced1a43625e03ee19e29fdc36832db78", size = 971836, upload-time = "2027-01-01T09:44:28.832Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/db/9a/0f084ff76e0375ab361b31f5f57deab766506381b24504c6718576e9bc66/yoao_sdk-0.24.0.tar.gz", hash = "sha256:32ab98697661d6132821db81f23897214921dbe8910dfe452c4647e5e9c85d72", size = 977391, upload-time = "2027-01-02T00:31:37.315Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/2e/a2abce2529f0d7154112feb459c61ceb92d9423f65f7b63b439642660bd7/yoao_sdk-0.23.2-py3-none-any.whl", hash = "sha256:28b9f6b5379b29a6fb61183ddaf4ab6e1fe7a380d4439764ab4c095257f57e35", size = 917937, upload-time = "2027-01-01T09:44:27.008Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/3a/69273d17e5ba7928cb598680879e78c0d824bd3eade1a6dab6bbb73a22be/yoao_sdk-0.24.0-py3-none-any.whl", hash = "sha256:ac08ca0909ad55f8c03b60d5a0b1168154cac5e8e46098ce5674a66f55de9792", size = 924571, upload-time = "2027-01-02T00:31:35.969Z" },
 ]
 
 [package.optional-dependencies]
